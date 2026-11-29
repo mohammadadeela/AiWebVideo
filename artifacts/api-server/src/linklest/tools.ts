@@ -126,7 +126,7 @@ export function videoPrice(seconds: number, voice: boolean): number {
   return quote.totalCredits * UNITS_PER_INTERNAL;
 }
 
-export function normalizeStoryboard(args: Record<string, unknown>, id = randomUUID()): StoryboardCard {
+export function normalizeStoryboard(args: Record<string, unknown>, id: string = randomUUID()): StoryboardCard {
   const seconds = [8, 15, 30].includes(Number(args.seconds)) ? Number(args.seconds) : 15;
   const format: VideoFormat = (['9:16', '1:1', '16:9'] as const).includes(args.format as VideoFormat) ? (args.format as VideoFormat) : '9:16';
   const voice = args.voice !== false;

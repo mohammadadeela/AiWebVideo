@@ -92,7 +92,7 @@ git log -1 --oneline
 echo ""
 echo "===== 5. VERIFY AIWEBVIDEO ENV + DATABASE TARGET ====="
 node --env-file="$PROJECT_DIR/.env.local" - <<'NODE'
-const required = ['DATABASE_URL', 'SESSION_SECRET', 'R2_ENDPOINT', 'R2_BUCKET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'];
+const required = ['DATABASE_URL', 'SESSION_SECRET', 'GEMINI_API_KEY', 'R2_ENDPOINT', 'R2_BUCKET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'];
 let failed = false;
 
 for (const key of required) {
@@ -218,6 +218,12 @@ fi
 
 echo ""
 echo "AIWebVideo local API is healthy."
+EXPECTED_COMMIT="$(git rev-parse --short=7 HEAD)"
+if curl --fail --silent --max-time 10 http://127.0.0.1:3001/api/health | grep -q "\"commit\":\"$EXPECTED_COMMIT\""; then
+  echo "Running commit $EXPECTED_COMMIT (matches /api/health)."
+else
+  echo "WARNING: /api/health does not report commit $EXPECTED_COMMIT yet."
+fi
 
 echo ""
 echo "===== 17. PUBLIC AIWEBVIDEO HEALTH CHECK ====="
