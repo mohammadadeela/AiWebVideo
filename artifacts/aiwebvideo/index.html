@@ -24,12 +24,12 @@
     <meta name="twitter:title" content="%BRAND_NAME%: paste a link, get a video" />
     <meta name="twitter:description" content="%BRAND_DESCRIPTION%" />
     <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#111113" />
     <meta name="color-scheme" content="light dark" />
     <script>
       try {
         var theme = localStorage.getItem("aiwebvideo_theme");
-        if (theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.setAttribute("data-theme", "dark");
+        if (theme !== "light" && !(theme === "system" && !matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.setAttribute("data-theme", "dark");
       } catch (e) {}
     </script>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -47,7 +47,7 @@
     </script>
     <style>
       html,body{background:#fff;margin:0}
-      html[data-theme=dark],html[data-theme=dark] body{background:#212121}
+      html[data-theme=dark],html[data-theme=dark] body{background:#111113}
       #root:empty{height:100vh}
     </style>
   </head>

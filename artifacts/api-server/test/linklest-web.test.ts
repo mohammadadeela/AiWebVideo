@@ -294,16 +294,17 @@ test('the message box always sits at the bottom, before and after the first mess
   assert.match(app, /chatOpen \? <Thread \/> : <Empty \/>\}\n[\s\S]*<div className="dock"><Composer/);
 });
 
-test('brand: one signature colour (not purple), a flat mark, buttons in ink', () => {
+test('brand: Linklest lime (not purple), the link-and-play tile, dark by default', () => {
   const css = read('src/app/styles.css');
-  assert.match(css, /--accent: #ff4a1c;/);
+  assert.equal((css.match(/--accent: #c6f23a;/g) ?? []).length, 2);
   assert.match(css, /\.btn--primary \{ background: var\(--primary\); color: var\(--primary-ink\); \}/);
+  assert.match(read('src/app/components/Dialogs.tsx'), /: 'dark'; \} catch \{ return 'dark'; \}/, 'dark is the default theme');
   assert.doesNotMatch(css, /#5a47f5|#7a6bff/i, 'the old purple is gone');
   for (const file of ['mark.svg', 'icon.svg', 'wordmark.svg']) {
     const svg = read(`public/brand/${file}`);
     assert.match(svg, /aria-label="Linklest"/);
     assert.doesNotMatch(svg, /Gradient|filter|<text/, `${file}: flat, outlined, no gradients`);
   }
-  assert.match(read('public/brand/mark.svg'), /#FF4A1C/);
-  assert.match(read('src/app/components/Logo.tsx'), /one chain link with a play window/);
+  assert.match(read('public/brand/mark.svg'), /#C6F23A/);
+  assert.match(read('src/app/components/Logo.tsx'), /a link \(the open bracket\) and a play button/);
 });

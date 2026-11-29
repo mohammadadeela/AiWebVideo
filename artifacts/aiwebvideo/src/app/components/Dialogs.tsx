@@ -212,10 +212,11 @@ export type Theme = 'light' | 'dark' | 'system';
 export function applyTheme(theme: Theme) {
   const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#212121' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111113' : '#ffffff');
 }
 export function readTheme(): Theme {
-  try { const value = localStorage.getItem('aiwebvideo_theme'); return value === 'dark' || value === 'system' ? value : 'light'; } catch { return 'light'; }
+  // Dark by default: the brand lives on black. Light and System stay one tap away in Settings.
+  try { const value = localStorage.getItem('aiwebvideo_theme'); return value === 'light' || value === 'system' ? value : 'dark'; } catch { return 'dark'; }
 }
 
 export function SettingsModal() {

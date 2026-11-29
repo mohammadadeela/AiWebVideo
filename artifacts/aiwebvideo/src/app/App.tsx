@@ -96,7 +96,7 @@ function Topbar() {
       {me && !me.user && (
         <div className="topbar__actions">
           <button className="btn btn--ghost" onClick={() => openModal({ type: 'auth', reason: 'login' })}>{t('login')}</button>
-          <button className="btn btn--ink" onClick={() => openModal({ type: 'auth', reason: 'signup' })}>{t('signup')}</button>
+          <button className="btn btn--primary" onClick={() => openModal({ type: 'auth', reason: 'signup' })}>{t('signup')}</button>
         </div>
       )}
     </header>
@@ -194,7 +194,7 @@ export function App() {
         {/* Like ChatGPT and Claude inside a chat: the message box always sits at the bottom, before and after the
             first message, so it never moves. */}
         {shared ? (
-          <div className="made-with"><button className="btn btn--primary" onClick={() => { newChat(); }}><Mark size={18} tile />{t('makeOne')}</button></div>
+          <div className="made-with"><button className="btn btn--primary" onClick={() => { newChat(); }}>{t('makeOne')}</button></div>
         ) : !notFound && (
           <div className="dock"><Composer autoFocus={!chatOpen && window.matchMedia('(min-width: 900px)').matches} /></div>
         )}

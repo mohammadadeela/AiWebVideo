@@ -5,7 +5,8 @@
 @font-face { font-family: 'Inter'; src: url('/fonts/inter-semibold.woff') format('woff'); font-weight: 600; font-display: swap; }
 
 :root {
-  /* Neutral like ChatGPT; actions are ink. One signature colour (Linklest red-orange) for the mark and brand moments. */
+  /* Neutral like ChatGPT. One signature colour, Linklest lime: the mark, the main action and brand moments.
+     Dark is the default theme (the brand lives on black); light keeps the lime for fills and an olive for text. */
   --bg: #ffffff;
   --sidebar: #f9f9f9;
   --surface: #f4f4f4;
@@ -18,11 +19,13 @@
   --primary: #0d0d0d;
   --primary-hover: #2f2f2f;
   --primary-ink: #ffffff;
-  --accent: #ff4a1c;
-  --accent-hover: #e83f13;
-  --accent-ink: #ffffff;
-  --accent-soft: #fff1ec;
-  --accent-text: #c2340f;
+  --accent: #c6f23a;
+  --accent-hover: #b6e322;
+  --accent-ink: #0d0d0d;
+  --accent-soft: #f1fad6;
+  --accent-text: #4a6600;
+  --mark-tile: #0d0d0d;
+  --mark-glyph: #c6f23a;
   --danger: #d0342c;
   --success: #10834f;
   --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -42,24 +45,26 @@
 }
 
 [data-theme='dark'] {
-  --bg: #212121;
-  --sidebar: #171717;
-  --surface: #2a2a2a;
-  --surface-2: #323232;
-  --line: #333333;
-  --line-strong: #444444;
-  --ink: #ececec;
-  --ink-2: #b4b4b4;
-  --ink-3: #8a8a8a;
-  --primary: #ececec;
-  --primary-hover: #ffffff;
+  --bg: #111113;
+  --sidebar: #0b0b0d;
+  --surface: #1b1b1e;
+  --surface-2: #242428;
+  --line: #26262a;
+  --line-strong: #36363b;
+  --ink: #f4f4f5;
+  --ink-2: #a8a8b0;
+  --ink-3: #74747c;
+  --primary: #c6f23a;
+  --primary-hover: #d4f763;
   --primary-ink: #0d0d0d;
-  --accent: #ff5a2e;
-  --accent-hover: #ff7048;
-  --accent-soft: #3a2119;
-  --accent-text: #ff8a66;
-  --shadow-m: 0 4px 16px rgba(0, 0, 0, 0.35);
-  --shadow-l: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --accent: #c6f23a;
+  --accent-hover: #d4f763;
+  --accent-soft: #1f2510;
+  --accent-text: #c6f23a;
+  --mark-tile: #c6f23a;
+  --mark-glyph: #0e0e10;
+  --shadow-m: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-l: 0 24px 64px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
 }
 
@@ -380,9 +385,10 @@ img, video { display: block; max-width: 100%; }
 .about summary { cursor: pointer; font-size: 13px; color: var(--ink-3); text-align: center; list-style: none; }
 
 /* Mark motion */
-.mark__fill { opacity: 0; }
-.mark--thinking .mark__link { transform-origin: 32px 32px; animation: swing 1.6s var(--ease) infinite; }
-.mark--thinking .mark__fill { transform-origin: 32px 32px; animation: fill 1.6s var(--ease) infinite; }
+.mark__tile { fill: var(--mark-tile); }
+.mark__link, .mark__play { fill: var(--mark-glyph); }
+.mark--thinking .mark__play { animation: nudge 1.4s var(--ease) infinite; }
+.mark--thinking .mark__link { animation: breathe 1.4s var(--ease) infinite; }
 
 /* Mobile */
 @media (max-width: 899px) {
@@ -415,8 +421,8 @@ img, video { display: block; max-width: 100%; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 @keyframes shimmer { to { background-position: -200% 0; } }
-@keyframes swing { 0%, 100% { transform: rotate(0deg); } 40% { transform: rotate(-14deg); } 70% { transform: rotate(4deg); } }
-@keyframes fill { 0%, 25% { opacity: 0; transform: scale(0.6); } 55% { opacity: 1; transform: scale(1); } 85%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes nudge { 0%, 100% { transform: translateX(0); } 45% { transform: translateX(3px); } }
+@keyframes breathe { 0%, 100% { opacity: 1; } 45% { opacity: 0.45; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
