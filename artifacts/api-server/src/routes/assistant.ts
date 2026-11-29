@@ -1,9 +1,30 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { tryAuth } from '../lib/auth.js';
 import { AppError, sendError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { firstLinkIn, pageFactsBlock, quickPageFacts, readingStep } from '../lib/page-facts.js';
+import { customerCreditPayload } from '../lib/customer-credits.js';
+
+/**
+ * Server-sent events for one assistant turn: product-level status lines while the server works ("Reading
+ * mystore.com…", "Read mystore.com: Air Runner · $129"), then the finished turn. Never the model's raw reasoning.
+ * Events: status_step {text, done}, turn {AssistantTurn}, error {error, code}, done {}.
+ */
+function openTurnStream(res: Response) {
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no'); // Nginx: pass each event through immediately
+  res.removeHeader('Pragma');
+  res.flushHeaders?.();
+  return (event: 'status_step' | 'turn' | 'error' | 'done', data: unknown) => {
+    if (res.writableEnded) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(customerCreditPayload(data))}\n\n`);
+  };
+}
+
+const hostLabel = (url: string) => { try { return new URL(url).hostname.replace(/^www\./i, ''); } catch { return ''; } };
 import { storyboardModelName } from '../lib/gemini.js';
 import {
   ASSISTANT_SCHEMA,
@@ -43,6 +64,7 @@ router.get('/status', (_req, res) => {
 });
 
 router.post('/chat', tryAuth, async (req, res) => {
+  let emit: ReturnType<typeof openTurnStream> | null = null;
   try {
     if (process.env.ASSISTANT_ENABLED === 'false') throw new AppError('The assistant is not available right now.', 503, 'ASSISTANT_UNAVAILABLE');
 
@@ -66,7 +88,12 @@ router.post('/chat', tryAuth, async (req, res) => {
     const newest = messages[messages.length - 1]?.text ?? '';
     const link = context.feature === 'architecture' ? '' : (context.link || firstLinkIn(newest));
     const readable = link && !/(?:^|\.)(?:google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|openstreetmap\.org|maps\.apple\.com)/i.test(link.replace(/^https?:\/\//, ''));
+    // Everything above can still answer with an ordinary error status; from here on a streaming page gets live lines.
+    if (req.query.stream === '1' || (req.get('accept') ?? '').includes('text/event-stream')) emit = openTurnStream(res);
+    if (readable) emit?.('status_step', { text: `Reading ${hostLabel(link)}…`, done: false });
     const facts = readable ? await quickPageFacts(link) : null;
+    if (readable) emit?.('status_step', { text: readingStep(facts, link), done: true });
+    emit?.('status_step', { text: 'Working out the plan…', done: false });
     const factsText = pageFactsBlock(facts);
 
     const contents = messages.map((message, index) => ({
@@ -104,15 +131,23 @@ router.post('/chat', tryAuth, async (req, res) => {
     const step = readable && (facts || explicit) ? readingStep(facts, link) : '';
     if (step) turn.thinking = [step, ...turn.thinking.filter((line) => line !== step)].slice(0, 4);
     turn.page = facts ? { host: facts.host, title: facts.title, price: facts.price, photos: facts.photos } : null;
-    res.json(turn);
-  } catch (error) {
-    if (!(error instanceof AppError)) {
-      logger.warn({ err: (error as Error)?.message }, '[assistant] turn failed');
-      // Whatever went wrong upstream, the page gets one stable answer and quietly starts the request the direct way.
-      sendError(res, new AppError('The assistant could not answer just now.', 503, 'ASSISTANT_UNAVAILABLE'));
+    if (emit) {
+      emit('turn', turn);
+      emit('done', {});
+      res.end();
       return;
     }
-    sendError(res, error);
+    res.json(turn);
+  } catch (error) {
+    if (!(error instanceof AppError)) logger.warn({ err: (error as Error)?.message }, '[assistant] turn failed');
+    // Whatever went wrong upstream, the page gets one stable answer and quietly starts the request the direct way.
+    const failure = error instanceof AppError ? error : new AppError('The assistant could not answer just now.', 503, 'ASSISTANT_UNAVAILABLE');
+    if (emit) {
+      emit('error', { error: failure.message, code: failure.code });
+      res.end();
+      return;
+    }
+    sendError(res, failure);
   }
 });
 

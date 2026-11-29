@@ -22,7 +22,7 @@ export interface PageFacts {
   photos: number;
 }
 
-const FACTS_TIMEOUT_MS = 6_000;
+const FACTS_TIMEOUT_MS = 5_000;
 const cache = new TtlCache<PageFacts | null>(6 * 60 * 60 * 1000, 2_000);
 
 /** Untrusted page text: one line, no markup, no delimiter look-alikes, bounded length. */

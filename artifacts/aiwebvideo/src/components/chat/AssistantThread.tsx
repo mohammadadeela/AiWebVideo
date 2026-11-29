@@ -28,8 +28,15 @@ function AssistantMessage({ message, onSettled, onSuggestion, isLast }: {
   const play = Boolean(message.animate) && !reducedMotion();
   const [shownSteps, setShownSteps] = useState(play ? 0 : steps.length);
   const [shownChars, setShownChars] = useState(play ? 0 : message.text.length);
-  const [open, setOpen] = useState(play);
+  // Open while the server is still working (its live lines show), and while the finished answer plays in.
+  const [open, setOpen] = useState(play || Boolean(message.pending));
   const settled = useRef(false);
+
+  // Lines the server already showed live are not played again when the answer arrives; only the new ones appear.
+  const liveDone = message.pending ? steps.filter((line) => !line.endsWith("…")).length : 0;
+  useEffect(() => {
+    if (message.pending) setShownSteps(liveDone);
+  }, [message.pending, liveDone]);
 
   // steps first, one at a time
   useEffect(() => {
@@ -63,7 +70,24 @@ function AssistantMessage({ message, onSettled, onSuggestion, isLast }: {
       <img src="/logo.svg" alt="" width={26} height={26} className={`mt-0.5 h-[26px] w-[26px] shrink-0 ${message.pending ? "assistant-pulse" : ""}`} />
       <div className="min-w-0 flex-1">
         {message.pending ? (
-          <p className="thinking-shimmer text-[15px] leading-7" role="status">Thinking</p>
+          <div role="status" aria-live="polite">
+            <p className="thinking-shimmer text-[15px] leading-7">Thinking</p>
+            {steps.length > 0 && (
+              <ul className="mt-1.5 space-y-1 border-l border-white/15 pl-3">
+                {steps.map((step, index) => {
+                  const working = index === steps.length - 1 && step.endsWith("…");
+                  return (
+                    <li key={`${index}-${step}`} className="thinking-step flex items-center gap-2 text-[13px] leading-5 text-text-muted">
+                      {working
+                        ? <span className="h-3 w-3 shrink-0 animate-pulse-soft rounded-full border-2 border-violet/60" aria-hidden="true" />
+                        : <Check size={12} className="shrink-0 text-mint" strokeWidth={3} />}
+                      {step}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         ) : (
           <>
             {steps.length > 0 && (

@@ -772,7 +772,12 @@ export interface AssistantTurn {
   plan: AssistantPlan | null;
   start: boolean;
   suggestions: string[];
+  /** What the server read from the link before answering. */
+  page?: { host: string; title: string; price: string; photos: number } | null;
 }
+
+/** One live line from the server while it works on a turn ("Reading mystore.com…"). `done` lines are finished steps. */
+export interface AssistantStep { text: string; done: boolean }
 
 export interface AssistantContext {
   feature: AssistantPlan['feature'];
@@ -781,12 +786,77 @@ export interface AssistantContext {
   hasDrawing: boolean;
 }
 
-export function askAssistant(messages: Array<{ role: 'user' | 'assistant'; text: string }>, context: AssistantContext) {
-  return request<AssistantTurn>('/api/assistant/chat', {
+/**
+ * One assistant turn. With `onStep`, the answer is streamed (server-sent events): the server's status lines arrive as
+ * it works, then the finished turn. A server that answers with plain JSON (older deploy) is handled the same way.
+ */
+export async function askAssistant(
+  messages: Array<{ role: 'user' | 'assistant'; text: string }>,
+  context: AssistantContext,
+  onStep?: (step: AssistantStep) => void,
+): Promise<AssistantTurn> {
+  const body = JSON.stringify({ messages, context });
+  if (!onStep || typeof ReadableStream === 'undefined' || typeof TextDecoder === 'undefined') {
+    return request<AssistantTurn>('/api/assistant/chat', { method: 'POST', body, signal: AbortSignal.timeout(28_000) });
+  }
+  const token = await getIdToken();
+  const res = await safeFetch('/api/assistant/chat?stream=1', {
     method: 'POST',
-    body: JSON.stringify({ messages, context }),
-    signal: AbortSignal.timeout(18_000),
+    body,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(28_000),
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
+  const type = res.headers.get('content-type') ?? '';
+  if (!res.ok || !type.includes('text/event-stream') || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(failureText(data, res.status, 'Something went wrong.'), res.status, data.code);
+    return data as AssistantTurn;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let turn: AssistantTurn | null = null;
+  const handle = (block: string) => {
+    let event = 'message';
+    const data: string[] = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) return;
+    let payload: unknown;
+    try { payload = JSON.parse(data.join('\n')); } catch { return; }
+    if (event === 'status_step') {
+      const step = payload as Partial<AssistantStep>;
+      if (typeof step.text === 'string' && step.text) onStep({ text: step.text, done: step.done === true });
+    } else if (event === 'turn') {
+      turn = payload as AssistantTurn;
+    } else if (event === 'error') {
+      const failure = payload as { error?: string; code?: string };
+      throw new ApiError(failure.error || 'The assistant could not answer just now.', 503, failure.code);
+    }
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+    let boundary = buffer.indexOf('\n\n');
+    while (boundary !== -1) {
+      handle(buffer.slice(0, boundary));
+      buffer = buffer.slice(boundary + 2);
+      boundary = buffer.indexOf('\n\n');
+    }
+    if (done) break;
+  }
+  if (buffer.trim()) handle(buffer);
+  if (!turn) throw new ApiError('The assistant could not answer just now.', 503, 'ASSISTANT_UNAVAILABLE');
+  return turn;
 }
 
 let assistantStatus: Promise<boolean> | null = null;

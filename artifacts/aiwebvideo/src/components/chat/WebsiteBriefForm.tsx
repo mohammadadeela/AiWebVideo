@@ -1179,6 +1179,12 @@ export function WebsiteBriefForm({
           photos: files.length,
           hasDrawing: Boolean(drawingAttachment.drawing),
         },
+        // Live lines from the server while it reads the link and plans: a finished step replaces the one in progress.
+        (step) => setThread((current) => current.map((message) => {
+          if (message.id !== answerId || !message.pending) return message;
+          const lines = (message.thinking ?? []).filter((line) => !line.endsWith("…"));
+          return { ...message, thinking: [...lines, step.text].slice(-4) };
+        })),
       );
       if (turn.plan) applyPlan(turn.plan);
       planToStartRef.current = turn.start ? turn.plan : null;

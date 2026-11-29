@@ -94,9 +94,13 @@ test('customer API credit quantities are converted to x5 while server accounting
   const routes = await source('src/routes/index.ts');
   assert.doesNotMatch(serverCredits, /CREDIT_DISPLAY_MULTIPLIER/);
   assert.match(growth, /CREDIT_DISPLAY_MULTIPLIER = 5/);
-  assert.match(routes, /CUSTOMER_CREDIT_FIELDS/);
-  assert.match(routes, /value \* CREDIT_DISPLAY_MULTIPLIER/);
-  assert.match(routes, /scaleCreditTextNumber/);
+  const conversion = await source('src/lib/customer-credits.ts');
+  assert.match(conversion, /CUSTOMER_CREDIT_FIELDS/);
+  assert.match(conversion, /value \* CREDIT_DISPLAY_MULTIPLIER/);
+  assert.match(conversion, /scaleCreditTextNumber/);
+  assert.match(routes, /sendJson\(customerCreditPayload\(body\)\)/);
+  // the streamed assistant answer goes through the same conversion
+  assert.match(await source('src/routes/assistant.ts'), /customerCreditPayload\(/);
   assert.match(routes, /req\.path\.startsWith\('\/admin'\)/);
   assert.match(routes, /req\.path\.startsWith\('\/growth'\)/);
 });
