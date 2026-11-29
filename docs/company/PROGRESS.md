@@ -1,57 +1,58 @@
-# Progress
+# التقدّم — Linklest
 
-Updated 29 November 2026, end of the first overhaul session.
+آخر تحديث: 29 نوفمبر 2026.
 
-## Done
+## ✅ جاهز للنشر — شغّل deploy.sh وشوف الموقع
 
-- Phase 0: backup branch `backup/pre-overhaul-20261129`; AUDIT.md with scored areas, brand check, routes, endpoints,
-  providers, database, security, performance.
-- Brand: one brand file for server and web app; zero user-facing "AiWebVideo" enforced by a test; light share image;
-  colour and monochrome marks; interface accent unified with the logo; email header redesigned.
-- Cleanup: 63 unreachable files, a dead query, a stale browser check and four stale design documents removed.
-- Security: SSRF allowlist + web ports; baseline CSP; THREAT_MODEL.md, SECURITY.md.
-- AI: the assistant reads the pasted page (title, brand, price, photos) before answering, as fenced untrusted data,
-  and streams real status lines over SSE.
-- Product: 404 page that starts a video; `/?prompt=` deep links; refund, acceptable-use and cookie policies; "ready"
-  email for long productions; free-credit offer in one file with a cost-cap test.
-- Data: cookie-free funnel (`funnel_events`, `/api/events`) and a funnel card in admin.
-- Ops: `DEPLOY_REF=<branch|commit> ./deploy.sh` rollback; `.env.example` lists every setting; Arabic deploy guide,
-  runbook, Arabic admin guide.
-- Docs: STRATEGY, ROADMAP, UNIT_ECONOMICS, BRAND, STATE_MATRIX, KILL_LIST, DECISION_LOG, DECISIONS_FOR_OWNER (Arabic),
-  REVIEW_ROUNDS, OWNER_REPORT_AR.
+**نقطة النشر الأولى (المرحلة 2): Linklest الجديد.**
 
-## Blocked — owner decision
+1. **الكومِت المتوقّع:** `9a7ae62`
+2. **الأوامر:**
+   ```
+   ssh root@SERVER
+   cd /var/www/aiwebvideo && ./deploy.sh
+   ```
+   (`SERVER` = عنوان سيرفر Hostinger عندك.)
+3. **التأكد:**
+   - افتح `https://aiwebvideo.com/api/health` لازم تشوف `"product":"Linklest"` و `"commit":"9a7ae62"`.
+     (السكربت نفسه يكتب في الآخر `Running commit 9a7ae62`.)
+   - افتح الموقع في نافذة خاصة (Incognito): لازم تشوف صفحة واحدة زي ChatGPT، الشعار الجديد، "Paste a link. Get a video."،
+     وأربع أفكار روابط تحت الصندوق. جرّب: الصق رابط منتج واكتب "make a TikTok ad".
+4. **إذا توقّف `deploy.sh` بخطأ:** انسخ آخر 30 سطر وابعتهم لي.
 
-Domain · support inbox · second payment provider · free credits = one video · margin fixes on four model prices ·
-welcome offer 24 h · refund window and lawyer review · free-tier watermark · PayPal plan rename · admin 2FA · VPS
-firewall rule · deeper analytics tool. Details and one-line instructions: DECISIONS_FOR_OWNER.md.
+**شيء جديد يفحصه السكربت:** `GEMINI_API_KEY` لازم يكون موجود في `/var/www/aiwebvideo/.env.local`
+(كان مطلوب أصلاً حتى يشتغل الـ AI؛ الآن السكربت يتوقف ويخبرك بدل ما الموقع يشتغل بدون ذكاء).
 
-## Blocked — needs a real browser
+**نسخة احتياطية:** قبل أي تغيير حفظنا الموقع القديم كاملاً في الفرع `backup/pre-linklest-20261129` (الكومِت `98ae91b`).
+للرجوع له في أي وقت: `DEPLOY_REF=backup/pre-linklest-20261129 ./deploy.sh`
 
-Visual pass of every changed screen at 375/768/1440 px (404 page, legal pages, assistant live lines, admin funnel
-card, share image in WhatsApp/Facebook previews) · Lighthouse and Core Web Vitals · screen-reader pass · full CSP ·
-splitting `ChatWidgetBase.tsx` · Arabic RTL interface.
+## ما الجديد في هذا النشر
 
-## Next
+- **الاسم والشعار:** Linklest في كل مكان (الأيقونة، التبويب، صورة المشاركة، الإيميلات). لا يوجد "AiWebVideo" ولا "Linkreel" أمام الناس.
+- **صفحة واحدة مثل ChatGPT/Claude:** قائمة المحادثات على اليسار (اليوم، أمس، آخر 7 أيام…)، بحث، تثبيت، إعادة تسمية،
+  مشاركة، حذف. الصندوق في الوسط: إرفاق صور/PDF، مايك، اختيار النموذج (Linklest Fast / Linklest Pro مع سعر كل رسالة)، إرسال/إيقاف.
+- **الـ AI يفكر أمامك:** "Thinking…" مع حركة الشعار، ثم "Thought for 6 s" وتقدر تفتحها. خطوات حيّة ("Reading allbirds.com")،
+  والجواب يُكتب حرفاً حرفاً.
+- **الرابط ← فيديو داخل المحادثة:** بطاقة الرابط (صورة، سعر) ← أفكار Hooks ← سكربت ← ستوريبورد تقدر تعدّل مشاهده ← زر
+  **Create · N credits** ← شريط تقدّم ← الفيديو للتحميل والمشاركة. الـ AI لا يقدر يصرف رصيد لحاله أبداً؛ الصرف بضغطتك فقط.
+- **الزائر بدون حساب:** يحكي مع الـ AI ويحلّل رابطين مجاناً، ثم بطاقة "سجّل مجاناً". التسجيل نافذة (Google أو كود على الإيميل)،
+  والمحادثة تكمل بعد التسجيل بدون ما يضيع شيء.
+- **الرصيد:** كل رسالة لها سعر ثابت؛ إذا فشلت الرسالة يرجع الرصيد تلقائياً؛ لا خصم مرتين لنفس الرسالة. أرصدة المستخدمين
+  القدامى كما هي تماماً (الترحيل يعدّهم قبل وبعد ويتوقف إن اختلف رقم).
+- **عربي/إنجليزي** (من الإعدادات) مع اتجاه RTL، ووضع فاتح/داكن.
+- **الصفحات القديمة** (`/pricing`، `/dashboard`، `/studio`…) تحوّل تلقائياً (301) للصفحة الجديدة، فلا يضيع ترتيب جوجل.
+- **الفيديو والصوت:** على نماذج Gemini الحالية (Omni Flash للفيديو، 3.8 Flash TTS للصوت). Veo القديم توقف عند جوجل في أكتوبر.
 
-See ROADMAP.md "Now". First: open the site and check the screens above.
+## الحالة بالإنجليزية (للمطورين)
 
-## Definition of done (brief, section 27)
-
-| Gate | Status |
+| Phase | Status |
 | --- | --- |
-| Link → first useful AI output < 15 s; storyboard < 30 s | Page read ≤ 5 s + model ≤ 15 s; not measured live |
-| Logged-out users reach a real preview without signing up | Yes (free link reading and assistant for visitors) |
-| Full flow on mobile and desktop, English and Arabic | English yes (not re-checked visually); Arabic interface no |
-| Every screen in section 7 exists or has a documented reason | Partial: brand kit, media library, referral, team, changelog, status page are on the roadmap |
-| Every state-matrix row designed and tested | Partial: STATE_MATRIX.md lists Handled / Partial / Missing |
-| Ledger with reserve/capture/release, auto-refund, no double charge | Yes (cached balance + journal + idempotency; tested) |
-| Positive margin on every payment and video, ≥ 70 % documented | Positive everywhere; ≥ 70 % typical, 59 % worst case → owner 5 |
-| SSRF, prompt injection, auth, IDOR, rate limits, headers verified by tests | SSRF, injection cleaning, rate-limit wiring, brand and credit contracts tested; headers not yet tested |
-| Admin covers section 15; Arabic owner guide | Mostly; prices/free credits not editable in admin yet; guide written |
-| Lighthouse ≥ 95, CWV in budget, WCAG 2.2 AA | Not measured (needs a browser) |
-| SEO: sitemap, robots, schema, llms.txt, OG, ≥ 10 programmatic pages, 5 blog posts | 17 feature/use-case pages + 6 guides exist; `/for/` and `/convert/` pages and a blog not yet |
-| Brand found, reviewed, applied from one config; zero "AiWebVideo" | Yes, enforced by `brand-name.test.ts` (domain and inbox pending owner) |
-| Tests pass in CI; DEPLOY and RUNBOOK complete | Yes |
-| Review Board ≥ 9/10 everywhere or blocked by owner | No: see REVIEW_ROUNDS.md; remaining gaps are owner- or browser-blocked |
-| No secrets in repo; `.env.example` complete | Yes |
+| 0 — urgent model fixes, audit | Done (`aa8ded4`): Omni video, Flash TTS, one model config; `AUDIT.md` |
+| 1 — design | Done: logo, icons, tokens, one-page layout (`UX_SPEC.md`) |
+| 2 — new face | **Done, on `main` (`9a7ae62`), CI green (typecheck + 440 tests + build)** |
+| 3 — link engine | Mostly done: link → hooks → script → storyboard → confirm → render → download/share. Left: edit by chat on a finished video, edit-my-message branches, continue after a cut stream |
+| 4 — tools, pricing, offers | **Next**: link ideas front and centre, link-analysis price, money-leak audit, Free/Pro/Top-up with annual, first-purchase bonus, referral, watermark loop, image/voice/room tools, billing modal |
+| 5 — hardening | Planned: admin cockpit (models, prices, margins, alerts), CSP, DNS pinning, E2E, Lighthouse, evals |
+| 6 — review rounds | Planned |
+
+CI workflow: every change goes to `ci/linklest`; `main` only moves when that exact commit is green (see `DECISION_LOG.md`).

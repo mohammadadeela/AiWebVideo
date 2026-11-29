@@ -1,90 +1,45 @@
-# Unit economics
+# Unit economics (Linklest v2)
 
-All numbers come from the code, so they stay true when the code changes:
-prices and grants — `artifacts/api-server/src/routes/paypal.ts` (`PRODUCTS`) and `lib/billing-products.ts`;
-credit prices of each model — `lib/generation-models.ts` and `lib/credits.ts`; provider list prices —
-`lib/generation-models.ts` (`providerCostUsd`, `videoModelProviderCostPerSecond`) and `lib/costs.ts`;
-real spend per production — table `generation_cost_events` (written for every paid provider call).
+Prices are Gemini list prices checked on 29 Nov 2026 (ai.google.dev pricing). Payment fee assumed 5% (PayPal).
+Recheck before changing any price; the admin margin view (Phase 5) will use the real numbers from `ai_usage`.
 
-## The formula
+## What one visible credit earns
 
-```
-gross margin of a purchase = 1 − (provider cost of the credits it buys) ÷ (price the customer pays, net of fees)
+| Bought as | Price | Visible credits | $ per credit (after 5% fee) |
+| --- | --- | --- | --- |
+| Pro (Creator) month | $39 | 750 | $0.049 |
+| Top-up S | $4.99 | 70 | $0.068 |
+| Top-up M | $14.99 | 265 | $0.054 |
+| Top-up L | $24.99 | 460 | $0.052 |
 
-provider cost per internal credit = provider price of one unit ÷ internal credits charged for that unit
-revenue per internal credit       = product price ÷ internal credits granted
-```
+Worst case for margins: **$0.049 per credit** (a Pro subscriber who spends everything).
 
-The customer pays a separate checkout fee sized so PayPal's percentage and fixed fee are covered
-(`checkoutTotalUsd`), so "net of fees" is the listed product price. People see internal credits × 5.
+## Cost per action
 
-The live version of this number: admin → Reports shows provider cost per production from
-`generation_cost_events` next to the credits charged; `SELECT SUM(total_cost_usd) FROM generation_cost_events
-WHERE created_at > now() - interval '30 days'` against 30-day revenue in `payments` is the real gross margin.
+| Action | Price (credits) | Revenue (worst) | Gemini cost | Margin |
+| --- | --- | --- | --- | --- |
+| Fast message, no tools (≈3k in, 600 out incl. thinking, gemini-3.8-flash $1.5/$7.5 per M) | 1 | $0.049 | $0.009 | **82%** |
+| Fast message reading a link (≈9k in over 2 steps, 900 out) | 1 | $0.049 | $0.020 | **59%** |
+| Fast message link → hooks → storyboard (≈15k in over 3 steps, 1.2k out) | 1 | $0.049 | $0.031 | **37%** |
+| Pro message (gemini-4-argon $4/$20, ≈6k in, 1.5k out incl. high thinking) | 4 | $0.196 | $0.054 | **72%** |
+| Title + suggestions (flash-lite, once per chat) | 0 | — | $0.0005 | — |
+| Video 8 s, voice, 1080p (Omni $0.153/s + planner + TTS ≈ $0.05) | 110 | $5.39 | $1.27 | **76%** |
+| Video 15 s, voice, 1080p | 180 | $8.82 | $2.35 | **73%** |
+| Video 30 s, voice, 1080p | 330 | $16.17 | $4.64 | **71%** |
 
-## Provider cost of one internal credit
+## What this means
 
-| What is made | Provider price | Credits charged | Cost per credit |
-| --- | --- | --- | ---: |
-| Cinema 1 video (Veo lite) | $0.08 / s | 1 / s | $0.080 |
-| Cinema 2 video 1080p (Veo fast) | $0.12 / s | 2 / s | $0.060 |
-| Cinema 2 video 4K | $0.30 / s | 3 / s | $0.100 |
-| Cinema Pro 1080p (Veo standard) | $0.40 / s | 4 / s | $0.100 |
-| Cinema Pro 4K | $0.60 / s | 6 / s | $0.100 |
-| Graphic 1 / Space 1 image | $0.0336 | 1 | $0.034 |
-| Graphic 2 / Space 2 image 2K | $0.101 | 1 | **$0.101** |
-| Graphic 2 / Space 2 image 4K | $0.151 | 2 | $0.076 |
-| Graphic Pro / Space Pro image | $0.24 | 3 | $0.080 |
-| Narration | ≈ $0.03 per video | 6 | $0.005 |
-| Storyboard / assistant text | ≈ $0.01–0.03 per production | 0 | — |
+- Video, Pro chat and plain chat are above the 70% target.
+- **A Fast message that does a lot of tool work is below target.** It is also the message that leads to a video sale
+  (≈73% margin on 180 credits), so the session as a whole stays far above target. Options, in order of preference:
+  1. Lower its cost: send the page text only once (not again in later steps), keep thinking `low` in Fast, use
+     implicit context caching for the fixed system prompt and tool list (Phase 5).
+  2. Charge tool-heavy turns 2 credits (simple rule: "reading a link costs 2"). Owner decision (`DECISIONS_FOR_OWNER.md` §6).
+- Free allowance cost: 10 Fast messages/day ≈ $0.09–0.20 per active free user per day at worst. Visitors: 6 messages
+  + 2 link reads ≈ $0.06. The admin will alert when free usage cost exceeds the set daily budget (Phase 5).
+- Starter credits (sign-up grant) are paid only once per verified account; the cost cap test stays in `offer-config`.
 
-## Margin of every product
+## Phase 4 targets
 
-| Product | Price | Internal credits | Revenue / credit | Margin, typical (Cinema 2 1080p) | Margin, worst case (Graphic 2 2K) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Starter pack | $4.99 | 14 | $0.356 | 83 % | 72 % |
-| Creator pack | $14.99 | 53 | $0.283 | 79 % | 64 % |
-| Studio pack | $24.99 | 92 | $0.272 | 78 % | 63 % |
-| Quick Video | $5.99 | 22 | $0.272 | 78 % | 63 % |
-| Full Marketing Video | $27.99 | 102 | $0.274 | 78 % | 63 % |
-| Extended Video | $79.99 | 294 | $0.272 | 78 % | 63 % |
-| Creator plan / month | $39 | 150 | $0.260 | 77 % | 61 % |
-| Pro plan / month | $99 | 400 | $0.248 | 76 % | 59 % |
-| Agency plan / month | $249 | 1 000 | $0.249 | 76 % | 59 % |
-
-No product loses money in any case: the worst case still keeps 59 % of the price. The 70 % target holds for the
-typical mix but **not** when a plan's credits are spent on Graphic 2 at 2K, Cinema 2 at 4K or Cinema Pro.
-
-Example productions at the lowest revenue per credit ($0.249, Agency plan):
-
-| Production | Credits | Provider cost | Revenue | Margin |
-| --- | ---: | ---: | ---: | ---: |
-| 8 s Cinema 2 1080p video with narration | 22 | $0.99 | $5.48 | 82 % |
-| 48 s Cinema 2 1080p video with narration | 102 | $5.81 | $25.40 | 77 % |
-| 8 s Cinema 1 video, no narration | 8 | $0.67 | $1.99 | 66 % |
-| Set of 4 images, Graphic 2 at 2K | 4 | $0.43 | $1.00 | 57 % |
-
-## What would make every case ≥ 70 % (owner decision, not applied)
-
-To reach 70 % at $0.249 per credit, no model may cost more than $0.075 per credit:
-
-| Change | Effect |
-| --- | --- |
-| Graphic 2 / Space 2 at 2K: 1 → 2 credits per image | $0.051 per credit; a set of 4 images goes from 20 to 40 shown credits |
-| Cinema 2 at 4K: 3 → 4 credits per second | $0.075 per credit |
-| Cinema Pro: 4 → 6 credits/s at 1080p, 6 → 8 at 4K | $0.067 / $0.075 per credit |
-| Cinema 1: 1 → 1 credit/s, but plans at ≥ $0.27 per credit | Keeps the cheapest video cheap; lifts plan margin to ≥ 70 % for it |
-
-These change what paying customers get for their credits, so they are listed in DECISIONS_FOR_OWNER.md
-(decision 5) and are not applied. Each one is a single number in `generation-models.ts`, and the
-`pricing-margins.test.ts` contract keeps the web app's price table in step with it.
-
-## Free credits
-
-- Today: 25 shown credits (5 internal) per new account, granted once (`grant_key = growth:starter:<user>`).
-  Worst-case provider cost $0.52, but they cannot make a video (cheapest is 40), only one set of four images.
-- Proposal (decision 4): 40 shown credits = one 8-second Cinema 1 video. Provider cost $0.64 for the video, $0.82
-  worst case if spent on images. Set in one place: `artifacts/api-server/src/lib/offer-config.ts`. A test caps the
-  grant at $1 of provider cost per account.
-- Abuse limit today: sign-up needs a verified email (6-digit code) or a Google account. Disposable-email and
-  device signals are on the roadmap; until they exist, a higher grant raises the value of fake accounts.
+Pro at $29/month (owner decision) should grant ≈ 500 visible credits (≈ 2–3 videos of 15 s + chat) to stay ≥ 70%
+after fees: 500 × $2.35/180 ≈ $6.5 video cost + chat ≈ $1.5 against $27.55 after fees → ≈ 71% at full use.
