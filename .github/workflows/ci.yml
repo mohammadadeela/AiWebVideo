@@ -63,6 +63,14 @@ jobs:
       - name: Production build
         run: pnpm build
 
+      # The real built page in Chromium against a scripted API: empty page, link ideas and streaming, Arabic RTL,
+      # phones at 320/390 px, upgrade prices, the out-of-credits card and the owner cockpit.
+      - name: Install Chromium for end-to-end tests
+        run: pnpm --filter @workspace/api-server exec playwright install --with-deps chromium
+
+      - name: End-to-end UI tests
+        run: node --test e2e/run.mjs
+
       # The built site is kept for a week so every change can be opened and checked on phone and desktop sizes.
       - name: Upload built site for visual review
         uses: actions/upload-artifact@v4

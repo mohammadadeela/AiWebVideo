@@ -115,6 +115,8 @@ export async function runAgentTurn(input: {
   on: AgentEvents;
   /** Spending cap for this message in USD (read before each extra step, so a charge made mid-turn counts). */
   budgetUsd?: () => number;
+  /** Evals only: replace the tools (e.g. a page with an injection attempt) without touching the network. */
+  toolRunner?: typeof runTool;
 }): Promise<AgentResult> {
   const role: AiRole = input.mode === 'pro' ? 'pro' : 'chat';
   try {
@@ -144,6 +146,7 @@ async function runWithModel(model: string, input: {
   tools: ToolContext;
   on: AgentEvents;
   budgetUsd?: () => number;
+  toolRunner?: typeof runTool;
 }): Promise<AgentResult> {
   const turn: Content[] = [];
   const cards: ChatCard[] = [];
@@ -259,7 +262,7 @@ async function runWithModel(model: string, input: {
         continue;
       }
       try {
-        const result = await withTimeout(runTool(name, call?.args, input.tools), 25_000);
+        const result = await withTimeout((input.toolRunner ?? runTool)(name, call?.args, input.tools), 25_000);
         if (result.card) {
           cards.push(result.card);
           producedOutput = true;

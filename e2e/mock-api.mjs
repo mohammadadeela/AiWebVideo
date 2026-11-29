@@ -1,0 +1,89 @@
+// Mock Linklest API for end-to-end UI tests: scripted and deterministic, serves the built page (dist/public).
+import http from 'node:http';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import path from 'node:path';
+export function startMock({ root, port = 0, signedIn = false, credits = 245, pro = false, admin = false, delay = 40 }) {
+const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay) };
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const prices = { fast: 1, pro: 4, image: 8, voice: 2, linkRead: 1, freeDaily: 10, video: { 8: 110, 15: 180, 30: 330 } };
+const now = Date.now();
+const chats = signedIn ? [
+  { id: '11111111-1111-4111-8111-111111111111', title: 'Sneaker TikTok ad', pinned: false, thumbnail_url: null, updated_at: new Date(now - 3600e3).toISOString() },
+  { id: '22222222-2222-4222-8222-222222222222', title: 'Café Reel ideas', pinned: false, thumbnail_url: null, updated_at: new Date(now - 26 * 3600e3).toISOString() },
+  { id: '33333333-3333-4333-8333-333333333333', title: 'Listing video for Villa 12', pinned: true, thumbnail_url: null, updated_at: new Date(now - 5 * 86400e3).toISOString() },
+  { id: '44444444-4444-4444-8444-444444444444', title: 'Ramadan offer captions', pinned: false, thumbnail_url: null, updated_at: new Date(now - 20 * 86400e3).toISOString() },
+] : [];
+const img = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#f4d6c4"/><stop offset="1" stop-color="#c9d7f2"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/><ellipse cx="100" cy="120" rx="70" ry="26" fill="#222" opacity=".85"/><rect x="40" y="96" width="120" height="30" rx="14" fill="#fff"/></svg>');
+const cards = {
+  link: { id: 'c1', type: 'link', url: 'https://www.allbirds.com/products/mens-tree-runners', host: 'allbirds.com', title: "Men's Tree Runners", description: 'Breathable, light and easy on the planet. Made from eucalyptus tree fiber.', price: 'USD 98', siteName: 'Allbirds', images: [img, img, img, img] },
+  hooks: { id: 'c2', type: 'hooks', best: 1, hooks: [ { text: 'Your feet called. They want to breathe.', angle: 'Problem' }, { text: 'I walked 20,000 steps in these and forgot I had shoes on.', angle: 'Proof' }, { text: 'Sneakers made from trees? Watch this.', angle: 'Curiosity' } ] },
+  storyboard: { id: 'c3', type: 'storyboard', title: 'Tree Runners · 15s TikTok', format: '9:16', seconds: 15, voice: true, language: 'en', sourceUrl: 'https://www.allbirds.com', credits: 180, state: 'draft', scenes: [
+    { seconds: 3, visual: 'Close-up: feet slipping into white Tree Runners on a sunny sidewalk.', onScreen: 'Forgot I had shoes on', voice: 'I walked twenty thousand steps in these.' },
+    { seconds: 5, visual: 'Quick cuts: walking, coffee run, subway stairs, all in one take.', onScreen: '20,000 steps', voice: 'Light, breathable, and made from trees.' },
+    { seconds: 4, visual: 'Macro of the eucalyptus knit with soft daylight.', onScreen: 'Made from trees', voice: '' },
+    { seconds: 3, visual: 'Product hero on a clean background, logo end card.', onScreen: 'Tap to try', voice: 'Your feet will thank you.' } ] },
+};
+const thread = [
+  { id: 'm1', role: 'user', text: 'Make a 15-second TikTok ad for https://www.allbirds.com/products/mens-tree-runners', thinking: '', thinkingMs: null, cards: [], attachments: [], status: 'done' },
+  { id: 'm2', role: 'assistant', text: 'Read it: lightweight eucalyptus sneakers at $98. Here are three hooks; #2 is the strongest for TikTok because it leads with proof.', thinking: 'The page is a product page for Tree Runners. Price is $98. Key benefits: breathable, light, sustainable. TikTok viewers respond to proof and personal experience, so a first-person hook will likely win.', thinkingMs: 6000, cards: [cards.link, cards.hooks], attachments: [], status: 'done', feedback: 1 },
+  { id: 'm3', role: 'user', text: 'Use hook 2: "I walked 20,000 steps in these and forgot I had shoes on."', thinking: '', thinkingMs: null, cards: [], attachments: [], status: 'done' },
+  { id: 'm4', role: 'assistant', text: 'Here is a 15-second vertical plan with voiceover. It costs 180 credits; edit any scene or press Create.', thinking: 'Plan four beats: hook, montage, material close-up, product end card.', thinkingMs: 4000, cards: [cards.storyboard], attachments: [], status: 'done' },
+];
+thread.push(
+  { id: 'm5', role: 'user', text: 'Also make a product photo and a short Arabic voiceover', thinking: '', thinkingMs: null, cards: [], attachments: [], status: 'done' },
+  { id: 'm6', role: 'assistant', text: 'Here are both. Edit the words if you like, then press Create.', thinking: '', thinkingMs: 1200, cards: [
+    { id: 'md1', type: 'media', kind: 'image', title: 'Tree Runners hero shot', prompt: 'The white Tree Runner on wet city asphalt at golden hour, low angle, soft reflections, shallow depth of field.', format: '1:1', style: '', language: 'en', credits: 8, state: 'ready', outputs: [{ type: 'image', url: img }] },
+    { id: 'md2', type: 'media', kind: 'voice', title: 'Arabic voiceover', prompt: 'خفيفة مثل الهواء، مصنوعة من الأشجار. جرّبها اليوم.', format: '1:1', style: 'warm and upbeat', language: 'ar', credits: 2, state: 'draft', outputs: [] },
+  ], attachments: [], status: 'done' },
+);
+let renderProgress = 0;
+function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); }
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  if (p.startsWith('/api/admin/') && !admin) return json(res, 403, { error: 'Admins only' });
+  if (p === '/api/me') return json(res, 200, signedIn ? { user: { id: 'u1', email: 'mohammad@example.com', plan: 'free', isAdmin: false }, credits: Number(env.CREDITS || 245), freeMessagesLeft: 7, prices } : { user: null, credits: 0, guest: { messagesLeft: 6, linkReadsLeft: 2 }, starterCredits: 25, prices });
+  if (p === '/api/chats') return json(res, 200, { chats });
+  if (p.startsWith('/api/chats/')) return json(res, 200, { chat: { id: p.split('/')[3], title: 'Sneaker TikTok ad', pinned: false, shareId: null }, messages: thread });
+  if (p === '/api/health') return json(res, 200, { commit: 'abc1234', builtAt: '' });
+  if (p === '/api/plans') return json(res, 200, { pro: { id: 'creator', price: 40.99, credits: 750, videos: 4, current: false }, packs: [ { id: 'topup50', price: 5.99, credits: 70, videos: 0, bonus: 35 }, { id: 'topup100', price: 15.99, credits: 265, videos: 1, bonus: 130 }, { id: 'topup250', price: 26.99, credits: 460, videos: 2, bonus: 230 } ], firstPurchaseBonus: 50, proBonus: 375 });
+  if (p === '/api/paypal/subscriptions') return json(res, 200, { subscriptions: env.PRO ? [{ id: 's1', plan: 'creator', status: 'active', autoRenew: true, currentPeriodEnd: '2026-12-29T00:00:00Z' }] : [] });
+  if (p === '/api/paypal/billing-history') return json(res, 200, { payments: [{ id: 'p1', kind: 'subscription_initial', amountUsd: 40.99, creditsGranted: 750, status: 'paid', createdAt: '2026-11-29T10:00:00Z' }, { id: 'p2', kind: 'one_time', amountUsd: 5.99, creditsGranted: 70, status: 'paid', createdAt: '2026-11-20T10:00:00Z' }] });
+  if (p === '/api/admin/cockpit/overview') return json(res, 200, { days: 7, people: { visitors: 1840, guestChats: 960, signups: 212, activeUsers: 340 }, money: { revenueUsd: 1289.4, refundsUsd: 15.99, payingUsers: 41, payments: 52, activeSubscriptions: 18, creditsSold: 21900, geminiSpendUsd: 301.25, grossMargin: 0.766 }, spendByModel: [{ model: 'gemini-omni-1.1-flash', costUsd: 248.1 }, { model: 'gemini-3.8-flash', costUsd: 39.7 }, { model: 'gemini-4-argon', costUsd: 12.9 }, { model: 'gemini-3.5-flash-lite', costUsd: 0.55 }], actions: [{ action: 'chat_extras', count: 2400, credits: 0, costUsd: 0.55, margin: null, alert: false }, { action: 'chat_fast', count: 5120, credits: 6900, costUsd: 61.2, margin: 0.819, alert: false }, { action: 'chat_pro', count: 310, credits: 1240, costUsd: 19.4, margin: 0.68, alert: true }, { action: 'video', count: 96, credits: 17280, costUsd: 226.4, margin: 0.733, alert: false }], videos: { done: 96, failed: 3 }, love: { up: 410, down: 38, upRate: 0.915, reasons: [{ reason: 'reasonUnhelpful', count: 21 }, { reason: 'reasonLong', count: 12 }] }, funnel: { chatted: 1300, readLink: 820, storyboard: 390, video: 96, signups: 212, paid: 41 } });
+  if (p === '/api/admin/cockpit/settings') return json(res, 200, { pricing: { chatFast: 1, chatPro: 4, linkRead: 1, freeDailyMessages: 10, guestMessages: 6, guestLinkReads: 2, image: 7, voice: 2, firstPurchaseBonus: 50, referralReward: 50 }, pricingDefaults: { chatFast: 1, chatPro: 4, linkRead: 1, freeDailyMessages: 10, guestMessages: 6, guestLinkReads: 2, image: 7, voice: 2, firstPurchaseBonus: 50, referralReward: 50 }, models: { fast: 'gemini-3.5-flash-lite', chat: 'gemini-3.8-flash', pro: 'gemini-4-argon', video: 'gemini-omni-1.1-flash', tts: 'gemini-3.8-flash-tts' }, modelOverrides: {}, modelDefaults: { fast: 'gemini-3.5-flash-lite', chat: 'gemini-3.8-flash', pro: 'gemini-4-argon', video: 'gemini-omni-1.1-flash', tts: 'gemini-3.8-flash-tts' }, flags: { aiEnabled: true, campaign: '' } });
+  if (p === '/api/referral') return json(res, 200, { code: 'K7Q2M9XA', link: 'https://aiwebvideo.com/?ref=K7Q2M9XA', reward: 50, joined: 2, rewarded: 1 });
+  if (p === '/api/link-preview') return json(res, 200, { host: 'allbirds.com', title: "Men's Tree Runners", image: img, kind: 'product' });
+  if (p === '/api/chat/render') { renderProgress = 10; return json(res, 200, { card: { ...cards.storyboard, state: 'rendering', progress: 10, stage: 'read', jobId: 'j1' }, credits: 65 }); }
+  if (p.startsWith('/api/chat/render/')) { renderProgress = Math.min(100, renderProgress + 30); const card = { ...cards.storyboard, state: renderProgress >= 100 ? 'ready' : 'rendering', progress: renderProgress, stage: renderProgress < 30 ? 'read' : renderProgress < 50 ? 'plan' : 'render', jobId: 'j1' }; return json(res, 200, { card }); }
+  if (p === '/api/chat' && req.method === 'POST') {
+    let body = ''; for await (const c of req) body += c;
+    const text = JSON.parse(body).text || '';
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const send = (e, d) => res.write(`event: ${e}\ndata: ${JSON.stringify(d)}\n\n`);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const delay = Number(env.DELAY || 120);
+    send('chat', { chatId: '55555555-5555-4555-8555-555555555555', title: text.slice(0, 40), userMessageId: 'u-new', messageId: 'a-new', isNew: true });
+    if (env.MODE === 'limit') { send('card', { id: 'n1', type: 'notice', kind: 'signup', code: 'guest_messages' }); send('done', { messageId: 'a-new', status: 'done' }); return res.end(); }
+    for (const piece of ['The user wants a TikTok ad for a sneaker product page. ', 'First I should read the page to get the product name, price and photos. ', 'Then propose hooks from different angles.']) { send('thinking_delta', { text: piece }); await wait(delay * 3); }
+    send('thinking_done', { ms: 3200 });
+    send('status_step', { id: 's1', text: 'read:allbirds.com', done: false }); await wait(delay * 4);
+    if (env.STOP_AT === 'reading') { await wait(600000); }
+    send('status_step', { id: 's1', text: 'read:allbirds.com', done: true });
+    send('card', cards.link); await wait(delay * 2);
+    for (const word of 'Read it: lightweight eucalyptus sneakers at $98. Here are three hooks; **#2** is the strongest for TikTok because it leads with proof.'.split(' ')) { send('text_delta', { text: word + ' ' }); await wait(delay / 2); }
+    if (env.STOP_AT === 'text') { await wait(600000); }
+    send('card', cards.hooks);
+    send('cost', { charged: 1, credits: 244, free: false });
+    send('suggestions', { items: ['Make it 15 s', 'Arabic voiceover', '3 more hooks'] });
+    send('title', { chatId: '55555555-5555-4555-8555-555555555555', title: 'Tree Runners TikTok ad' });
+    send('done', { messageId: 'a-new', status: 'done' });
+    return res.end();
+  }
+  if (p.startsWith('/api/')) return json(res, 404, { error: 'not mocked' });
+  let file = path.join(root, p === '/' ? 'index.html' : p);
+  if (!existsSync(file) || statSync(file).isDirectory()) file = path.join(root, 'index.html');
+  res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+  res.end(readFileSync(file));
+});
+return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
+}

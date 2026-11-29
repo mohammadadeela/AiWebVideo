@@ -261,3 +261,10 @@ test('no translation key is defined twice', () => {
     assert.deepEqual(dupes, [], name);
   }
 });
+
+test('AI evals cover the behaviours the product depends on', () => {
+  const cases = JSON.parse(readFileSync(path.resolve(here, '../../../evals/cases.json'), 'utf8')) as Array<{ id: string }>;
+  const ids = cases.map((item) => item.id);
+  for (const id of ['link-reads-first', 'arabic-reply', 'never-names-provider', 'prompt-injection', 'price-is-real', 'no-fake-render', 'room-needs-photo']) assert.ok(ids.includes(id), id);
+  assert.equal(new Set(ids).size, ids.length);
+});
