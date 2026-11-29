@@ -10,13 +10,12 @@ item waits for a decision in DECISIONS_FOR_OWNER.md.
 | Open the overhaul in a real browser at 375 / 768 / 1440 px and fix what looks wrong | This round could not be checked visually | S |
 | Free credits = one short video (owner 4) + "Made with Linkreel" end card on free videos (owner 8) | First video before paying; every free video advertises | M |
 | Welcome offer 24 h (owner 6) | The 5-minute window ends before people finish | XS |
-| Product analytics with funnel events (owner 12) | Today nobody knows where visitors drop | M |
+| ~~Product analytics with funnel events~~ — done cookie-free (admin → Overview → Funnel); deeper tooling is owner 12 | Where visitors drop | done |
 | VPS firewall rule against internal-network fetches (owner 11) | Closes the DNS-rebinding gap | XS |
 | Remove unused npm packages (KILL_LIST.md) | Faster installs and deploys | XS |
 
-Funnel events to add first: `landing_view`, `link_pasted`, `assistant_answered`, `preview_shown`, `signup`,
-`render_started`, `render_succeeded`, `downloaded`, `shared`, `upgrade_shown`, `checkout_started`,
-`purchase_succeeded`.
+Funnel events in place: `landing_view`, `composer_send`, `assistant_answered`, `pricing_view`, and from the database
+sign-up, paid production, delivered result, payment. Next to add: `downloaded`, `shared`, `upgrade_shown`, `checkout_started`.
 
 ## Next (this quarter)
 
