@@ -24,6 +24,14 @@ export interface Me {
   prices: Prices;
 }
 
+/** The upgrade numbers (from the products PayPal charges): prices include the payment fee. */
+export interface Plans {
+  pro: { id: string; price: number; credits: number; videos: number; current: boolean };
+  packs: Array<{ id: string; price: number; credits: number; videos: number; bonus: number }>;
+  firstPurchaseBonus: number;
+  proBonus: number;
+}
+
 export interface ChatSummary { id: string; title: string; pinned: boolean; thumbnail_url: string | null; updated_at: string }
 
 export interface Attachment { name: string; type: string; url?: string; data?: string; preview?: string }
@@ -76,6 +84,7 @@ export const api = {
   chat: (id: string) => request<{ chat: { id: string; title: string; pinned: boolean; shareId: string | null }; messages: Message[] }>(`/api/chats/${id}`),
   updateChat: (id: string, patch: { title?: string; pinned?: boolean }) => request(`/api/chats/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteChat: (id: string) => request(`/api/chats/${id}`, { method: 'DELETE' }),
+  plans: () => request<Plans>('/api/plans'),
   subscriptions: () => request<{ subscriptions: Array<{ id: string; plan: string; status: string; autoRenew: boolean; currentPeriodEnd: string | null }> }>('/api/paypal/subscriptions'),
   billingHistory: () => request<{ payments: Array<{ id: string; kind: string; amountUsd: number; creditsGranted: number; status: string; createdAt: string }> }>('/api/paypal/billing-history'),
   cancelSubscription: (id: string) => request<{ ok: boolean }>(`/api/paypal/subscriptions/${id}/cancel`, { method: 'POST', body: '{}' }),

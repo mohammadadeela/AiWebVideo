@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { api, ApiError, streamChat, type Attachment, type ChatSummary, type Me, type Message, type StreamEvent } from './api';
 import type { ChatCard, StoryboardCard } from '../../../api-server/src/linklest/cards';
+import { t } from './i18n';
 
 /** App state in one small store (no framework): the page subscribes with useStore(selector). */
 
@@ -399,9 +400,40 @@ export async function createVideo(messageId: string, card: StoryboardCard) {
       updateMessage(messageId, (message) => ({ cards: [...message.cards, { id: `notice-${card.id}`, type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: state.me?.credits ?? 0, needed: card.credits }] }));
     } else {
       replaceCard(messageId, { ...card, state: 'draft' });
-      toast(code === 'NETWORK' ? 'errNetwork' : 'errGeneric');
+      toast(t(code === 'NETWORK' ? 'errNetwork' : 'errGeneric'));
     }
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Checkout: two clicks (choose → PayPal). The chat you were in and your balance are remembered, so after paying you
+// land back in that chat with a small welcome moment, and the video you were about to make is one click away.
+
+export async function checkout(plan: string): Promise<boolean> {
+  if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return false; }
+  try {
+    sessionStorage.setItem('aiwebvideo_credits_before', String(state.me.credits));
+    if (state.chatId) sessionStorage.setItem('aiwebvideo_return_chat', state.chatId);
+  } catch { /* ignore */ }
+  try {
+    const response = await fetch('/api/paypal/checkout', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { checkoutUrl?: string };
+    if (!response.ok || !body.checkoutUrl) throw new Error('checkout');
+    window.location.href = body.checkoutUrl;
+    return true;
+  } catch {
+    toast(t('errGeneric'));
+    return false;
+  }
+}
+
+/** After PayPal: back to the chat the purchase started from (if any). */
+export async function returnFromCheckout(): Promise<void> {
+  let chatId: string | null = null;
+  try { chatId = sessionStorage.getItem('aiwebvideo_return_chat'); sessionStorage.removeItem('aiwebvideo_return_chat'); } catch { /* ignore */ }
+  if (chatId && /^[0-9a-f-]{36}$/i.test(chatId)) await openChat(chatId);
 }
 
 function replaceCard(messageId: string, card: ChatCard) {

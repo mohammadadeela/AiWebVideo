@@ -3,20 +3,13 @@ import { Modal } from './Modal';
 import { Mark } from './Logo';
 import { IconCheck } from '../icons';
 import { setLang, t, useLang, useT, type Lang } from '../i18n';
-import { api, ApiError } from '../api';
-import { closeModal, loadMe, logout, openModal, toast, useStore } from '../store';
+import { api, type Plans } from '../api';
+import { checkout, closeModal, loadMe, logout, openModal, toast, useStore } from '../store';
 import { legalDocs } from '../../../../api-server/src/linklest/legal';
 import { BRAND } from '../../lib/brand';
 
 /* ------------------------------------------------------------------------------------------------------------ */
 /* Upgrade: Free vs Pro, top-ups, three questions. One recommended option.                                       */
-
-interface Plans {
-  pro: { id: string; price: number; credits: number; videos: number; current: boolean };
-  packs: Array<{ id: string; price: number; credits: number; videos: number; bonus: number }>;
-  firstPurchaseBonus: number;
-  proBonus: number;
-}
 
 export function UpgradeModal() {
   useT();
@@ -24,24 +17,12 @@ export function UpgradeModal() {
   const [plans, setPlans] = useState<Plans | null>(null);
   const [busy, setBusy] = useState('');
   useEffect(() => {
-    fetch('/api/plans', { credentials: 'same-origin' }).then((r) => r.json()).then(setPlans).catch(() => setPlans(null));
+    api.plans().then(setPlans).catch(() => setPlans(null));
   }, []);
 
   const buy = async (id: string) => {
-    if (!me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
     setBusy(id);
-    try { sessionStorage.setItem('aiwebvideo_credits_before', String(me.credits)); } catch { /* ignore */ }
-    try {
-      const response = await fetch('/api/paypal/checkout', {
-        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan: id }),
-      });
-      const body = (await response.json().catch(() => ({}))) as { checkoutUrl?: string; error?: string };
-      if (!response.ok || !body.checkoutUrl) throw new ApiError(response.status, 'CHECKOUT', body.error ?? 'error');
-      window.location.href = body.checkoutUrl;
-    } catch {
-      toast(t('errGeneric'));
-      setBusy('');
-    }
+    if (!(await checkout(id))) setBusy('');
   };
 
   const free = [

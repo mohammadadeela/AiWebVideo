@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChatCard, HooksCard, LinkCard, NoticeCard, ScriptCard, StoryboardCard, VideoCard } from '../../../../api-server/src/linklest/cards';
 import { IconCheck, IconCopy, IconDownload, IconExternal, IconMic, IconShare } from '../icons';
 import { t, useT, type Key } from '../i18n';
-import { createVideo, openModal, send, toast, useStore } from '../store';
+import { checkout, createVideo, getState, openModal, send, shareChat, toast, useStore } from '../store';
+import { api, type Plans } from '../api';
 
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { /* ignore */ }
@@ -150,9 +151,12 @@ function VideoView({ card }: { card: VideoCard }) {
       <div className="card__foot" style={{ paddingTop: 14 }}>
         <a className="btn btn--primary" href={`${card.downloadUrl}${card.downloadUrl.includes('?') ? '&' : '?'}download=1`} download><IconDownload size={17} />{t('download')}</a>
         <button className="btn btn--ghost" onClick={async () => {
-          const shareData = { title: card.title, url: window.location.href };
-          if (navigator.share) await navigator.share(shareData).catch(() => null);
-          else await copy(window.location.href);
+          // A public, read-only link to this result (never the private chat address), carrying the sharer's invite.
+          const chatId = getState().chatId;
+          const url = chatId ? await shareChat(chatId) : null;
+          if (!url) return;
+          if (navigator.share) await navigator.share({ title: card.title, url }).catch(() => null);
+          else await copy(url);
         }}><IconShare size={17} />{t('share')}</button>
         <span className="card__meta" style={{ marginInlineStart: 'auto' }}>{card.format} · {t('seconds', { n: card.seconds })}</span>
       </div>
@@ -163,7 +167,11 @@ function VideoView({ card }: { card: VideoCard }) {
 function NoticeView({ card }: { card: NoticeCard }) {
   useT();
   const starter = useStore((s) => s.me?.starterCredits ?? 0);
+  const me = useStore((s) => s.me);
   const [hidden, setHidden] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [plans, setPlans] = useState<Plans | null>(null);
+  useEffect(() => { if (card.kind === 'upgrade' && me?.user) api.plans().then(setPlans).catch(() => setPlans(null)); }, [card.kind, me?.user]);
   if (hidden) return null;
   if (card.kind === 'signup') {
     return (
@@ -180,16 +188,23 @@ function NoticeView({ card }: { card: NoticeCard }) {
     );
   }
   if (card.kind === 'upgrade') {
+    // Money moment: one recommended option (the smallest pack that covers what is missing, else Pro), "Not now",
+    // and a quiet link to every option. The work stays saved; after paying the person lands back here.
+    const shortfall = Math.max(0, (card.needed ?? 0) - (card.credits ?? me?.credits ?? 0));
+    const pack = plans?.packs.find((item) => item.credits + (item.bonus ?? 0) >= shortfall) ?? null;
+    const pick = plans ? (pack && shortfall > 0 ? { id: pack.id, credits: pack.credits + (pack.bonus ?? 0), price: pack.price, pro: false } : { id: plans.pro.id, credits: plans.pro.credits + (plans.proBonus ?? 0), price: plans.pro.price, pro: true }) : null;
     return (
       <div className="card notice">
         <div className="notice__text">
-          <div className="notice__title">{t('outTitle')}</div>
+          <div className="notice__title">{shortfall > 0 ? t('needMore', { n: shortfall.toLocaleString() }) : t('outTitle')}</div>
           <div className="notice__body">{t('outBody')}</div>
         </div>
         <div className="notice__actions">
-          <button className="btn btn--primary" onClick={() => openModal({ type: 'upgrade' })}>{t('getPro')}</button>
-          <button className="btn btn--line" onClick={() => openModal({ type: 'upgrade' })}>{t('topUp')}</button>
+          <button className="btn btn--primary" disabled={!pick || busy} onClick={async () => { if (!pick) return; setBusy(true); if (!(await checkout(pick.id))) setBusy(false); }}>
+            {!pick ? t('getPro') : pick.pro ? t('getProFor', { price: `$${pick.price}` }) : t('getCreditsFor', { n: pick.credits.toLocaleString(), price: `$${pick.price}` })}
+          </button>
           <button className="btn btn--ghost" onClick={() => setHidden(true)}>{t('notNow')}</button>
+          <button className="link notice__more" onClick={() => openModal({ type: 'upgrade' })}>{t('allOptions')}</button>
         </div>
       </div>
     );

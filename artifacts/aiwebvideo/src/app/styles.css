@@ -314,6 +314,7 @@ img, video { display: block; max-width: 100%; }
 .billing__meta { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .billing__empty { padding: 12px 0; color: var(--ink-3); font-size: 14px; }
 .billing__note { margin: 14px 0 0; font-size: 12px; color: var(--ink-3); }
+.link.notice__more { font-size: 13px; color: var(--ink-3); margin-inline-start: auto; }
 .empty__mark { animation: rise 500ms var(--ease); }
 
 /* ---------- Modal / sheet ---------- */

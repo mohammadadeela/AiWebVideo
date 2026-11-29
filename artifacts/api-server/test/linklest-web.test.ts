@@ -212,3 +212,19 @@ test('plan bullets only promise what the product does', () => {
   const dialogs = read('src/app/components/Dialogs.tsx');
   assert.match(dialogs, /t\('featMonthly'\), t\('featBestPrice'\), t\('featCancel'\)/);
 });
+
+test('out of credits: one recommended option that covers what is missing, Not now, and back to the same chat after paying', () => {
+  const cards = read('src/app/components/Cards.tsx');
+  assert.match(cards, /plans\?\.packs\.find\(\(item\) => item\.credits \+ \(item\.bonus \?\? 0\) >= shortfall\)/);
+  assert.match(cards, /t\('notNow'\)/);
+  const store = read('src/app/store.ts');
+  assert.match(store, /sessionStorage\.setItem\('aiwebvideo_return_chat', state\.chatId\)/);
+  assert.match(read('src/app/App.tsx'), /await returnFromCheckout\(\)/);
+  assert.doesNotMatch(store, /toast\('err/, 'toasts are translated');
+});
+
+test('sharing a video gives a public read-only link, never the private chat address', () => {
+  const cards = read('src/app/components/Cards.tsx');
+  assert.doesNotMatch(cards, /url: window\.location\.href/);
+  assert.match(cards, /await shareChat\(chatId\)/);
+});

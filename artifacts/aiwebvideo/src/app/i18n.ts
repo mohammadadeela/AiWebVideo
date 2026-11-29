@@ -228,6 +228,10 @@ const en = {
   proMonth: 'Pro month',
   refunded: 'Refunded',
   receiptsEmailed: 'Receipts are emailed to {email}',
+  needMore: 'You need {n} more credits',
+  getCreditsFor: 'Get {n} credits · {price}',
+  allOptions: 'All options',
+  getProFor: 'Get Pro · {price}/mo',
 };
 
 export type Key = keyof typeof en;
@@ -449,6 +453,10 @@ const ar: Record<Key, string> = {
   proMonth: 'شهر Pro',
   refunded: 'مسترد',
   receiptsEmailed: 'الإيصالات تصل إلى {email}',
+  needMore: 'تحتاج {n} رصيد إضافي',
+  getCreditsFor: 'احصل على {n} رصيد · {price}',
+  allOptions: 'كل الخيارات',
+  getProFor: 'احصل على Pro · {price}/شهر',
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };

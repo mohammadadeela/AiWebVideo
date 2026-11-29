@@ -7,7 +7,7 @@ import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, Upgr
 import { Mark } from './components/Logo';
 import { IconNew, IconSidebar } from './icons';
 import { t, useLang, useT } from './i18n';
-import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
+import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
 import { completeGoogleRedirect } from './google';
 
 function readPageExample(): string {
@@ -147,8 +147,13 @@ export function App() {
       const checkout = params.get('checkout');
       if (checkout) {
         // Paid: a small welcome moment that waits for the credits to land. Cancelled: one quiet line.
-        if (checkout === 'success') openModal({ type: 'thanks', before: Number(sessionStorage.getItem('aiwebvideo_credits_before') ?? -1) });
-        else toast(t(checkout === 'failed' ? 'checkoutFailed' : 'checkoutCancelled'));
+        if (checkout === 'success') {
+          let before = -1;
+          try { before = Number(sessionStorage.getItem('aiwebvideo_credits_before') ?? -1); } catch { /* ignore */ }
+          await returnFromCheckout();
+          openModal({ type: 'thanks', before });
+        } else await returnFromCheckout();
+        if (checkout !== 'success') toast(t(checkout === 'failed' ? 'checkoutFailed' : 'checkoutCancelled'));
         try { sessionStorage.removeItem('aiwebvideo_credits_before'); } catch { /* ignore */ }
         window.history.replaceState(null, '', window.location.pathname);
       }
