@@ -55,17 +55,31 @@ GIT_SSH_COMMAND="ssh -i /root/.ssh/aiwebvideo_github -o IdentitiesOnly=yes -o St
 
 echo "GitHub SSH access OK"
 
+# What to deploy. Normally the newest main. To roll back, pass a branch or a commit that exists on GitHub:
+#   DEPLOY_REF=backup/pre-overhaul-20261129 ./deploy.sh      (the state before the November 2026 overhaul)
+#   DEPLOY_REF=<commit id> ./deploy.sh                         (any earlier version of main)
+DEPLOY_REF="${DEPLOY_REF:-main}"
+
 echo ""
-echo "===== 3. FETCH LATEST MAIN ====="
+echo "===== 3. FETCH $DEPLOY_REF ====="
 GIT_SSH_COMMAND="ssh -i /root/.ssh/aiwebvideo_github -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
   git fetch --prune origin main
+if [ "$DEPLOY_REF" != "main" ]; then
+  GIT_SSH_COMMAND="ssh -i /root/.ssh/aiwebvideo_github -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+    git fetch origin "$DEPLOY_REF" || true
+fi
+if [ "$DEPLOY_REF" = "main" ]; then TARGET="origin/main"
+elif git rev-parse --verify --quiet "origin/$DEPLOY_REF^{commit}" >/dev/null; then TARGET="origin/$DEPLOY_REF"
+elif git rev-parse --verify --quiet "$DEPLOY_REF^{commit}" >/dev/null; then TARGET="$DEPLOY_REF"
+else echo "ERROR: $DEPLOY_REF is not a branch or commit on GitHub" >&2; exit 1
+fi
 
-echo "Latest remote commit:"
-git log origin/main -1 --oneline
+echo "Commit to deploy:"
+git log "$TARGET" -1 --oneline
 
 echo ""
 echo "===== 4. RESET AIWEBVIDEO CODE ONLY ====="
-git reset --hard origin/main
+git reset --hard "$TARGET"
 
 # .env.local is private server configuration. Restore it immediately after the
 # Git reset even though it should already be ignored by Git.

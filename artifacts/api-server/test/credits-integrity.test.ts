@@ -82,7 +82,10 @@ test('the free assistant is limited per person, capped in size, and cannot start
   assert.match(assistant, /maxOutputTokens: \d+/);
   assert.match(assistant, /abortSignal: AbortSignal\.timeout\(TURN_TIMEOUT_MS\)/);
   // it only returns a checked plan: no generation, no credits, no database
-  assert.match(assistant, /res\.json\(normalizeAssistantTurn\(parsed, context\)\)/);
+  assert.match(assistant, /const turn = normalizeAssistantTurn\(parsed, context\);/);
+  assert.match(assistant, /res\.json\(turn\)/);
+  // a pasted link is read through the SSRF-checked, browser-free quick reader, before the model is called
+  assert.ok(assistant.indexOf('await quickPageFacts(link)') > 0 && assistant.indexOf('await quickPageFacts(link)') < call);
   assert.doesNotMatch(assistant, /generateStoryboard|generateMarketing|generateVideos|grantCredits|credits_balance|query\(/);
   // the site owner can switch it off without a deploy
   assert.match(assistant, /process\.env\.ASSISTANT_ENABLED === 'false'/);

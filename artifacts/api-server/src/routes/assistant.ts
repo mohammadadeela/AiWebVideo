@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { tryAuth } from '../lib/auth.js';
 import { AppError, sendError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
+import { firstLinkIn, pageFactsBlock, quickPageFacts, readingStep } from '../lib/page-facts.js';
 import { storyboardModelName } from '../lib/gemini.js';
 import {
   ASSISTANT_SCHEMA,
@@ -61,10 +62,17 @@ router.post('/chat', tryAuth, async (req, res) => {
     if (!messages.length) throw new AppError('Write a message first.', 400, 'ASSISTANT_EMPTY');
     const context = sanitizeContext((req.body as { context?: unknown } | undefined)?.context, Boolean(req.user));
 
+    // Read the link before answering, so the reply names what is really on the page. Map links are places, not pages.
+    const newest = messages[messages.length - 1]?.text ?? '';
+    const link = context.feature === 'architecture' ? '' : (context.link || firstLinkIn(newest));
+    const readable = link && !/(?:^|\.)(?:google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|openstreetmap\.org|maps\.apple\.com)/i.test(link.replace(/^https?:\/\//, ''));
+    const facts = readable ? await quickPageFacts(link) : null;
+    const factsText = pageFactsBlock(facts);
+
     const contents = messages.map((message, index) => ({
       role: message.role === 'assistant' ? 'model' : 'user',
-      // The page state rides along with the newest message only.
-      parts: [{ text: index === messages.length - 1 ? `${contextBlock(context)}\n\nMESSAGE\n${message.text}` : message.text }],
+      // The page state (and what was read from the link) rides along with the newest message only.
+      parts: [{ text: index === messages.length - 1 ? `${contextBlock(context)}${factsText ? `\n\n${factsText}` : ''}\n\nMESSAGE\n${message.text}` : message.text }],
     }));
 
     const model = assistantModel();
@@ -89,7 +97,14 @@ router.post('/chat', tryAuth, async (req, res) => {
     } catch {
       throw new AppError('The assistant could not answer just now.', 502, 'ASSISTANT_BAD_ANSWER');
     }
-    res.json(normalizeAssistantTurn(parsed, context));
+    const turn = normalizeAssistantTurn(parsed, context);
+    // The first "thinking" line is written by the server from what it really did, never by the model.
+    // A bare word that only looks like a domain ("notes.txt") is not worth a "could not read" line.
+    const explicit = Boolean(context.link) || /\bhttps?:\/\//i.test(newest);
+    const step = readable && (facts || explicit) ? readingStep(facts, link) : '';
+    if (step) turn.thinking = [step, ...turn.thinking.filter((line) => line !== step)].slice(0, 4);
+    turn.page = facts ? { host: facts.host, title: facts.title, price: facts.price, photos: facts.photos } : null;
+    res.json(turn);
   } catch (error) {
     if (!(error instanceof AppError)) {
       logger.warn({ err: (error as Error)?.message }, '[assistant] turn failed');

@@ -286,6 +286,19 @@ const inFlight = new InFlight<ProductReadResult>();
 
 export function clearProductReferenceCache(): void { successCache.clear(); failureCache.clear(); }
 
+/** A product read that is already in the cache (no network at all), or null. */
+export function cachedProductReference(rawUrl: string): ProductReadResult | null {
+  return successCache.get(normalizeProductUrl(rawUrl)) ?? null;
+}
+
+/**
+ * A quick read for the assistant: plain HTTP and the shop's public data only, never the headless browser, and never
+ * longer than `timeoutMs`. Not cached here (the caller keeps its own short cache).
+ */
+export function readProductReferenceQuick(rawUrl: string, timeoutMs: number, overrides: Partial<ProductReadDeps> = {}): Promise<ProductReadResult> {
+  return readProductReference(rawUrl, { ...defaultDeps, ...overrides, render: async () => null, timeoutMs });
+}
+
 const hostOf = (value: string) => { try { return new URL(value).hostname.replace(/^www\./i, ''); } catch { return 'invalid'; } };
 
 /**
