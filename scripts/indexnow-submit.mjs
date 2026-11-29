@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const key = process.env.INDEXNOW_KEY?.trim();
-const canonical = 'https://aiwebvideo.com';
+let canonical = '';
 const args = process.argv.slice(2);
 if (!key) { console.error('Set INDEXNOW_KEY first (the same key the server has).'); process.exit(1); }
 if (!args.length) { console.error('Give the changed URLs, or --all.'); process.exit(1); }
@@ -23,7 +23,8 @@ const dir = mkdtempSync(path.join(tmpdir(), 'aiwebvideo-indexnow-'));
 try {
   const output = path.join(dir, 'seo.mjs');
   await build({ entryPoints: [path.join(root, 'artifacts/api-server/src/lib/seo.ts')], outfile: output, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
-  const { SITEMAP_PATHS, buildIndexNowPayload, isValidIndexNowKey } = await import(pathToFileURL(output).href);
+  const { BRAND, SITEMAP_PATHS, buildIndexNowPayload, isValidIndexNowKey } = await import(pathToFileURL(output).href);
+  canonical = (process.env.NEXT_PUBLIC_APP_URL || BRAND.siteUrl).replace(/\/$/, '');
   if (!isValidIndexNowKey(key)) { console.error('The key must be 8-128 letters, digits or dashes.'); process.exit(1); }
   const urls = args.includes('--all') ? SITEMAP_PATHS.map((p) => `${canonical}${p === '/' ? '' : p}`) : args;
   const payload = buildIndexNowPayload(canonical, key, urls);

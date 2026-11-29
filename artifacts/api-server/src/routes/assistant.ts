@@ -14,6 +14,7 @@ import {
   sanitizeMessages,
 } from '../lib/assistant.js';
 
+import { BRAND } from '../lib/brand.js';
 const router = Router();
 
 // The assistant costs the site a little on every turn, so it is limited per account (or per address for visitors).
@@ -50,7 +51,7 @@ router.post('/chat', tryAuth, async (req, res) => {
       : allowVisitor(`ip:${address}`) && allowVisitorDaily(`ip:${address}`);
     if (!allowed) {
       throw new AppError(
-        req.user ? 'You are sending messages very quickly. Give it a minute and try again.' : 'Sign in to keep talking to Linkreel.',
+        req.user ? 'You are sending messages very quickly. Give it a minute and try again.' : `Sign in to keep talking to ${BRAND.name}.`,
         429,
         'ASSISTANT_RATE_LIMITED',
       );

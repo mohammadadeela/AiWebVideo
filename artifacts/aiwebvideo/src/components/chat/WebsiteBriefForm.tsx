@@ -76,6 +76,7 @@ import { looksLikeCoordinates, mapPreviewUrl } from "@/lib/mapPreview";
 import type { AudioMode, JobMode } from "./types";
 
 import type { CreationIntent } from "@/lib/creationFeatures";
+import { BRAND } from "@/lib/brand";
 export type { CreationIntent };
 
 export type WebsiteProductionMode = Extract<
@@ -1274,7 +1275,7 @@ export function WebsiteBriefForm({
   const ActiveIcon = activeFeature.icon;
   const qualityLabel = selectedModel.supportedQualities.length === 1 ? selectedModel.quality : settings.outputQuality === "4k" ? "4K" : "HD";
   const settingsSummary = `${isVideoMode && selectedModel.supportsDuration ? `${durationSeconds}s · ` : ""}${settings.aspectRatio} · ${qualityLabel}`;
-  const placeholder = thread.length ? "Reply to Linkreel" : activeMode === "website"
+  const placeholder = thread.length ? `Reply to ${BRAND.name}` : activeMode === "website"
     ? (url.trim() ? "What should the video show? Leave empty and we'll pick the best story." : "Paste a link, or describe what you want to make")
     : activeMode === "video"
       ? "Describe the video you want"

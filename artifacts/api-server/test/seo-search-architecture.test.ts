@@ -33,8 +33,8 @@ test('the homepage title starts with the brand, and the brand is spelled one way
   assert.match(html, /<h1>Paste a link\. Get a video\.<\/h1>/);
   assert.match(html, /"name":"Linkreel"/);
   assert.doesNotMatch(html, /Link Reel|LinkReel|LINKREEL/);
-  // the name the product launched under stays findable
-  assert.match(html, /"alternateName":\["AiWebVideo"/);
+  // "AiWebVideo" is only the code repository's name: it is never shown to people or search engines
+  assert.doesNotMatch(html, /ai\s?web\s?video(?!\.com)/i);
 });
 
 test('no orphan pages: every page in the sitemap can be reached from the homepage by plain links', () => {

@@ -12,6 +12,7 @@ import { GEMINI_COST_CATALOG, recordGenerationCost } from './costs.js';
 import { query } from './pool.js';
 import { runQueuedProviderCall } from './provider-queue.js';
 
+import { BRAND } from './brand.js';
 const execFileAsync = promisify(execFile);
 const VIDEO_CONCURRENCY = Math.max(1, Math.min(3, Number(process.env.AI_VIDEO_CONCURRENCY ?? 2)));
 const POLL_MS = Math.max(2_000, Number(process.env.GEMINI_VIDEO_POLL_MS ?? 10_000));
@@ -437,7 +438,7 @@ async function normalizeClip(
   if (actualShortEdge < requiredShortEdge) {
     throw new Error(
       `Quality gate rejected ${path.basename(input)}: provider returned ${sourceSize.width}x${sourceSize.height} for requested ${quality}. ` +
-      `Linkreel will not upscale a lower-resolution source and call it ${quality}.`,
+      `${BRAND.name} will not upscale a lower-resolution source and call it ${quality}.`,
     );
   }
   const sourceHasAudio = await hasAudio(input);

@@ -1,6 +1,7 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import { logger } from './logger.js';
 
+import { BRAND } from './brand.js';
 let transporter: Transporter | null | undefined;
 
 // Never log a full address to stdout/pino — only the first two characters
@@ -74,8 +75,8 @@ export async function verifyEmailConnection(): Promise<void> {
 }
 
 /* ── Shared branded header ─────────────────────────────────────────── */
-const BRAND_NAME = 'Linkreel';
-const BRAND_URL = 'https://aiwebvideo.com';
+const BRAND_NAME = BRAND.name;
+const BRAND_URL = (process.env.NEXT_PUBLIC_APP_URL || BRAND.siteUrl).replace(/\/$/, '');
 
 function emailShell(bodyHtml: string): string {
   return `
@@ -229,7 +230,7 @@ export async function sendCreditPurchaseEmail(input: { to: string; credits: numb
       ['Receipt', input.reference],
       ['Date', (input.paidAt ?? new Date()).toISOString().slice(0, 10)],
     ],
-    note: 'Keep this email as your payment receipt. Payment details are handled securely by PayPal; Linkreel does not store full card numbers.',
+    note: `Keep this email as your payment receipt. Payment details are handled securely by PayPal; ${BRAND.name} does not store full card numbers.`,
     ctaLabel: 'View billing & usage', ctaUrl: `${BRAND_URL}/profile#billing`,
   });
 }
@@ -295,7 +296,7 @@ export async function sendSubscriptionPaymentFailedEmail(input: { to: string; pl
       ...(input.plan ? [['Plan', input.plan] as [string, string]] : []),
       ...(input.reference ? [['Subscription', input.reference] as [string, string]] : []),
     ],
-    note: 'Please review your payment method in PayPal. Your existing Linkreel credits and projects are not removed by this notice.',
+    note: `Please review your payment method in PayPal. Your existing ${BRAND.name} credits and projects are not removed by this notice.`,
     ctaLabel: 'View billing', ctaUrl: `${BRAND_URL}/profile#billing`,
   });
 }
@@ -313,7 +314,7 @@ export async function sendPaymentRefundedEmail(input: { to: string; amountUsd?: 
       ...(typeof input.amountUsd === 'number' ? [['Amount', `$${input.amountUsd.toFixed(2)} USD`] as [string, string]] : []),
       ['Payment reference', input.reference],
     ],
-    note: 'If you have questions about this payment, review the transaction in PayPal and your Linkreel billing history.',
+    note: `If you have questions about this payment, review the transaction in PayPal and your ${BRAND.name} billing history.`,
     ctaLabel: 'View billing history', ctaUrl: `${BRAND_URL}/profile#billing`,
   });
 }
@@ -323,7 +324,7 @@ export async function sendWelcomeEmail(input: { to: string }) {
   return sendAccountEmail({
     to: input.to,
     subject: `Welcome to ${BRAND_NAME}`,
-    title: 'Your Linkreel account is ready',
+    title: `Your ${BRAND.name} account is ready`,
     intro: 'You can now keep projects, credits, billing and completed media connected to one account.',
     rows: [
       ['Website preview', 'Free before paid generation'],
@@ -340,7 +341,7 @@ export async function sendPasswordChangedEmail(input: { to: string }) {
     to: input.to,
     subject: `${BRAND_NAME} password changed`,
     title: 'Your password was changed',
-    intro: 'The password for your Linkreel account was updated successfully.',
+    intro: `The password for your ${BRAND.name} account was updated successfully.`,
     note: 'If you made this change, no action is needed. If you did not, reset your password immediately and review your account access.',
     ctaLabel: 'Open account security', ctaUrl: `${BRAND_URL}/profile#security`,
   });

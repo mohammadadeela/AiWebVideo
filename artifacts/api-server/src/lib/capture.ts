@@ -6,6 +6,10 @@ import * as path from 'node:path';
 import { validateUrl } from './ssrf.js';
 import { uploadBufferToR2 } from './r2-storage.js';
 import { captureBrandLockup } from './brand-ending.js';
+import { BRAND } from './brand.js';
+
+/** How the page reader introduces itself to the sites it visits (site owners can see it in their logs). */
+const CAPTURE_AGENT = `${BRAND.name.replace(/[^A-Za-z0-9]/g, '')}Capture/3.0`;
 
 const execFileAsync = promisify(execFile);
 
@@ -201,7 +205,7 @@ async function collectMetadata(page: Page, fallbackUrl: string) {
     const title = document.title.trim() || new URL(url).hostname;
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]')?.content?.trim() || null;
 
-    // Browser-tab identity is the canonical brand mark for AiWebVideo.
+    // Browser-tab identity is the canonical brand mark for the captured site.
     // Prefer the favicon/icon declared in <head>, because this is the exact
     // mark visitors see in the browser tab. Do not substitute a header logo
     // or wordmark from the page body.
@@ -414,7 +418,7 @@ async function fetchSameOriginText(rawUrl: string, sourceUrl: string): Promise<s
     if (!['http:', 'https:'].includes(target.protocol) || target.origin !== root.origin) return null;
     await validateUrl(target.toString());
     const response = await fetch(target, {
-      headers: { 'user-agent': 'AiWebVideoCapture/3.0' },
+      headers: { 'user-agent': CAPTURE_AGENT },
       redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
     });
@@ -425,7 +429,7 @@ async function fetchSameOriginText(rawUrl: string, sourceUrl: string): Promise<s
       if (redirected.origin !== root.origin) return null;
       await validateUrl(redirected.toString());
       const redirectedResponse = await fetch(redirected, {
-        headers: { 'user-agent': 'AiWebVideoCapture/3.0' },
+        headers: { 'user-agent': CAPTURE_AGENT },
         redirect: 'error',
         signal: AbortSignal.timeout(10_000),
       });
@@ -745,7 +749,7 @@ async function captureSiteNow(jobId: string, sourceUrl: string, onProgress?: Cap
     const context = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: 1,
-      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36 AiWebVideoCapture/3.0',
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36 ' + CAPTURE_AGENT,
     });
     await context.route('**/*', guardNavigation);
     const page = await context.newPage();
@@ -798,7 +802,7 @@ async function captureSiteNow(jobId: string, sourceUrl: string, onProgress?: Cap
         viewport: VIEWPORT,
         deviceScaleFactor: 1,
         recordVideo: { dir: videoDir, size: VIEWPORT },
-        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36 AiWebVideoCapture/3.0',
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36 ' + CAPTURE_AGENT,
       });
       await recordingContext.route('**/*', guardNavigation);
       const recordingPage = await recordingContext.newPage();
@@ -837,7 +841,7 @@ async function captureSiteNow(jobId: string, sourceUrl: string, onProgress?: Cap
         deviceScaleFactor: 1,
         isMobile: true,
         hasTouch: true,
-        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1 AiWebVideoCapture/3.0',
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1 ' + CAPTURE_AGENT,
       });
       await mobileContext.route('**/*', guardNavigation);
       const mobilePage = await mobileContext.newPage();

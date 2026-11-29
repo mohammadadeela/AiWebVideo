@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { PurchaseModal } from '@/components/billing/PurchaseModal';
 import { estimateRenderCredits } from '@/lib/credits';
 import { publicModel } from '@/lib/generationModels';
+import { withoutBrandPrefix } from '@/lib/brand';
 
 /**
  * Shown when a generation needs more credits than the person has. Every pack and plan is listed; the
@@ -33,7 +34,7 @@ export function PaywallModal({
   const isPhotoMode = mode === 'photos' || mode === 'icon';
   const required = estimateRenderCredits(mode, skipVoiceover, durationSeconds, outputQuality, modelId);
   const modelLabel = useMemo(() => {
-    try { return publicModel(modelId ?? (isPhotoMode ? 'graphic-2' : 'cinema-2')).name.replace(/^(?:Linkreel|AiWebVideo)\s+/, ''); } catch { return null; }
+    try { return withoutBrandPrefix(publicModel(modelId ?? (isPhotoMode ? 'graphic-2' : 'cinema-2')).name); } catch { return null; }
   }, [isPhotoMode, modelId]);
   const summary = [
     isPhotoMode ? '4 photos' : `${durationSeconds}s`,

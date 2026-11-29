@@ -31,6 +31,7 @@ import {
 } from '../lib/studio-media.js';
 import { runStudioImageOperation, StudioProviderError, type StudioReferenceImage } from '../lib/studio-image.js';
 import { queueStudioExport } from '../lib/studio-renderer.js';
+import { BRAND } from '../lib/brand.js';
 
 const router = Router();
 const STUDIO_TMP_DIR = path.join(ASSETS_DIR, '.studio-uploads');
@@ -295,7 +296,7 @@ router.post('/projects/import-job/:jobId', async (req, res) => {
     const projectResult = await client.query<StudioProjectRow>(
       `INSERT INTO studio_projects (user_id,title,kind,width,height,aspect_ratio,duration_seconds,project_state,source_job_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) RETURNING *`,
-      [req.user!.id, `${job.title || 'AiWebVideo production'} edit`, kind, state.canvas.width, state.canvas.height, state.canvas.aspectRatio, state.duration, JSON.stringify(state), jobId],
+      [req.user!.id, `${job.title || `${BRAND.name} production`} edit`, kind, state.canvas.width, state.canvas.height, state.canvas.aspectRatio, state.duration, JSON.stringify(state), jobId],
     );
     const project = projectResult.rows[0];
     const imported: StudioAssetRow[] = [];
@@ -326,7 +327,7 @@ router.post('/projects/import-job/:jobId', async (req, res) => {
     }
     const validState = studioProjectStateSchema.parse(state);
     await client.query(`UPDATE studio_projects SET project_state=$2::jsonb,duration_seconds=$3 WHERE id=$1`, [project.id, JSON.stringify(validState), validState.duration]);
-    await client.query(`INSERT INTO studio_revisions (project_id,user_id,revision,label,project_state) VALUES ($1,$2,1,'Imported AiWebVideo generation',$3::jsonb)`, [project.id, req.user!.id, JSON.stringify(validState)]);
+    await client.query(`INSERT INTO studio_revisions (project_id,user_id,revision,label,project_state) VALUES ($1,$2,1,'Imported from your workspace',$3::jsonb)`, [project.id, req.user!.id, JSON.stringify(validState)]);
     await client.query('COMMIT');
     res.status(201).json({ ...projectPayload({ ...project, project_state: validState }), assets: imported.map(signedAsset) });
   } catch (error) {

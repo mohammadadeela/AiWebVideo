@@ -6,6 +6,7 @@ import { CheckCircle2, Clapperboard, Download, Images, Loader2, X } from "lucide
 import { ProgressiveImage } from "@/components/ui/ProgressiveImage";
 import { imageVariant, videoPoster } from "@/lib/mediaVariants";
 
+import { BRAND } from "@/lib/brand";
 const ASPECT_RATIOS = ["9:16", "1:1", "16:9"] as const;
 
 function videoPreviewUrl(url: string) {
@@ -85,7 +86,7 @@ export function ResultGrid({ assets, onUnlock, sourceKind = "website", onGenerat
     url.searchParams.set("download", "1");
     const link = document.createElement("a");
     link.href = url.toString();
-    link.download = `aiwebvideo-${asset.type}-${index + 1}`;
+    link.download = `${BRAND.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${asset.type}-${index + 1}`;
     link.rel = "noopener";
     document.body.appendChild(link);
     link.click();
@@ -111,11 +112,11 @@ export function ResultGrid({ assets, onUnlock, sourceKind = "website", onGenerat
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mint/10 text-mint"><CheckCircle2 size={16} /></span>
               <div><p className="text-xs font-semibold text-white">Final master is ready</p><p className="text-[9px] text-text-dim">Preview or download</p></div>
             </div>
-            <span className="flex items-center gap-1.5 rounded-full border border-white/[.07] bg-white/[.035] px-2.5 py-1 text-[8px] font-semibold uppercase tracking-wider text-text-muted"><Clapperboard size={10} className="text-violet" /> Linkreel</span>
+            <span className="flex items-center gap-1.5 rounded-full border border-white/[.07] bg-white/[.035] px-2.5 py-1 text-[8px] font-semibold uppercase tracking-wider text-text-muted"><Clapperboard size={10} className="text-violet" /> {BRAND.name}</span>
           </div>
           <div className="relative min-h-56 overflow-hidden bg-black">
             <FastVideo key={activeVideo.id} url={activeVideo.url} className="max-h-[62vh] min-h-56 w-full bg-black object-contain" />
-            <span className="pointer-events-none absolute bottom-14 right-3 rounded-md bg-black/55 px-2 py-1 text-[9px] font-bold tracking-wide text-white/90 backdrop-blur">Linkreel</span>
+            <span className="pointer-events-none absolute bottom-14 right-3 rounded-md bg-black/55 px-2 py-1 text-[9px] font-bold tracking-wide text-white/90 backdrop-blur">{BRAND.name}</span>
             {activeVideo.downloadable && <button type="button" onClick={() => downloadFile(activeVideo)} aria-label="Download video" className="absolute right-2.5 top-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white backdrop-blur transition hover:bg-black/75"><Download size={16} /></button>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">

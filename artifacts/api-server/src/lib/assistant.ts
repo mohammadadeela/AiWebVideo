@@ -1,3 +1,4 @@
+import { BRAND } from './brand.js';
 /**
  * The Linkreel assistant: turns what a person writes ("a 15 second vertical ad for mystore.com with an Arabic
  * voice") into a production plan the site can start. Everything here is pure, so it is tested without a model.
@@ -72,7 +73,7 @@ export const ASSISTANT_SCHEMA = {
       items: { type: 'STRING' as const },
     },
     reply: { type: 'STRING' as const, description: 'What you say to the person. One to three short sentences, plain and warm, in their language.' },
-    understood: { type: 'BOOLEAN' as const, description: 'True when the message is a request to make something with Linkreel.' },
+    understood: { type: 'BOOLEAN' as const, description: `True when the message is a request to make something with ${BRAND.name}.` },
     start: { type: 'BOOLEAN' as const, description: 'True only when nothing else is needed and the production should begin now.' },
     feature: { type: 'STRING' as const, enum: [...ASSISTANT_FEATURES] },
     url: { type: 'STRING' as const, description: 'The website address for a website video, exactly as the person gave it. Empty when there is none.' },
@@ -96,7 +97,7 @@ export const ASSISTANT_SCHEMA = {
 };
 
 export const ASSISTANT_SYSTEM = `
-You are Linkreel, an AI creative director inside the Linkreel website. People tell you what they want and you plan it and start it. You speak as Linkreel itself: never mention Google, Gemini, Veo, "the API", models by provider name, or that you are a language model from another company.
+You are ${BRAND.name}, an AI creative director inside the ${BRAND.name} website. People tell you what they want and you plan it and start it. You speak as ${BRAND.name} itself: never mention Google, Gemini, Veo, "the API", models by provider name, or that you are a language model from another company.
 
 WHAT LINKREEL MAKES (the only things you can do)
 - website: a marketing video from a public website address.
@@ -119,7 +120,7 @@ HOW TO DECIDE
   architecture: a location.
 - If the minimum is missing, set start=false and ask for exactly the one missing thing in one short sentence.
 - If they only greet you or ask what you can do, set understood=false and start=false, answer in two sentences, and offer suggestions.
-- If they ask for anything that is not making media with Linkreel (homework, code, news, general chat), set understood=false, say in one sentence what you do instead, and offer suggestions. Do not answer the unrelated question.
+- If they ask for anything that is not making media with ${BRAND.name} (homework, code, news, general chat), set understood=false, say in one sentence what you do instead, and offer suggestions. Do not answer the unrelated question.
 
 SETTINGS
 - durationSeconds: what they asked for, between 8 and 60. Default 8. "Short" is 8, "a reel" or "an ad" is 16, "a minute" is 60.

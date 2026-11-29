@@ -20,6 +20,7 @@ import { Footer } from "@/components/landing/Footer";
 import { Button } from "@/components/ui/app-button";
 import { useSeo } from "@/lib/useSeo";
 
+import { BRAND } from "@/lib/brand";
 function Shell({
   eyebrow,
   title,
@@ -130,10 +131,10 @@ export function FeaturesPage() {
   return (
     <Shell
       eyebrow="Choose a creation mode"
-      title="What can I create with Linkreel?"
+      title={`What can I create with ${BRAND.name}?`}
       seoTitle="AI Video, Product Media & Interior Design Features"
       intro="Choose the source you already have and the result you need. Every mode runs in the same creator, with its own references, settings, and credit estimate."
-      description="Compare Linkreel creation modes: website video, original AI video, product photos and video, talking scenes, and interior design images or walkthroughs."
+      description={`Compare ${BRAND.name} creation modes: website video, original AI video, product photos and video, talking scenes, and interior design images or walkthroughs.`}
       path="/features"
     >
       <section className="border-b border-white/[.06] bg-black/10" aria-labelledby="mode-directory">
@@ -228,7 +229,7 @@ const creationFlows = [
     border: "border-mint/25",
     glow: "bg-mint/[.06]",
     input: "Paste a public website URL and tell AI what you want the video to highlight.",
-    process: "Linkreel first captures useful public pages, the favicon, and visual source as a free preview. When you continue to production, credits are verified before paid AI planning begins; then the captured brand, products, interface, and calls to action guide the video.",
+    process: `${BRAND.name} first captures useful public pages, the favicon, and visual source as a free preview. When you continue to production, credits are verified before paid AI planning begins; then the captured brand, products, interface, and calls to action guide the video.`,
     result: "A brand-aware campaign video built from the website context and your direction, with no paid AI/provider step started before the credit gate passes.",
     href: "/?create=website#generate",
   },
@@ -323,7 +324,7 @@ export function HowItWorksPage() {
       eyebrow="How it works"
       title="One creator. Six ways to start."
       seoTitle="How AI Video, Product Images & Interior Design Work"
-      intro="Start with a website, an idea, a product, dialogue, or a real space. Linkreel keeps the source, direction, settings, generation progress, and final result together in one workflow."
+      intro={`Start with a website, an idea, a product, dialogue, or a real space. ${BRAND.name} keeps the source, direction, settings, generation progress, and final result together in one workflow.`}
       description="See the input, AI workflow, and output for website video, original AI video, product images and video, talking scenes, and interior design tours."
       path="/how-it-works"
     >
@@ -365,7 +366,7 @@ export function HowItWorksPage() {
                   </div>
                 </div>
                 <div className={`relative mt-5 grid gap-3 ${index === 0 ? "md:grid-cols-3" : ""}`}>
-                  {[["You provide", input], ["Linkreel does", process], ["You receive", result]].map(([label, body]) => (
+                  {[["You provide", input], [`${BRAND.name} does`, process], ["You receive", result]].map(([label, body]) => (
                     <div key={label} className="rounded-2xl border border-white/[.07] bg-white/[.025] p-4">
                       <p className="text-xs font-semibold text-white">{label}</p>
                       <p className="mt-2 text-xs leading-6 text-text-muted">{body}</p>
@@ -459,17 +460,17 @@ export function AboutPage() {
   return (
     <Shell
       eyebrow="Company"
-      title="About Linkreel"
-      seoTitle="About Linkreel — AI Creative Platform for Video & Design"
-      intro="Linkreel is an AI creative platform for generating website marketing videos, AI videos, product photography, product videos, talking scenes, interior concepts, and architecture visualizations from the sources you already have."
-      description="What Linkreel is, how you use it, and where its limits are: an AI creative platform for website videos, product media, interior design and architecture concepts."
+      title={`About ${BRAND.name}`}
+      seoTitle={`About ${BRAND.name} — AI Creative Platform for Video & Design`}
+      intro={`${BRAND.name} is an AI creative platform for generating website marketing videos, AI videos, product photography, product videos, talking scenes, interior concepts, and architecture visualizations from the sources you already have.`}
+      description={`What ${BRAND.name} is, how you use it, and where its limits are: an AI creative platform for website videos, product media, interior design and architecture concepts.`}
       path="/about"
     >
       <section>
         <div className="mx-auto grid max-w-5xl gap-5 px-4 py-12 sm:px-5 sm:py-16 md:grid-cols-3">
           {[
             [
-              "What Linkreel does",
+              `What ${BRAND.name} does`,
               "It turns public websites, product links, original ideas, real product photos, and photos, plans or map locations of real spaces into directed video, images, and design concepts, in one workspace.",
             ],
             [
@@ -503,7 +504,7 @@ const faqGroups = [
     items: [
       [
         "What is the main product?",
-        "Linkreel makes website videos, original AI videos, product photos and videos, talking scenes, and interior design images or walkthroughs. Choose the mode that matches your source and desired output.",
+        `${BRAND.name} makes website videos, original AI videos, product photos and videos, talking scenes, and interior design images or walkthroughs. Choose the mode that matches your source and desired output.`,
       ],
       [
         "Do I need to choose every setting?",
@@ -587,7 +588,7 @@ const faqGroups = [
       ],
       [
         "How do I contact support?",
-        "Email aiwebvideo0@gmail.com for help with your account, billing, or a production.",
+        `Email ${BRAND.supportEmail} for help with your account, billing, or a production.`,
       ],
     ],
   },
@@ -600,7 +601,7 @@ export function FaqPage() {
       title="Frequently asked questions"
       seoTitle="AI Video, Product Media & Interior Design FAQ"
       intro="Straight answers about website and AI video, product references, interior design, credits, and saved projects."
-      description="Answers to common questions about Linkreel's website video, product images and videos, interior design, generation, credits, billing, and accounts."
+      description={`Answers to common questions about ${BRAND.name}'s website video, product images and videos, interior design, generation, credits, billing, and accounts.`}
       path="/faq"
     >
       <section>
@@ -692,8 +693,8 @@ export function PrivacyPage() {
     <LegalPage
       title="Privacy notice"
       seoTitle="Privacy Notice"
-      intro="This notice explains the main information handled when you use Linkreel."
-      description="Linkreel's privacy notice: what account, website, and billing information is processed, how it's used, and your choices."
+      intro={`This notice explains the main information handled when you use ${BRAND.name}.`}
+      description={`${BRAND.name}'s privacy notice: what account, website, and billing information is processed, how it's used, and your choices.`}
       path="/privacy"
       sections={[
         [
@@ -726,8 +727,8 @@ export function TermsPage() {
     <LegalPage
       title="Terms of service"
       seoTitle="Terms of Service"
-      intro="These terms describe the basic rules for using Linkreel and its production features."
-      description="Linkreel's terms of service: account responsibilities, content rights, credits and billing, acceptable use, and service availability."
+      intro={`These terms describe the basic rules for using ${BRAND.name} and its production features.`}
+      description={`${BRAND.name}'s terms of service: account responsibilities, content rights, credits and billing, acceptable use, and service availability.`}
       path="/terms"
       sections={[
         [

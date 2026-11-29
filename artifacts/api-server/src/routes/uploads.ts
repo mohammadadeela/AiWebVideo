@@ -22,6 +22,7 @@ import { fetchPhotoForDesign, isMapillaryId } from '../lib/mapillary.js';
 import { findShowcaseSample, loadShowcaseStill } from '../lib/marketing.js';
 import { z } from 'zod';
 
+import { BRAND } from '../lib/brand.js';
 const router = Router();
 
 const fileFilter: NonNullable<Parameters<typeof multer>[0]>['fileFilter'] = (_req, file, cb) => {
@@ -303,7 +304,7 @@ router.post('/', tryAuth, uploadImages, async (req, res) => {
       }
       const selectedModel = generationModelForMode(publicModelId, studioMode, studioKind);
       if (studioQuality === '4k' && !selectedModel.supports4k) {
-        throw new AppError('The selected Linkreel model does not support 4K. Choose 1080p or a higher model.', 400, 'MODEL_QUALITY_UNSUPPORTED');
+        throw new AppError(`The selected ${BRAND.name} model does not support 4K. Choose 1080p or a higher model.`, 400, 'MODEL_QUALITY_UNSUPPORTED');
       }
       const requiredCredits = videoCreditCost(
         studioMode,

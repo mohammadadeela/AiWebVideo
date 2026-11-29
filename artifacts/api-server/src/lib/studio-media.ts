@@ -102,7 +102,7 @@ export async function persistStudioUpload(projectId: string, temporaryPath: stri
 
 export async function materializeStudioAsset(storageUrl: string) {
   const match = storageUrl.match(LOCAL_ASSET_RE);
-  if (!match) throw new Error('Studio asset is not backed by private AiWebVideo storage.');
+  if (!match) throw new Error('Studio asset is not backed by private site storage.');
   const [, scopeId, filename] = match;
   const local = await ensureLocalAsset(scopeId, filename);
   if (!local) throw new Error('Studio asset is unavailable in storage.');

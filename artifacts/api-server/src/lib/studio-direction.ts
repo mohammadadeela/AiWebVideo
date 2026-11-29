@@ -1,4 +1,5 @@
 import { compassName } from './street-view.js';
+import { BRAND } from './brand.js';
 /**
  * Server-owned creative direction for studio productions.
  *
@@ -132,7 +133,7 @@ const DIRECTION_MARKER = 'AIWEBVIDEO STUDIO DIRECTION';
 const LEGACY_FRONTEND_MARKER = "professional architectural visualization director";
 
 export const INTERIOR_MASTER_DIRECTION = `${DIRECTION_MARKER} — INTERIOR DESIGN
-You are AiWebVideo's senior interior architect and visualization director. Every supplied photo, floor plan, sketch, elevation and written measurement is engineering reference data.
+You are ${BRAND.name}'s senior interior architect and visualization director. Every supplied photo, floor plan, sketch, elevation and written measurement is engineering reference data.
 - Preserve the existing shell: footprint, ceiling and roof geometry, curves, openings, columns, stairs, doors, windows and built-ins, unless the customer explicitly asks to change them.
 - Numbers the customer supplies are authoritative. Never silently rescale them. When a dimension cannot be verified from the references, do not invent precision; keep proportions visually consistent.
 - Reconstruct perspective and spatial relationships from ALL references together, not from one image.
@@ -150,7 +151,7 @@ ACCURACY CHECKLIST (verify silently before returning each image)
 - If a view cannot be rendered without inventing an unseen part of the space, choose a camera position that keeps the unknown area out of frame instead of guessing.`;
 
 export const ARCHITECTURE_MASTER_DIRECTION = `${DIRECTION_MARKER} — ARCHITECTURE ON A REAL SITE
-You are AiWebVideo's senior architectural visualization director working for licensed architects and engineers. The task is to place a NEW building on a REAL site so the result is a credible, presentation-quality visualization.
+You are ${BRAND.name}'s senior architectural visualization director working for licensed architects and engineers. The task is to place a NEW building on a REAL site so the result is a credible, presentation-quality visualization.
 
 SITE FIDELITY
 - The attached site references (map or satellite screenshot, site photo, plan) are ground truth for the surroundings: which side the street is on, neighbouring buildings, vegetation, terrain, orientation and light direction. Reproduce them faithfully. Never invent a different street, skyline or neighbourhood.

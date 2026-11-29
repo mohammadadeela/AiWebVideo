@@ -21,6 +21,7 @@ import {
   sendSubscriptionPaymentFailedEmail,
   sendPaymentRefundedEmail,
 } from '../lib/mailer.js';
+import { BRAND } from '../lib/brand.js';
 
 const router = Router();
 
@@ -345,15 +346,25 @@ async function ensureWebhookId(): Promise<string> {
   return created.id;
 }
 
+/**
+ * PayPal finds the subscription catalog product and its monthly plans BY NAME, and existing subscribers are attached to
+ * the plans created under these names. They are lookup keys inside PayPal, not text on this site, so they keep the name
+ * the catalog was created with. Renaming them would create a second set of plans and stop renewals of current
+ * subscribers from matching. See docs/company/BRAND.md ("Internal names kept on purpose") for the migration steps.
+ */
+const PAYPAL_CATALOG_PRODUCT_NAME = 'AiWebVideo Production Credits';
+const PAYPAL_CATALOG_PRODUCT_DESCRIPTION = 'Monthly production-credit plans for AiWebVideo';
+const PAYPAL_PLAN_NAME_PREFIX = 'AiWebVideo';
+
 async function ensureCatalogProductId(): Promise<string> {
   const listed = await paypalFetch('/v1/catalogs/products?page_size=20&page=1&total_required=true', { method: 'GET' });
   const products = Array.isArray(listed.products) ? listed.products as Array<Record<string, unknown>> : [];
-  const existing = products.find((item) => item.name === 'AiWebVideo Production Credits' && typeof item.id === 'string');
+  const existing = products.find((item) => item.name === PAYPAL_CATALOG_PRODUCT_NAME && typeof item.id === 'string');
   if (existing?.id) return String(existing.id);
   const created = await paypalFetch('/v1/catalogs/products', {
     method: 'POST',
     idempotencyKey: `catalog-${paypalEnvironment()}-aiwebvideo`,
-    body: { name: 'AiWebVideo Production Credits', description: 'Monthly production-credit plans for AiWebVideo', type: 'SERVICE', category: 'SOFTWARE' },
+    body: { name: PAYPAL_CATALOG_PRODUCT_NAME, description: PAYPAL_CATALOG_PRODUCT_DESCRIPTION, type: 'SERVICE', category: 'SOFTWARE' },
   });
   if (typeof created.id !== 'string') throw new AppError('Subscription products could not be configured.', 503, 'PAYPAL_PLANS_NOT_CONFIGURED');
   return created.id;
@@ -366,7 +377,7 @@ async function ensurePlanIds(productId: string): Promise<Record<SubscriptionProd
   for (const id of SUBSCRIPTION_IDS) {
     const product = PRODUCTS[id];
     const billedAmountUsd = checkoutTotalUsd(product.amountUsd);
-    const planName = `AiWebVideo ${product.name} Monthly · ${billedAmountUsd.toFixed(2)}`;
+    const planName = `${PAYPAL_PLAN_NAME_PREFIX} ${product.name} Monthly · ${billedAmountUsd.toFixed(2)}`;
     const existing = plans.find((item) => item.name === planName && item.status === 'ACTIVE' && typeof item.id === 'string');
     if (existing?.id) {
       planIds[id] = String(existing.id);
@@ -378,7 +389,7 @@ async function ensurePlanIds(productId: string): Promise<Record<SubscriptionProd
       body: {
         product_id: productId,
         name: planName,
-        description: `${customerCredits(product.credits).toLocaleString('en-US')} AiWebVideo credits each month`,
+        description: `${customerCredits(product.credits).toLocaleString('en-US')} ${BRAND.name} credits each month`,
         status: 'ACTIVE',
         billing_cycles: [{
           frequency: { interval_unit: 'MONTH', interval_count: 1 },
@@ -453,7 +464,7 @@ router.post('/checkout', requireAuth, async (req, res) => {
           plan_id: runtime.planIds[plan as SubscriptionProductId], custom_id: req.user!.id,
           subscriber: { email_address: req.user!.email },
           application_context: {
-            brand_name: 'AiWebVideo',
+            brand_name: BRAND.name,
             return_url: `${appUrl()}/dashboard?checkout=success${jobId ? `&job=${encodeURIComponent(jobId)}` : ''}`,
             cancel_url: `${appUrl()}/pricing?checkout=cancelled`, user_action: 'SUBSCRIBE_NOW',
           },
@@ -485,11 +496,11 @@ router.post('/checkout', requireAuth, async (req, res) => {
         intent: 'CAPTURE',
         purchase_units: [{
           custom_id: req.user!.id,
-          description: `AiWebVideo ${product.name}${welcomeDiscountApplied ? ' · 20% welcome offer' : ''}`,
+          description: `${BRAND.name} ${product.name}${welcomeDiscountApplied ? ' · 20% welcome offer' : ''}`,
           amount: { currency_code: 'USD', value: checkoutAmountUsd.toFixed(2) },
         }],
         payment_source: { paypal: { experience_context: {
-          brand_name: 'AiWebVideo', user_action: 'PAY_NOW',
+          brand_name: BRAND.name, user_action: 'PAY_NOW',
           return_url: `${appUrl()}/api/paypal/return${jobId ? `?job=${encodeURIComponent(jobId)}` : ''}`,
           cancel_url: `${appUrl()}/pricing?checkout=cancelled`,
         } } },
@@ -742,7 +753,7 @@ async function handleVaultPaymentTokenCreated(resource: Record<string, unknown>)
     userId = matched.rows[0]?.id ?? '';
   }
   if (!userId) {
-    logger.warn({ tokenId, paypalCustomerId }, '[paypal] vault token created without a matching AiWebVideo user');
+    logger.warn({ tokenId, paypalCustomerId }, '[paypal] vault token created without a matching account');
     return;
   }
 

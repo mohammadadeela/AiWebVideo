@@ -19,14 +19,30 @@ try {
     format: 'esm',
     logLevel: 'silent',
   });
-  const { buildAiSummary, buildRobotsTxt, buildSitemapXml } = await import(pathToFileURL(output).href);
+  const { BRAND, buildAiSummary, buildRobotsTxt, buildSitemapXml } = await import(pathToFileURL(output).href);
   const publicDirectory = path.join(root, 'artifacts/aiwebvideo/public');
-  const canonical = 'https://aiwebvideo.com';
+  // The public origin comes from the brand file (artifacts/api-server/src/lib/brand.ts), the one place it is set.
+  const canonical = BRAND.siteUrl.replace(/\/$/, '');
   const summary = buildAiSummary(canonical);
   writeFileSync(path.join(publicDirectory, 'sitemap.xml'), buildSitemapXml(canonical));
   writeFileSync(path.join(publicDirectory, 'robots.txt'), buildRobotsTxt(canonical));
   writeFileSync(path.join(publicDirectory, 'llms.txt'), summary);
   writeFileSync(path.join(publicDirectory, 'ai.txt'), summary);
+  const manifest = {
+    name: BRAND.name,
+    short_name: BRAND.shortName,
+    description: BRAND.tagline,
+    start_url: '/',
+    display: 'standalone',
+    background_color: BRAND.colors.paper,
+    theme_color: BRAND.colors.paper,
+    icons: [
+      { src: BRAND.logo.icon192, sizes: '192x192', type: 'image/png' },
+      { src: BRAND.logo.icon512, sizes: '512x512', type: 'image/png' },
+      { src: BRAND.logo.favicon, sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+    ],
+  };
+  writeFileSync(path.join(publicDirectory, 'site.webmanifest'), `${JSON.stringify(manifest, null, 2)}\n`);
 } finally {
   rmSync(temporaryDirectory, { recursive: true, force: true });
 }

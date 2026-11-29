@@ -51,6 +51,7 @@ import type { JobStatusResponse, JobWorkflowState } from "../types.js";
 import type { Storyboard } from "../lib/gemini.js";
 import { generationModelForMode, imageModelCreditsPerImage } from "../lib/generation-models.js";
 
+import { BRAND } from "../lib/brand.js";
 const router = Router();
 const MAX_REFERENCE_CAPTURES = MAX_VIDEO_SECONDS / VIDEO_SCENE_SECONDS;
 
@@ -771,7 +772,7 @@ router.post("/:id/storyboard", requireAuth, async (req, res) => {
     const planningAudioMode = requestedAudioMode ?? savedWorkflowForCredit?.audioMode ?? "native_audio";
     const selectedGenerationModel = generationModelForMode(modelId, mode, (job.capture_metadata as CaptureMeta | null)?.studioKind);
     if (outputQuality === "4k" && !selectedGenerationModel.supports4k) {
-      throw new AppError("The selected Linkreel model does not support 4K. Choose 1080p or a higher model.", 400, "MODEL_QUALITY_UNSUPPORTED");
+      throw new AppError(`The selected ${BRAND.name} model does not support 4K. Choose 1080p or a higher model.`, 400, "MODEL_QUALITY_UNSUPPORTED");
     }
     const planningQuote = videoCreditQuote(
       mode,
@@ -1219,7 +1220,7 @@ router.post("/:id/render", requireAuth, async (req, res) => {
     );
     const renderQuality = storyboard.outputQuality ?? "1080p";
     if (renderQuality === "4k" && !selectedRenderModel.supports4k) {
-      throw new AppError("The selected Linkreel model does not support 4K. Choose 1080p or a higher model.", 400, "MODEL_QUALITY_UNSUPPORTED");
+      throw new AppError(`The selected ${BRAND.name} model does not support 4K. Choose 1080p or a higher model.`, 400, "MODEL_QUALITY_UNSUPPORTED");
     }
     const recomputedCost = videoCreditCost(
       job.mode,

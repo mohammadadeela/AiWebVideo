@@ -1,4 +1,4 @@
--- AiWebVideo database schema
+-- Database schema (repository: AiWebVideo; product name lives in artifacts/api-server/src/lib/brand.ts)
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
@@ -279,8 +279,11 @@ CREATE TABLE IF NOT EXISTS system_settings (
 
 INSERT INTO system_settings (key, value) VALUES
   ('operations', '{"maintenanceMode":false,"registrationsEnabled":true,"maxConcurrentJobs":3}'::jsonb),
-  ('marketing', '{"heading":"Made with AiWebVideo","description":"See short examples created by people using the studio, then start with your own website.","videos":{"showcase":[]}}'::jsonb)
+  ('marketing', '{"heading":"Made with Linkreel","description":"See short examples created by people using the studio, then start with your own website.","videos":{"showcase":[]}}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
+-- Installations seeded before the rename: replace only the untouched old default heading.
+UPDATE system_settings SET value = jsonb_set(value, '{heading}', '"Made with Linkreel"'::jsonb)
+WHERE key = 'marketing' AND value->>'heading' = 'Made with AiWebVideo';
 
 -- Generation now uses Gemini exclusively. Remove the retired provider switch
 -- from existing installations while preserving all historical job records.

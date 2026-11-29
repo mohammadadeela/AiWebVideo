@@ -15,6 +15,7 @@ import {
 import { CREDIT_DISPLAY_MULTIPLIER } from '../lib/growth-offers.js';
 import { PRODUCTS, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment } from './paypal.js';
 import { validateEmbeddedCompletedOrder } from './paypal-card-settlement.js';
+import { BRAND } from '../lib/brand.js';
 
 export const paypalCardSubscriptionRouter = Router();
 export const paypalManagedSubscriptionRouter = Router();
@@ -497,7 +498,7 @@ paypalCardSubscriptionRouter.post('/subscription-orders', requireAuth, async (re
         intent: 'CAPTURE',
         purchase_units: [{
           custom_id: req.user!.id,
-          description: `AiWebVideo ${product.name} monthly subscription`,
+          description: `${BRAND.name} ${product.name} monthly subscription`,
           amount: { currency_code: 'USD', value: checkoutAmountUsd.toFixed(2) },
         }],
         payment_source: { card: cardSource },
@@ -649,7 +650,7 @@ async function renewOne(subscription: ManagedSubscriptionRow) {
           intent: 'CAPTURE',
           purchase_units: [{
             custom_id: row.user_id,
-            description: `AiWebVideo ${product.name} monthly renewal`,
+            description: `${BRAND.name} ${product.name} monthly renewal`,
             amount: { currency_code: 'USD', value: renewalAmountUsd.toFixed(2) },
           }],
           payment_source: {

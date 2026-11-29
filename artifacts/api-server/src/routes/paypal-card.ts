@@ -14,6 +14,7 @@ import {
 } from '../lib/growth-offers.js';
 import { settleGrowthCredits } from './growth.js';
 import { PRODUCTS, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment, validateCompletedOrder } from './paypal.js';
+import { BRAND } from '../lib/brand.js';
 
 const router = Router();
 
@@ -625,7 +626,7 @@ router.post('/orders', requireAuth, async (req, res) => {
       intent: 'CAPTURE',
       purchase_units: [{
         custom_id: req.user!.id,
-        description: `AiWebVideo ${product.name}${pricing.discountApplied ? ' · 20% welcome offer' : ''}`,
+        description: `${BRAND.name} ${product.name}${pricing.discountApplied ? ' · 20% welcome offer' : ''}`,
         amount: { currency_code: 'USD', value: pricing.amountUsd.toFixed(2) },
       }],
       ...(paymentSource ? { payment_source: paymentSource } : {}),

@@ -28,7 +28,7 @@ export interface VideoCreditQuote {
 }
 
 /**
- * Server-authoritative quote. modelId is a public AiWebVideo model id; real
+ * Server-authoritative quote. modelId is a public model id; real
  * provider ids remain server-only. If an old client omits it, the catalog
  * safely falls back to Cinema 2 / Graphic 2.
  */

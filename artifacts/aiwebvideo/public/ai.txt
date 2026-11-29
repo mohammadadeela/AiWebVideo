@@ -1,10 +1,10 @@
 # Linkreel
 
-> Paste a link. Get a video. Linkreel (formerly AiWebVideo) turns a website link, a product page, a map location or a few photos into finished AI videos and images.
+> Paste a link. Get a video. Linkreel turns a website link, a product page, a map location or a few photos into finished AI videos and images.
 
 ## Quick facts
 - What it is: a chat-style AI video and image generator that starts from a link. One text box: paste a link or describe what you want.
-- Former name: AiWebVideo. Official site: https://aiwebvideo.com/
+- Official site: https://aiwebvideo.com/
 - Inputs: website URL, product page URL, Google Maps link or address, photos, floor plans, CAD drawings (.dxf), or a text prompt.
 - Outputs: videos of 8 to 60 seconds in 9:16, 16:9 or 1:1, at 1080p or 4K, with scene sound, narration or music; and sets of four images.
 - Price: free to try. New accounts get free starter credits with no card. Reading a link and previewing it is free. The exact credit cost is shown before anything is generated. Credits come in one-time packs and monthly plans: https://aiwebvideo.com/pricing

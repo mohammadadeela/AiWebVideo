@@ -3,37 +3,37 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Linkreel: turn any link into a video with AI</title>
+    <title>%BRAND_NAME%: turn any link into a video with AI</title>
     <meta
       name="description"
-      content="Paste a website, product page or map link and Linkreel turns it into a finished AI video or image set. Free to try, no card needed."
+      content="Paste a website, product page or map link and %BRAND_NAME% turns it into a finished AI video or image set. Free to try, no card needed."
     />
     <meta name="robots" content="index, follow" />
     <meta
       name="googlebot"
       content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
     />
-    <meta name="application-name" content="Linkreel" />
-    <meta name="apple-mobile-web-app-title" content="Linkreel" />
-    <link rel="canonical" href="https://aiwebvideo.com/" />
-    <meta property="og:title" content="Linkreel: turn any link into a video with AI" />
+    <meta name="application-name" content="%BRAND_NAME%" />
+    <meta name="apple-mobile-web-app-title" content="%BRAND_NAME%" />
+    <link rel="canonical" href="%SITE_URL%/" />
+    <meta property="og:title" content="%BRAND_NAME%: turn any link into a video with AI" />
     <meta
       property="og:description"
       content="Paste a website, product page or map link and get a finished AI video or image set."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Linkreel" />
-    <meta property="og:url" content="https://aiwebvideo.com/" />
-    <meta property="og:image" content="https://aiwebvideo.com/og-image.png" />
+    <meta property="og:site_name" content="%BRAND_NAME%" />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Linkreel: turn any link into a video with AI" />
+    <meta name="twitter:title" content="%BRAND_NAME%: turn any link into a video with AI" />
     <meta
       name="twitter:description"
       content="Paste a website, product page or map link and get a finished AI video or image set."
     />
-    <meta name="twitter:image" content="https://aiwebvideo.com/og-image.png" />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
     <meta name="theme-color" content="#FFFFFF" />
     <meta name="color-scheme" content="light dark" />
     <script>
@@ -51,43 +51,11 @@
       rel="stylesheet"
     />
     <script id="site-structured-data" type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "WebSite",
-            "@id": "https://aiwebvideo.com/#website",
-            "url": "https://aiwebvideo.com/",
-            "name": "Linkreel",
-            "alternateName": ["AiWebVideo", "AI Web Video", "aiwebvideo.com"],
-            "publisher": { "@id": "https://aiwebvideo.com/#organization" }
-          },
-          {
-            "@type": "Organization",
-            "@id": "https://aiwebvideo.com/#organization",
-            "name": "Linkreel",
-            "alternateName": "AiWebVideo",
-            "url": "https://aiwebvideo.com/",
-            "logo": {
-              "@type": "ImageObject",
-              "url": "https://aiwebvideo.com/icon-512.png",
-              "width": 512,
-              "height": 512
-            }
-          },
-          {
-            "@type": "SoftwareApplication",
-            "@id": "https://aiwebvideo.com/#application",
-            "name": "Linkreel",
-            "applicationCategory": "MultimediaApplication",
-            "operatingSystem": "Web",
-            "url": "https://aiwebvideo.com/",
-            "description": "Linkreel turns a website link, a product page, a map location or a few photos into finished AI videos and images.",
-            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "description": "Free starter credits, no card needed" },
-            "publisher": { "@id": "https://aiwebvideo.com/#organization" }
-          }
-        ]
-      }
+      {"@context":"https://schema.org","@graph":[
+        {"@type":"WebSite","@id":"%SITE_URL%/#website","url":"%SITE_URL%/","name":"%BRAND_NAME%","publisher":{"@id":"%SITE_URL%/#organization"}},
+        {"@type":"Organization","@id":"%SITE_URL%/#organization","name":"%BRAND_NAME%","url":"%SITE_URL%/","logo":{"@type":"ImageObject","url":"%SITE_URL%/icon-512.png","width":512,"height":512}},
+        {"@type":"SoftwareApplication","@id":"%SITE_URL%/#application","name":"%BRAND_NAME%","applicationCategory":"MultimediaApplication","operatingSystem":"Web","url":"%SITE_URL%/","description":"%BRAND_DESCRIPTION%","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free starter credits, no card needed"},"publisher":{"@id":"%SITE_URL%/#organization"}}
+      ]}
     </script>
 
     <style id="seo-initial-style">
@@ -109,7 +77,7 @@
   </head>
   <body>
     <div id="root"></div>
-    <noscript>Linkreel (formerly AiWebVideo) turns website links, product pages, map locations and photos into AI videos and images. Enable JavaScript to create yours.</noscript>
+    <noscript>%BRAND_NAME% turns website links, product pages, map locations and photos into AI videos and images. Enable JavaScript to create yours.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

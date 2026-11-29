@@ -4,6 +4,12 @@ import { promisify } from 'node:util';
 import { query } from './pool.js';
 import { ensureLocalAsset } from './r2-storage.js';
 
+import { BRAND } from './brand.js';
+
+/** Settings saved before the product was renamed may still carry the repository name; people only ever see the brand. */
+function withCurrentBrand(text: string): string {
+  return text.replace(/\bAi\s?Web\s?Video\b/gi, BRAND.name);
+}
 const execFileAsync = promisify(execFile);
 
 /** The creation features a showcase item can be filed under (matches the chat's creation modes). */
@@ -45,7 +51,7 @@ export const MAX_LANDING_EXAMPLES = 4;
 export const MAX_MARKETING_VIDEOS = 280;
 const emptyVideo = (id: string): MarketingVideo => ({ id, url: null, posterUrl: null, caption: null, overlayText: null, eyebrow: null, kind: 'video', feature: null });
 const defaults: MarketingSettings = {
-  heading: 'Made with Linkreel',
+  heading: `Made with ${BRAND.name}`,
   description: 'See short examples created by people using the studio, then start with your own website.',
   videos: { showcase: [emptyVideo('example-1'), emptyVideo('example-2'), emptyVideo('example-3')], examples: [] },
 };
@@ -68,8 +74,8 @@ export function normalizeMarketingSettings(rawInput: unknown): MarketingSettings
       id: String(item?.id ?? `landing-${index + 1}`),
     }));
   return {
-    heading: typeof raw.heading === 'string' ? raw.heading : defaults.heading,
-    description: typeof raw.description === 'string' ? raw.description : defaults.description,
+    heading: typeof raw.heading === 'string' ? withCurrentBrand(raw.heading) : defaults.heading,
+    description: typeof raw.description === 'string' ? withCurrentBrand(raw.description) : defaults.description,
     videos: {
       showcase: (supplied.length ? supplied : defaults.videos.showcase)
         .slice(0, MAX_MARKETING_VIDEOS)

@@ -1,12 +1,6 @@
 /**
- * The one place the product's public identity lives. Storage keys, cookies and API paths keep their
- * historical "aiwebvideo" names on purpose: renaming them would sign people out and lose their drafts.
+ * The product's public identity. The single source of truth is shared with the server so a rename is one edit:
+ * artifacts/api-server/src/lib/brand.ts. Storage keys, cookies and API paths keep their historical internal names
+ * on purpose (renaming them would sign people out and lose their drafts); they are never shown to people.
  */
-export const BRAND = {
-  name: "Linkreel",
-  tagline: "Paste a link. Get a video.",
-  /** The name the product launched under, kept for search engines and returning customers. */
-  formerName: "AiWebVideo",
-  description:
-    "Linkreel turns a website link, a product page, a map location or a few photos into finished videos and images. Paste a link, say what you want, and download the result.",
-} as const;
+export { BRAND, withoutBrandPrefix } from '../../../api-server/src/lib/brand';

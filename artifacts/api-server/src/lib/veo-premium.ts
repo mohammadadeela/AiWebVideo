@@ -24,6 +24,7 @@ import { videoCreditQuote } from './credits.js';
 import { GENERATION_MODELS } from './generation-models.js';
 import { buildPartialDeliveryMetadata, type PartialDeliveryMetadata } from './partial-delivery.js';
 
+import { BRAND } from './brand.js';
 const execFileAsync = promisify(execFile);
 const POLL_MS = Math.max(2_000, Number(process.env.GEMINI_VIDEO_POLL_MS ?? 5_000));
 const POLL_LOG_MS = Math.max(POLL_MS, Number(process.env.GEMINI_VIDEO_POLL_LOG_MS ?? 20_000));
@@ -717,7 +718,7 @@ export async function generateMarketingVideo(
       ? GENERATION_MODELS[publicModelId as keyof typeof GENERATION_MODELS]
       : GENERATION_MODELS['cinema-2'];
     if (outputQuality === '4k' && !selectedPublicModel.supports4k) {
-      throw new Error('The selected Linkreel model does not support 4K output. Choose 1080p or a higher model.');
+      throw new Error(`The selected ${BRAND.name} model does not support 4K output. Choose 1080p or a higher model.`);
     }
     const model = selectedPublicModel.providerModel;
     if (!model) throw new Error('No video generation model is configured.');

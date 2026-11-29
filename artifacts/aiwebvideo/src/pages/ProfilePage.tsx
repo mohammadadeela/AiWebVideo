@@ -26,6 +26,7 @@ import {
 import { useSeo } from "@/lib/useSeo";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
 
+import { BRAND } from "@/lib/brand";
 interface Me {
   email: string;
   plan: string;
@@ -86,7 +87,7 @@ const INPUT_CLASS =
 export function ProfilePage() {
   useSeo({
     title: "Your account",
-    description: "Manage your Linkreel account, plan, and credits.",
+    description: `Manage your ${BRAND.name} account, plan, and credits.`,
     path: "/profile",
     noindex: true,
   });
@@ -233,7 +234,7 @@ export function ProfilePage() {
             <h1 className="mt-5 font-display text-2xl font-bold text-text-primary">Sign in to see your account</h1>
             <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
               <Button variant="primary" onClick={() => setShowAuthModal(true)}>Sign in</Button>
-              <Button variant="secondary" asChild><Link href="/#generate">Back to Linkreel</Link></Button>
+              <Button variant="secondary" asChild><Link href="/#generate">Back to {BRAND.name}</Link></Button>
             </div>
           </div>
         ) : (

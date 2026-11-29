@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { BRAND } from '../src/lib/brand.js';
 import {
   SITEMAP_PATHS,
   buildAiSummary,
@@ -122,9 +123,10 @@ test('server HTML describes every creation mode and published media is escaped',
 });
 
 test('static search files agree with dynamic SEO endpoints', () => {
+  const site = BRAND.siteUrl;
   const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../aiwebvideo/public');
-  assert.equal(readFileSync(path.join(publicDir, 'sitemap.xml'), 'utf8'), buildSitemapXml('https://aiwebvideo.com'));
-  assert.equal(readFileSync(path.join(publicDir, 'robots.txt'), 'utf8'), buildRobotsTxt('https://aiwebvideo.com'));
-  assert.equal(readFileSync(path.join(publicDir, 'llms.txt'), 'utf8'), buildAiSummary('https://aiwebvideo.com'));
-  assert.equal(readFileSync(path.join(publicDir, 'ai.txt'), 'utf8'), buildAiSummary('https://aiwebvideo.com'));
+  assert.equal(readFileSync(path.join(publicDir, 'sitemap.xml'), 'utf8'), buildSitemapXml(site));
+  assert.equal(readFileSync(path.join(publicDir, 'robots.txt'), 'utf8'), buildRobotsTxt(site));
+  assert.equal(readFileSync(path.join(publicDir, 'llms.txt'), 'utf8'), buildAiSummary(site));
+  assert.equal(readFileSync(path.join(publicDir, 'ai.txt'), 'utf8'), buildAiSummary(site));
 });

@@ -3,11 +3,12 @@ import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronDown } from "lucide-react";
 import { displayCredits } from "@/lib/credits";
 import type { PublicModelCard, PublicModelId } from "@/lib/generationModels";
+import { withoutBrandPrefix } from "@/lib/brand";
 
 const FAMILY_HEADING = { video: "Video models", image: "Image models", interior: "Space models" } as const;
 
 function shortName(model: PublicModelCard) {
-  return model.name.replace(/^(?:Linkreel|AiWebVideo)\s+/, "");
+  return withoutBrandPrefix(model.name);
 }
 
 export function creditsFor(model: PublicModelCard, quality: "1080p" | "4k") {

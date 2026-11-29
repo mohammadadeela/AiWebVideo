@@ -393,16 +393,6 @@ export async function claimJob(jobId: string, userId: string): Promise<boolean> 
   return rows.length > 0;
 }
 
-export async function spendCredits(userId: string, amount: number): Promise<number | null> {
-  const { rows } = await query<{ credits_balance: number }>(
-    `UPDATE users SET credits_balance = credits_balance - $1
-     WHERE id = $2 AND credits_balance >= $1
-     RETURNING credits_balance`,
-    [amount, userId]
-  );
-  return rows[0]?.credits_balance ?? null;
-}
-
 export type RenderClaimResult =
   | { ok: true; remaining: number }
   | {

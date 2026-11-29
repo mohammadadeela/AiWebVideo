@@ -39,7 +39,7 @@ export interface JobWorkflowState {
     | "done"
     | "failed";
   mode: JobMode;
-  /** Public AiWebVideo model id. Provider model names remain server-only. */
+  /** Public model id. Provider model names remain server-only. */
   modelId?: string;
   durationSeconds: number;
   featuresText: string | null;

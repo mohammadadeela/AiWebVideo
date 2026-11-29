@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
-const SITE_NAME = 'Linkreel';
+import { BRAND } from '@/lib/brand';
+const SITE_NAME = BRAND.name;
 const BASE_URL = (import.meta.env.NEXT_PUBLIC_APP_URL as string | undefined)?.replace(/\/$/, '') || window.location.origin;
 
 function setMeta(attr: 'name' | 'property', key: string, content: string) {
@@ -44,7 +45,6 @@ function setStructuredData(options: { title: string; description: string; path: 
       '@id': `${BASE_URL}/#website`,
       url: `${BASE_URL}/`,
       name: SITE_NAME,
-      alternateName: ['AiWebVideo', 'AI Web Video', 'aiwebvideo.com'],
       publisher: { '@id': `${BASE_URL}/#organization` },
     },
     {

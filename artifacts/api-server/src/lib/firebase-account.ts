@@ -1,3 +1,4 @@
+import { BRAND } from './brand.js';
 /**
  * Decides which Linkreel account a verified Google/GitHub/Facebook sign-in belongs to.
  *
@@ -33,7 +34,7 @@ export function decideFirebaseAccount<T extends AccountCandidate>(input: {
       action: 'reject',
       code: 'EMAIL_MISSING',
       status: 400,
-      message: 'This sign-in did not share an email address. Make your email visible to Linkreel in that account, or use another sign-in method.',
+      message: `This sign-in did not share an email address. Make your email visible to ${BRAND.name} in that account, or use another sign-in method.`,
     };
   }
 

@@ -20,6 +20,7 @@ import { LandingExamplesManager } from '@/components/admin/LandingExamplesManage
 import { LinkChecker } from '@/components/admin/LinkChecker';
 import { resolveVideoEmbed } from '@/lib/videoEmbed';
 
+import { BRAND } from '@/lib/brand';
 type Tab = 'overview' | 'reports' | 'landing' | 'users' | 'jobs' | 'providers' | 'audit';
 type Row = Record<string, unknown>;
 type MetricCard = [label: string, value: string, icon: ComponentType<LucideProps>, hint: string];
@@ -201,7 +202,7 @@ function UserDetailsModal({ details, loading, onClose }: { details: { user: Row;
 }
 
 export function AdminPage() {
-  useSeo({ title: 'Admin', description: 'Linkreel admin console.', path: '/admin', noindex: true });
+  useSeo({ title: 'Admin', description: `${BRAND.name} admin console.`, path: '/admin', noindex: true });
   const [location, navigate] = useLocation();
   const [tab, setTab] = useState<Tab>(() => adminTabFromPath(window.location.pathname));
   const [checked, setChecked] = useState(false);

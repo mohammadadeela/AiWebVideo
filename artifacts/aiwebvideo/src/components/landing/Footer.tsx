@@ -76,7 +76,7 @@ export function Footer() {
           ))}
         </div>
         <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-white/[.07] pt-6">
-          <p className="text-[13px] text-text-dim">© {new Date().getFullYear()} {BRAND.name}, formerly {BRAND.formerName}.</p>
+          <p className="text-[13px] text-text-dim">© {new Date().getFullYear()} {BRAND.name}</p>
           <button type="button" className="theme-switch" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
             {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />} {theme === "dark" ? "Light" : "Dark"}
           </button>

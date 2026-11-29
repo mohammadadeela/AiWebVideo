@@ -1,7 +1,25 @@
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import { BRAND } from '../api-server/src/lib/brand';
+
+/** index.html carries %BRAND_NAME%-style placeholders so the product name, domain and colours come from the brand file. */
+function brandHtml(): Plugin {
+  const siteUrl = (process.env.NEXT_PUBLIC_APP_URL || BRAND.siteUrl).replace(/\/$/, '');
+  const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const values: Record<string, string> = {
+    '%BRAND_NAME%': escape(BRAND.name),
+    '%BRAND_DESCRIPTION%': escape(BRAND.description),
+    '%SITE_URL%': siteUrl,
+  };
+  return {
+    name: 'brand-html',
+    transformIndexHtml(html) {
+      return Object.entries(values).reduce((out, [token, value]) => out.split(token).join(value), html);
+    },
+  };
+}
 
 const rawPort = process.env.FRONTEND_PORT ?? '5173';
 
@@ -22,6 +40,7 @@ export default defineConfig({
   envDir: path.resolve(import.meta.dirname, '../..'),
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   plugins: [
+    brandHtml(),
     react(),
     tailwindcss(),
   ],

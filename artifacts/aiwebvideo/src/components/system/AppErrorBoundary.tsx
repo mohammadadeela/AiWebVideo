@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { clearActiveJobId } from "@/lib/guestSession";
 import { isStaleAssetError, reloadForNewVersion } from "@/lib/staleAssets";
 
+import { BRAND } from "@/lib/brand";
 interface Props {
   children: ReactNode;
 }
@@ -66,7 +67,7 @@ export class AppErrorBoundary extends Component<Props, State> {
           </h1>
           <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.6, color: "#bbc0cb" }}>
             {this.state.stale
-              ? "Linkreel was just updated, and this page is the older version. Reload to continue. Nothing you saved or generated is lost."
+              ? `${BRAND.name} was just updated, and this page is the older version. Reload to continue. Nothing you saved or generated is lost.`
               : "Your uploaded files and server-side generation are safe. Reset the screen, then reopen the project from Your productions to continue or view the finished result."}
           </p>
           {this.state.error && !this.state.stale && (
