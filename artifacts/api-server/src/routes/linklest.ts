@@ -67,6 +67,7 @@ router.get('/me', tryAuth, async (req, res) => {
       pro: pricing.chatPro,
       image: pricing.image,
       voice: pricing.voice,
+      freeDaily: pricing.freeDailyMessages,
       video: { 8: videoPrice(8, true), 15: videoPrice(15, true), 30: videoPrice(30, true) },
     };
     if (req.user) {
@@ -79,6 +80,7 @@ router.get('/me', tryAuth, async (req, res) => {
         user: { id: req.user.id, email: req.user.email, plan: req.user.plan, isAdmin: req.user.isAdmin },
         credits,
         freeMessagesLeft: Math.max(0, pricing.freeDailyMessages - usage.messages),
+        starterCredits: STARTER_CREDITS_DISPLAY,
         prices,
       });
       return;

@@ -7,34 +7,30 @@ import { BILLING_CREDIT_PRODUCTS } from '../src/lib/billing-products.js';
 import { OFFER } from '../src/lib/offer-config.js';
 import { STARTER_CREDITS_DISPLAY } from '../src/lib/growth-offers.js';
 
-/** The browser shows prices from lib/pricing.ts; the server charges from PRODUCTS. They must agree. */
-async function frontendPricing() {
-  return readFile(path.resolve(process.cwd(), '../aiwebvideo/src/lib/pricing.ts'), 'utf8');
-}
+import { upgradeOffer } from '../src/routes/linklest-render.js';
 
-function entry(source: string, id: string) {
-  const line = source.split('\n').find((row) => row.includes(`id: "${id}"`));
-  assert.ok(line, `${id} is missing from src/lib/pricing.ts`);
-  return {
-    credits: Number(/credits: (\d+)/.exec(line)?.[1]),
-    amountUsd: Number(/amountUsd: ([\d.]+)/.exec(line)?.[1]),
-  };
-}
+const web = (file: string) => readFile(path.resolve(process.cwd(), '../aiwebvideo/src/app', file), 'utf8');
 
-test('every pack and plan on the pricing page matches what the server charges and grants', async () => {
-  const source = await frontendPricing();
-  for (const id of ['creator', 'pro', 'agency', 'single8', 'single48', 'single144', 'topup50', 'topup100', 'topup250'] as const) {
-    const shown = entry(source, id);
-    assert.equal(shown.amountUsd, PRODUCTS[id].amountUsd, `${id} price`);
-    assert.equal(shown.credits, PRODUCTS[id].credits, `${id} credits`);
-    assert.equal(shown.credits, BILLING_CREDIT_PRODUCTS[id].credits, `${id} credit grant`);
+test('the upgrade modal shows exactly what PayPal charges and the server grants', () => {
+  const offer = upgradeOffer(null);
+  assert.equal(offer.pro.price, PRODUCTS.creator.amountUsd);
+  assert.equal(offer.pro.credits, BILLING_CREDIT_PRODUCTS.creator.credits * 5);
+  assert.equal(offer.packs.length, 3, 'at most three top-up sizes');
+  for (const pack of offer.packs) {
+    assert.equal(pack.price, PRODUCTS[pack.id].amountUsd, `${pack.id} price`);
+    assert.equal(pack.credits, PRODUCTS[pack.id].credits * 5, `${pack.id} credits`);
+    assert.equal(pack.credits, BILLING_CREDIT_PRODUCTS[pack.id].credits * 5, `${pack.id} grant`);
   }
+  assert.equal(upgradeOffer('creator').pro.current, true);
 });
 
-test('the starter grant shown to customers matches the server grant', async () => {
-  const source = await frontendPricing();
-  assert.match(source, /STARTER_CREDITS: number = OFFER\.starterCredits/);
+test('the browser has no copy of prices: amounts come from /api/plans and /api/me', async () => {
+  const dialogs = await web('components/Dialogs.tsx');
+  assert.match(dialogs, /\/api\/plans/);
+  assert.doesNotMatch(dialogs, /\$\s?[1-9]|\d+\.99|\?\? \d+ *\}/, 'no hard-coded price or credit fallback');
   assert.equal(STARTER_CREDITS_DISPLAY, OFFER.starterCredits, 'the offer must be a multiple of 5 so nothing is lost in rounding');
+  const i18n = await web('i18n.ts');
+  assert.doesNotMatch(i18n, /\b(750|150|40)\s+credits/i, 'credit amounts are placeholders, never literals');
 });
 
 test('pack names announce the real credit amounts customers receive', () => {

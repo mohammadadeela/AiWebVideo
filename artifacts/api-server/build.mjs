@@ -16,7 +16,9 @@ function buildInfo() {
   let commit = process.env.BUILD_COMMIT || "";
   if (!commit) {
     try {
-      commit = execFileSync("git", ["rev-parse", "--short=7", "HEAD"], { cwd: artifactDir, encoding: "utf8" }).trim();
+      // The last commit that changed code: a docs-only commit (PROGRESS.md naming this hash) keeps the same version.
+      commit = execFileSync("git", ["log", "-1", "--format=%h", "--abbrev=7", "--", ".", ":(exclude)docs", ":(exclude)*.md"], { cwd: path.resolve(artifactDir, "../.."), encoding: "utf8" }).trim()
+        || execFileSync("git", ["rev-parse", "--short=7", "HEAD"], { cwd: artifactDir, encoding: "utf8" }).trim();
     } catch {
       commit = "unknown";
     }

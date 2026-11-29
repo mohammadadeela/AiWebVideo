@@ -218,7 +218,7 @@ fi
 
 echo ""
 echo "AIWebVideo local API is healthy."
-EXPECTED_COMMIT="$(git rev-parse --short=7 HEAD)"
+EXPECTED_COMMIT="$(git log -1 --format=%h --abbrev=7 -- . ':(exclude)docs' ':(exclude)*.md')"
 if curl --fail --silent --max-time 10 http://127.0.0.1:3001/api/health | grep -q "\"commit\":\"$EXPECTED_COMMIT\""; then
   echo "Running commit $EXPECTED_COMMIT (matches /api/health)."
 else

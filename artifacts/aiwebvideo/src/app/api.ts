@@ -7,6 +7,7 @@ export interface Prices {
   pro: number;
   image: number;
   voice: number;
+  freeDaily: number;
   video: Record<string, number>;
 }
 

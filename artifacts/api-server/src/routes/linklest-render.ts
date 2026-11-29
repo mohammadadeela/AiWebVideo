@@ -266,18 +266,18 @@ router.get('/chat/render/:messageId/:cardId', requireAuth, async (req, res) => {
 // ---------------------------------------------------------------------------------------------------------------
 // Plans shown in the Upgrade window (the existing PayPal catalog, in visible credits).
 
-router.get('/plans', tryAuth, (req, res) => {
+/** The upgrade modal's numbers, straight from the products PayPal charges and grants (no copy of prices in the browser). */
+export function upgradeOffer(currentPlan: string | null) {
   const perVideo = videoPrice(15, true);
   const pro = PRODUCTS.creator;
   const visible = (internal: number) => internal * 5;
-  res.setHeader('Cache-Control', 'private, max-age=60');
-  res.json({
+  return {
     pro: {
-      id: 'creator',
+      id: 'creator' as const,
       price: pro.amountUsd,
       credits: visible(pro.credits),
       videos: Math.max(1, Math.floor(visible(pro.credits) / perVideo)),
-      current: Boolean(req.user && req.user.plan !== 'free'),
+      current: Boolean(currentPlan && currentPlan !== 'free'),
     },
     packs: (['topup50', 'topup100', 'topup250'] as const).map((id) => ({
       id,
@@ -286,7 +286,12 @@ router.get('/plans', tryAuth, (req, res) => {
       videos: Math.floor(visible(PRODUCTS[id].credits) / perVideo),
     })),
     firstPurchaseBonus: 0,
-  });
+  };
+}
+
+router.get('/plans', tryAuth, (req, res) => {
+  res.setHeader('Cache-Control', 'private, max-age=60');
+  res.json(upgradeOffer(req.user?.plan ?? null));
 });
 
 // ---------------------------------------------------------------------------------------------------------------

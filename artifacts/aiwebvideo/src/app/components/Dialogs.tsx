@@ -42,7 +42,11 @@ export function UpgradeModal() {
     }
   };
 
-  const free = [t('featStarter', { n: me?.starterCredits ?? 25 }), t('featDaily', { n: 10 }), t('featWatermark')];
+  const free = [
+    ...(me?.starterCredits ? [t('featStarter', { n: me.starterCredits })] : []),
+    ...(me?.prices.freeDaily ? [t('featDaily', { n: me.prices.freeDaily })] : []),
+    t('featWatermark'),
+  ];
   return (
     <Modal onClose={closeModal} wide label={t('upgrade')}>
       <h2 className="modal__title">{t('upgrade')}</h2>
@@ -73,7 +77,7 @@ export function UpgradeModal() {
       </div>
       <div className="faq">
         <div className="section-label">{t('faq')}</div>
-        <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? 1, video: me?.prices.video[15] ?? 180 })}</p></details>
+        <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? '—', video: me?.prices.video[15] ?? '—' })}</p></details>
         <details><summary>{t('faqCancelQ')}</summary><p>{t('faqCancelA')}</p></details>
         <details><summary>{t('faqFailQ')}</summary><p>{t('faqFailA')}</p></details>
       </div>
