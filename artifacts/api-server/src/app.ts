@@ -37,6 +37,10 @@ app.use((_req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  // Directives that cannot break the page's own scripts, styles, PayPal or Firebase: no framing by other sites
+  // (clickjacking), no <base> hijacking, no plugins. A full script/style allowlist needs a browser pass over the
+  // checkout and sign-in flows first; see docs/company/SECURITY.md.
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
   if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 });

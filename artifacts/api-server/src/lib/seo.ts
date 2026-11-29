@@ -628,7 +628,25 @@ const PUBLIC_PAGES: Record<string, PublicPageDefinition> = {
     title: `Terms of Service | ${BRAND.name}`,
     description:
       `Read the ${BRAND.name} terms for accounts, submitted content, generated media, credits, billing, acceptable use, and availability.`,
-    copy: { eyebrow: 'Terms of service', h1: `Rules for using ${BRAND.name}`, intro: 'The terms cover account responsibilities, rights to submitted content, credits and billing, acceptable use, and service availability.', links: [['Privacy', '/privacy'], ['FAQ', '/faq']] },
+    copy: { eyebrow: 'Terms of service', h1: `Rules for using ${BRAND.name}`, intro: 'The terms cover account responsibilities, rights to submitted content, credits and billing, acceptable use, and service availability.', links: [['Privacy', '/privacy'], ['Refund policy', '/refund-policy'], ['Acceptable use', '/acceptable-use'], ['Cookies', '/cookies'], ['FAQ', '/faq']] },
+  },
+  '/refund-policy': {
+    title: `Refund Policy | ${BRAND.name}`,
+    description:
+      `How ${BRAND.name} refunds credits for failed or stopped productions, refunds unused purchases, and handles plan cancellations and chargebacks.`,
+    copy: { eyebrow: 'Refund policy', h1: 'You only pay for delivered work', intro: 'Credits are reserved when a production starts and returned automatically if it fails or is stopped. Unused purchases can be refunded within 7 days.', links: [['Terms', '/terms'], ['Pricing', '/pricing']] },
+  },
+  '/acceptable-use': {
+    title: `Acceptable Use Policy | ${BRAND.name}`,
+    description:
+      `What you can and cannot make with ${BRAND.name}: rights to links and media, real people, prohibited products and claims, and how to report content or copyright problems.`,
+    copy: { eyebrow: 'Acceptable use', h1: `What you can make with ${BRAND.name}`, intro: 'Honest marketing and creative media from links and material you have the right to use. No impersonation, no prohibited products, no false claims.', links: [['Terms', '/terms'], ['Privacy', '/privacy']] },
+  },
+  '/cookies': {
+    title: `Cookie Policy | ${BRAND.name}`,
+    description:
+      `The cookies and browser storage ${BRAND.name} uses to keep you signed in and keep your drafts. No advertising cookies.`,
+    copy: { eyebrow: 'Cookie policy', h1: 'Only the cookies the site needs', intro: 'A secure sign-in cookie, your drafts and settings in browser storage, and PayPal during checkout. No advertising or tracking cookies.', links: [['Privacy', '/privacy'], ['Terms', '/terms']] },
   },
 };
 

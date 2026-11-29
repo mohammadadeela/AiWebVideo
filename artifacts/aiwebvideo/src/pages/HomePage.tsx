@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ChatWidget } from "@/components/chat/ChatWidget";
 import { Nav } from "@/components/landing/Nav";
@@ -12,6 +12,7 @@ import { estimateRenderCredits } from "@/lib/credits";
 import { CREDIT_PACKS, STARTER_CREDITS } from "@/lib/pricing";
 import { displayCredits } from "@/lib/credits";
 import { BRAND } from "@/lib/brand";
+import { consumePromptParam } from "@/lib/promptDraft";
 
 /** Where each feature's own page lives (what search engines land on). */
 const FEATURE_PAGES: Record<CreationIntent, string> = {
@@ -88,6 +89,8 @@ export function HomePage() {
     faq: landingFaqs,
   });
 
+  // Runs once, before the composer below reads its draft: /?prompt=… pre-fills the box.
+  useState(consumePromptParam);
   const activeMode = useCreationMode();
 
   useEffect(() => {

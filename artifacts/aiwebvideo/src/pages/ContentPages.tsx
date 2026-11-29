@@ -755,3 +755,116 @@ export function TermsPage() {
     />
   );
 }
+
+/*
+ * The three policies below describe what the code actually does (credit reservations, automatic refunds of failed
+ * work, PayPal refund and reversal clawbacks, the cookies the site sets). They are drafts for the owner to review with
+ * a lawyer before relying on them; the open choices (refund window, governing law) are listed in
+ * docs/company/DECISIONS_FOR_OWNER.md.
+ */
+export function RefundPolicyPage() {
+  return (
+    <LegalPage
+      title="Refund policy"
+      seoTitle="Refund Policy"
+      intro="You only pay for work that was delivered. This page explains what happens to your credits and your money when something goes wrong."
+      description={`${BRAND.name}'s refund policy: automatic credit refunds for failed or stopped productions, refunds of unused purchases, subscriptions and chargebacks.`}
+      path="/refund-policy"
+      sections={[
+        [
+          "Failed or stopped productions",
+          "Credits are reserved, not spent, when a production starts. If it fails, or you stop it before it finishes, the credits for the unfinished part go back to your balance automatically. You do not need to ask.",
+        ],
+        [
+          "Unused purchases",
+          `If you bought credits and have not used any of them, email ${BRAND.supportEmail} within 7 days of the purchase and the payment will be refunded to the original payment method.`,
+        ],
+        [
+          "Used credits",
+          "Credits that paid for a finished video or image set are not refundable, because the work was produced and delivered. If a result is clearly broken, write to support with the project link and we will look at it.",
+        ],
+        [
+          "Monthly plans",
+          "You can cancel a plan at any time from your account. It stays active until the end of the period you paid for and does not renew. Credits from a plan can be used while the plan is active.",
+        ],
+        [
+          "Refunds and chargebacks through the payment provider",
+          "When a payment is refunded or reversed, the credits it bought are removed from the balance. If those credits were already used, the balance can go below zero and paid creation pauses until it is covered.",
+        ],
+      ]}
+    />
+  );
+}
+
+export function AcceptableUsePage() {
+  return (
+    <LegalPage
+      title="Acceptable use policy"
+      seoTitle="Acceptable Use Policy"
+      intro={`${BRAND.name} is for making honest marketing and creative media from links and material you have the right to use.`}
+      description={`What you can and cannot make with ${BRAND.name}: rights to submitted links and media, real people, prohibited products and claims, and how to report content.`}
+      path="/acceptable-use"
+      sections={[
+        [
+          "Use links and media you have the right to use",
+          "Submit your own pages, products and photos, or ones you are authorized to promote. We only use what is needed from a link to make your video. You are responsible for reviewing results before you publish them.",
+        ],
+        [
+          "Real people",
+          "Do not impersonate a real person or make it look like someone said or endorsed something they did not. Do not create sexual or degrading content of anyone.",
+        ],
+        [
+          "Products and claims",
+          "Do not promote illegal products or services, weapons, drugs, adult content, gambling where it is illegal, or counterfeit goods. Do not make false health, medical, financial or earnings claims.",
+        ],
+        [
+          "No harm to people or systems",
+          "Do not create content that harasses, threatens or promotes hatred against people. Do not try to break, overload or get around the security, limits or billing of the service.",
+        ],
+        [
+          "What happens if these rules are broken",
+          "We can refuse a request, remove a result, and suspend or close an account. Paid credits used for content that breaks these rules are not refunded.",
+        ],
+        [
+          "Report content or a copyright problem",
+          `Email ${BRAND.supportEmail} with the link to the content and what is wrong. For copyright, include the work you own, where it appears and your contact details. We reply and remove content that breaks these rules.`,
+        ],
+      ]}
+    />
+  );
+}
+
+export function CookiePolicyPage() {
+  return (
+    <LegalPage
+      title="Cookie policy"
+      seoTitle="Cookie Policy"
+      intro={`${BRAND.name} uses only the cookies and browser storage it needs to keep you signed in and keep your work. There are no advertising cookies.`}
+      description={`The cookies and browser storage ${BRAND.name} uses: the sign-in session, saved drafts and settings, and the payment provider during checkout.`}
+      path="/cookies"
+      sections={[
+        [
+          "Sign-in",
+          "A secure, HttpOnly session cookie keeps you signed in. Pages cannot read it, and it is removed when you sign out. If you sign in with Google, Google's sign-in service stores its own data in your browser.",
+        ],
+        [
+          "Your drafts and settings",
+          "The text you are writing, the files you attached before signing in, your light or dark choice and similar settings are kept in your browser's storage so nothing is lost when a page reloads. They never leave your device unless you send them.",
+        ],
+        [
+          "Checkout",
+          "When you pay, PayPal sets the cookies it needs to process the payment securely. Those are covered by PayPal's own privacy and cookie notices.",
+        ],
+        [
+          "No tracking for ads",
+          "We do not use advertising cookies and do not sell information about you. If we add privacy-friendly usage measurement later, this page will say so first.",
+        ],
+        [
+          "Your choices",
+          "You can clear cookies and site data in your browser at any time. You will be signed out and unsent drafts will be removed.",
+        ],
+      ]}
+    />
+  );
+}
+

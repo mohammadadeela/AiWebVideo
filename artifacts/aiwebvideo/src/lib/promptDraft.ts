@@ -28,3 +28,20 @@ export function savePromptDraft(text: string) {
 export function clearPromptDraft() {
   try { sessionStorage.removeItem(KEY); } catch { /* ignore */ }
 }
+
+/**
+ * Deep links such as `/?prompt=Make+a+15s+ad+for+mystore.com` (shared links, the 404 page, a browser extension)
+ * pre-fill the creation box. The parameter is removed from the address bar so a reload or a shared screenshot does
+ * not carry it, and nothing starts by itself: the person still presses send.
+ */
+export function consumePromptParam(): void {
+  try {
+    const url = new URL(window.location.href);
+    const text = (url.searchParams.get("prompt") ?? url.searchParams.get("link") ?? "").trim();
+    if (!text) return;
+    savePromptDraft(text.slice(0, 2000));
+    url.searchParams.delete("prompt");
+    url.searchParams.delete("link");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  } catch { /* an address we cannot parse simply pre-fills nothing */ }
+}

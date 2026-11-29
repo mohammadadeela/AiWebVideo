@@ -20,6 +20,9 @@ const FeaturesPage = lazy(() => contentPages().then((module) => ({ default: modu
 const HowItWorksPage = lazy(() => contentPages().then((module) => ({ default: module.HowItWorksPage })));
 const PrivacyPage = lazy(() => contentPages().then((module) => ({ default: module.PrivacyPage })));
 const TermsPage = lazy(() => contentPages().then((module) => ({ default: module.TermsPage })));
+const RefundPolicyPage = lazy(() => contentPages().then((module) => ({ default: module.RefundPolicyPage })));
+const AcceptableUsePage = lazy(() => contentPages().then((module) => ({ default: module.AcceptableUsePage })));
+const CookiePolicyPage = lazy(() => contentPages().then((module) => ({ default: module.CookiePolicyPage })));
 const searchPages = () => import('@/pages/SearchLandingPages');
 const UrlToVideoPage = lazy(() => searchPages().then((module) => ({ default: module.UrlToVideoPage })));
 const WebsiteVideoGeneratorPage = lazy(() => searchPages().then((module) => ({ default: module.WebsiteVideoGeneratorPage })));
@@ -92,6 +95,9 @@ function Router() {
       <Route path="/faq" component={FaqPage} />
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/terms" component={TermsPage} />
+      <Route path="/refund-policy" component={RefundPolicyPage} />
+      <Route path="/acceptable-use" component={AcceptableUsePage} />
+      <Route path="/cookies" component={CookiePolicyPage} />
       <Route component={NotFoundPage} />
     </Switch>
   );

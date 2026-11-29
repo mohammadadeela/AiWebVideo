@@ -49,6 +49,9 @@ const COLUMNS: ReadonlyArray<{ title: string; links: ReadonlyArray<readonly [str
       ["/about", "About"],
       ["/privacy", "Privacy"],
       ["/terms", "Terms"],
+      ["/refund-policy", "Refunds"],
+      ["/acceptable-use", "Acceptable use"],
+      ["/cookies", "Cookies"],
     ],
   },
 ];
