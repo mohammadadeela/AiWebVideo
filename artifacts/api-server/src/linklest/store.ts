@@ -116,7 +116,7 @@ export async function setChatTitle(chatId: string, title: string): Promise<void>
 
 export async function listMessages(chatId: string, limit = 200): Promise<MessageRow[]> {
   const { rows } = await query<MessageRow>(
-    `SELECT * FROM (SELECT * FROM chat_messages WHERE chat_id = $1 ORDER BY created_at DESC LIMIT $2) recent ORDER BY created_at ASC`,
+    `SELECT * FROM (SELECT * FROM chat_messages WHERE chat_id = $1 AND status <> 'replaced' ORDER BY created_at DESC LIMIT $2) recent ORDER BY created_at ASC`,
     [chatId, limit],
   );
   return rows;
@@ -259,4 +259,35 @@ export async function chatPhotos(chatId: string, limit = 3): Promise<Array<{ nam
     [chatId],
   );
   return rows.flatMap((row) => row.attachments ?? []).filter((file) => /^image\//.test(file.type) && typeof file.url === 'string').slice(0, limit);
+}
+
+/** Photos of the page most recently read in a chat (product pictures from the link card), newest first. */
+export async function chatLinkImages(chatId: string, limit = 2): Promise<string[]> {
+  const { rows } = await query<{ cards: Array<{ type?: string; images?: string[] }> }>(
+    `SELECT cards FROM chat_messages WHERE chat_id = $1 AND role = 'assistant' AND cards @> '[{"type":"link"}]' ORDER BY created_at DESC LIMIT 1`,
+    [chatId],
+  );
+  const card = (rows[0]?.cards ?? []).find((item) => item?.type === 'link');
+  return (card?.images ?? []).filter((url): url is string => typeof url === 'string' && /^https?:\/\//.test(url)).slice(0, limit);
+}
+
+/**
+ * Editing the last message: the old question and its answer are set aside (status 'replaced', kept in the database)
+ * and the edited text is sent as a new message. Refused when that answer holds something made or being made
+ * (a video, an image, a voiceover), so nothing paid for ever disappears from the chat.
+ */
+export async function replaceLastUserMessage(chatId: string, userMessageId: string): Promise<'ok' | 'not_last' | 'has_results'> {
+  const { rows } = await query<{ id: string; role: string; cards: Array<{ type?: string; state?: string }> }>(
+    `SELECT id, role, cards FROM chat_messages WHERE chat_id = $1 AND status <> 'replaced'
+      AND created_at >= (SELECT created_at FROM chat_messages WHERE id = $2 AND chat_id = $1 AND role = 'user')
+      ORDER BY created_at ASC`,
+    [chatId, userMessageId],
+  );
+  if (!rows.length || rows[0].id !== userMessageId || rows.filter((row) => row.role === 'user').length !== 1) return 'not_last';
+  const made = rows.some((row) => (row.cards ?? []).some((card) => card.type === 'video'
+    || (card.type === 'media' && card.state !== 'draft')
+    || (card.type === 'storyboard' && card.state !== 'draft')));
+  if (made) return 'has_results';
+  await query(`UPDATE chat_messages SET status = 'replaced' WHERE id = ANY($1::uuid[])`, [rows.map((row) => row.id)]);
+  return 'ok';
 }

@@ -60,6 +60,7 @@ function Thread() {
   useEffect(() => { if (streaming) setFollow(true); }, [streaming]);
 
   const lastAssistant = [...messages].reverse().find((message) => message.role === 'assistant')?.id;
+  const lastUser = [...messages].reverse().find((message) => message.role === 'user')?.id;
   return (
     <div className="thread" ref={scroller} role="log" aria-live="polite"
       onScroll={(event) => {
@@ -69,7 +70,7 @@ function Thread() {
       {shared && <div className="shared-head"><h1 dir="auto">{shared.title}</h1></div>}
       <div className="thread__inner">
         {messages.map((message) => message.role === 'user'
-          ? <UserMessage key={message.id} message={message} />
+          ? <UserMessage key={message.id} message={message} editable={!shared && message.id === lastUser} />
           : <AssistantMessage key={message.id} message={message} last={message.id === lastAssistant} readOnly={Boolean(shared)} />)}
       </div>
     </div>

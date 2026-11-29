@@ -111,7 +111,7 @@ export type StreamEvent = { event: string; data: Record<string, unknown> };
  * was produced and charges only for that.
  */
 export async function streamChat(
-  body: { chatId?: string; text: string; mode: 'fast' | 'pro'; attachments: Array<{ name: string; type: string; data: string }> },
+  body: { chatId?: string; text: string; mode: 'fast' | 'pro'; attachments: Array<{ name: string; type: string; data: string }>; replaces?: string },
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {

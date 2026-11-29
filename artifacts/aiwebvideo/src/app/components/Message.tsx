@@ -3,9 +3,9 @@ import type { Message } from '../api';
 import { Markdown } from '../markdown';
 import { Mark } from './Logo';
 import { Card } from './Cards';
-import { IconCheck, IconChevron, IconCopy, IconFile, IconRetry, IconThumbDown, IconThumbUp } from '../icons';
+import { IconCheck, IconChevron, IconCopy, IconEdit, IconFile, IconRetry, IconThumbDown, IconThumbUp } from '../icons';
 import { t, useT, type Key } from '../i18n';
-import { rate, regenerate, send, toast, useStore } from '../store';
+import { editLastMessage, rate, regenerate, send, toast, useStore } from '../store';
 
 /** Status lines arrive as codes from the server (read:host, unreadable:host, fallback) and are worded here. */
 function stepText(code: string, done: boolean): string {
@@ -51,9 +51,28 @@ function Steps({ message }: { message: Message }) {
   );
 }
 
-export function UserMessage({ message }: { message: Message }) {
+export function UserMessage({ message, editable = false }: { message: Message; editable?: boolean }) {
+  useT();
+  const streaming = useStore((s) => s.streaming);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraftText] = useState(message.text);
+  if (editing) {
+    return (
+      <div className="msg msg--user">
+        <div className="edit-box">
+          <textarea dir="auto" value={draft} autoFocus rows={Math.min(8, Math.max(2, draft.split('\n').length))} aria-label={t('editMessage')}
+            onChange={(e) => setDraftText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (draft.trim()) { setEditing(false); void editLastMessage(message.id, draft); } } }} />
+          <div className="edit-box__actions">
+            <button className="btn btn--ghost btn--sm" onClick={() => { setEditing(false); setDraftText(message.text); }}>{t('cancel')}</button>
+            <button className="btn btn--primary btn--sm" disabled={!draft.trim() || streaming} onClick={() => { setEditing(false); void editLastMessage(message.id, draft); }}>{t('send')}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="msg msg--user">
+    <div className={`msg msg--user ${editable ? 'msg--editable' : ''}`}>
       {message.attachments?.length > 0 && (
         <div className="msg__files">
           {message.attachments.map((file, index) => {
@@ -65,6 +84,9 @@ export function UserMessage({ message }: { message: Message }) {
         </div>
       )}
       {message.text && <div className="bubble" dir="auto">{message.text}</div>}
+      {editable && message.text && !message.attachments?.length && !streaming && !message.id.startsWith('local-') && (
+        <button className="icon-btn icon-btn--sm msg__edit" aria-label={t('editMessage')} title={t('editMessage')} onClick={() => { setDraftText(message.text); setEditing(true); }}><IconEdit size={16} /></button>
+      )}
     </div>
   );
 }
@@ -120,6 +142,9 @@ export function AssistantMessage({ message, last, readOnly = false }: { message:
             <IconThumbDown size={17} fill={message.feedback === -1 ? 'currentColor' : 'none'} />
           </button>
         </div>
+      )}
+      {!readOnly && last && !streaming && (message.status === 'stopped' || message.status === 'error') && message.text && (
+        <div className="chips"><button className="chip" onClick={() => void send(t('continuePrompt'))}>{t('continue')}</button></div>
       )}
       {askWhy && (
         <div className="chips chips--why">

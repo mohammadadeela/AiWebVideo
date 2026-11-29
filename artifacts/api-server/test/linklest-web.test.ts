@@ -237,3 +237,16 @@ test('/admin opens the owner cockpit; the classic admin pages stay reachable', (
   for (const word of ['revenue', 'spend', 'margin', 'perAction', 'funnel', 'prices', 'models', 'aiOn']) assert.match(cockpit, new RegExp(`${word}:`), word);
   assert.match(cockpit, /\/api\/admin\/cockpit/);
 });
+
+test('editing the last message replaces its answer, but never one that holds something made', () => {
+  const store = read('../api-server/src/linklest/store.ts');
+  assert.match(store, /status <> 'replaced'/, 'replaced messages leave the chat and the AI history');
+  assert.match(store, /card\.type === 'video'/);
+  assert.match(store, /card\.type === 'media' && card\.state !== 'draft'/);
+  const route = read('../api-server/src/routes/linklest.ts');
+  assert.match(route, /replaced === 'has_results'/);
+  const app = read('src/app/store.ts');
+  assert.match(app, /export async function editLastMessage/);
+  assert.match(app, /send\(text, \[\], \{ replaces: userMessageId \}\)/);
+  assert.match(read('src/app/components/Message.tsx'), /t\('continuePrompt'\)/);
+});

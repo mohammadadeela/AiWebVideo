@@ -440,6 +440,14 @@ img, video { display: block; max-width: 100%; }
 .shared-head h1 { font-size: 22px; letter-spacing: -0.02em; margin: 8px 0 18px; }
 .center-note { flex: 1; display: grid; place-items: center; color: var(--ink-3); padding: 24px; text-align: center; }
 
+/* ---------- Editing the last message ---------- */
+.msg__edit { margin-top: 2px; opacity: 0; transition: opacity var(--fast); }
+.msg--editable:hover .msg__edit, .msg__edit:focus-visible { opacity: 1; }
+.edit-box { width: min(100%, 560px); margin-inline-start: auto; border: 1px solid var(--line-strong); border-radius: var(--r-l); padding: 10px 12px; background: var(--surface); }
+.edit-box textarea { width: 100%; border: 0; outline: none; resize: none; background: transparent; line-height: 1.5; font-size: 15px; }
+.edit-box__actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+@media (hover: none) { .msg__edit { opacity: 1; } }
+
 /* ---------- Media cards (image, room, voice) ---------- */
 .media__text { font-size: 14.5px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; }
 .media__text svg { display: inline; vertical-align: -2px; color: var(--ink-3); }

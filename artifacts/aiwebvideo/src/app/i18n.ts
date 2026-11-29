@@ -193,6 +193,8 @@ const en = {
   ideaP_short_teaser: 'Make an 8-second teaser for Shorts and Reels from this link: {url}',
   idea_promo_video: 'Promo video',
   ideaP_promo_video: 'Make a 15-second promo video from this link: {url}',
+  idea_product_photo: 'Product photo',
+  ideaP_product_photo: 'Make a studio-quality product photo for ads from this link: {url}',
   idea_hooks: 'Hooks only',
   ideaP_hooks: 'Read this link and give me 5 scroll-stopping hooks: {url}',
   // feedback
@@ -237,6 +239,10 @@ const en = {
   mediaVoice: 'Voiceover',
   making: 'Making it…',
   needPhoto: 'Attach a photo of the room first. Credits returned.',
+  editMessage: 'Edit message',
+  editRefused: 'That answer has results you made, so it stays. Send a new message instead.',
+  continue: 'Continue',
+  continuePrompt: 'Continue from where you stopped.',
 };
 
 export type Key = keyof typeof en;
@@ -423,6 +429,8 @@ const ar: Record<Key, string> = {
   ideaP_short_teaser: 'اصنع فيديو تشويقي ٨ ثوانٍ للشورتس والريلز من هذا الرابط: {url}',
   idea_promo_video: 'فيديو ترويجي',
   ideaP_promo_video: 'اصنع فيديو ترويجي ١٥ ثانية من هذا الرابط: {url}',
+  idea_product_photo: 'صورة منتج',
+  ideaP_product_photo: 'اصنع صورة منتج احترافية للإعلانات من هذا الرابط: {url}',
   idea_hooks: 'جمل افتتاحية فقط',
   ideaP_hooks: 'اقرأ هذا الرابط وأعطني ٥ جمل افتتاحية (Hooks) تشد الانتباه: {url}',
   // feedback
@@ -467,6 +475,10 @@ const ar: Record<Key, string> = {
   mediaVoice: 'تعليق صوتي',
   making: 'جارٍ الإنشاء…',
   needPhoto: 'أرفق صورة للغرفة أولاً. تم إرجاع الرصيد.',
+  editMessage: 'تعديل الرسالة',
+  editRefused: 'هذه الإجابة فيها نتائج صنعتها، لذلك تبقى. أرسل رسالة جديدة بدلاً من ذلك.',
+  continue: 'أكمل',
+  continuePrompt: 'أكمل من حيث توقفت.',
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };

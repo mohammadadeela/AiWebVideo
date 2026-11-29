@@ -10,8 +10,9 @@ import { getAssetsByJob, getJob } from '../lib/queries.js';
 import { readAssetBuffer } from '../linklest/assets.js';
 import { chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
 import { normalizeMedia, normalizeStoryboard, videoPrice } from '../linklest/tools.js';
-import { chatPhotos, claimDraftCard, findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
+import { chatLinkImages, chatPhotos, claimDraftCard, findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
 import { readPage, PageReadError } from '../linklest/page-reader.js';
+import { readPublicUrl } from '../lib/external-reference.js';
 import { PRODUCTS, checkoutTotalUsd } from './paypal.js';
 import type { MediaCard, StoryboardCard, VideoCard } from '../linklest/cards.js';
 import { makeImage, makeVoice, type Reference } from '../linklest/media.js';
@@ -313,6 +314,14 @@ router.post('/chat/media', requireAuth, async (req, res) => {
           const buffer = await readAssetBuffer(photo.url);
           const mimeType = buffer ? photoMime(buffer) : null;
           if (buffer && mimeType) references.push({ data: buffer, mimeType });
+        }
+        // No photo attached: an image about a product uses the pictures of the page read in this chat (SSRF-checked).
+        if (card.kind === 'image' && !references.length) {
+          for (const url of await chatLinkImages(message.chat_id)) {
+            const fetched = await readPublicUrl(url, 8 * 1024 * 1024, /^image\/(jpeg|png|webp)/, { kind: 'image' }).catch(() => null);
+            const mimeType = fetched ? photoMime(fetched.buffer) : null;
+            if (fetched && mimeType) references.push({ data: fetched.buffer, mimeType });
+          }
         }
         if (card.kind === 'room' && !references.length) throw new AppError('A photo of the room is needed.', 400, 'PHOTO_NEEDED');
       }

@@ -283,3 +283,9 @@ test('image prices keep a 70% margin at the 2K image cost', async () => {
   const revenue = DEFAULT_PRICING.image * WORST_CREDIT_VALUE_USD;
   assert.ok((revenue - GEMINI_COST_CATALOG.image.twoK) / revenue >= 0.7);
 });
+
+test('a product photo from a link uses the page pictures, fetched through the SSRF check', () => {
+  const route = source('../src/routes/linklest-render.ts');
+  assert.match(route, /for \(const url of await chatLinkImages\(message\.chat_id\)\)/);
+  assert.match(route, /readPublicUrl\(url, 8 \* 1024 \* 1024, \/\^image\\\/\(jpeg\|png\|webp\)\//);
+});

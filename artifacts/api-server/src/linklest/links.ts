@@ -8,7 +8,7 @@ export type LinkKind = 'product' | 'property' | 'food' | 'article' | 'video' | '
 
 export type LinkIdea =
   | 'tiktok_ad' | 'ugc_review' | 'reel' | 'square_ad' | 'property_tour' | 'menu_reel' | 'offer_ad'
-  | 'explainer' | 'short_teaser' | 'promo_video' | 'hooks';
+  | 'explainer' | 'short_teaser' | 'promo_video' | 'hooks' | 'product_photo';
 
 const LINK = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d{2,5})?(?:\/[^\s<>"'`)\]]*)?/i;
 const LINK_ALL = new RegExp(LINK.source, 'gi');
@@ -78,7 +78,7 @@ export function linkKind(url: string, hint: { kind?: string; price?: string } = 
 
 /** The ideas shown under a pasted link: the best one first, four at most. */
 export const LINK_IDEAS: Record<LinkKind, LinkIdea[]> = {
-  product: ['tiktok_ad', 'ugc_review', 'reel', 'hooks'],
+  product: ['tiktok_ad', 'product_photo', 'ugc_review', 'hooks'],
   property: ['property_tour', 'reel', 'square_ad', 'hooks'],
   food: ['menu_reel', 'offer_ad', 'tiktok_ad', 'hooks'],
   article: ['explainer', 'short_teaser', 'reel', 'hooks'],

@@ -19,7 +19,7 @@ import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday 
 import { runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
 import {
   claimGuestChats, createChat, deleteChat, finishMessage, getChat, getSharedChat, insertMessage, listChats, listMessages,
-  chatPhotos, publicMessage, setChatTitle, setFeedback, shareChat, touchChat, updateChat, updateUserMessageHistory, type Owner, type MessageRow,
+  chatPhotos, publicMessage, replaceLastUserMessage, setChatTitle, setFeedback, shareChat, touchChat, updateChat, updateUserMessageHistory, type Owner, type MessageRow,
 } from '../linklest/store.js';
 import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
@@ -226,6 +226,8 @@ const ChatBody = z.object({
   text: z.string().max(8000).default(''),
   mode: z.enum(['fast', 'pro']).default('fast'),
   attachments: z.array(Attachment).max(4).default([]),
+  /** Editing: the id of the chat's last question, replaced by this text. */
+  replaces: z.string().uuid().optional(),
 });
 
 function openStream(res: Response) {
@@ -288,6 +290,11 @@ router.post('/chat', tryAuth, async (req, res) => {
     if (body.chatId && !chat) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
     const isNewChat = !chat;
     chat ??= await createChat(owner, text.slice(0, 60) || 'New chat');
+    if (body.replaces) {
+      const replaced = await replaceLastUserMessage(chat.id, body.replaces);
+      if (replaced === 'has_results') throw new AppError('This answer has results you made, so it stays. Send a new message instead.', 409, 'HAS_RESULTS');
+      if (replaced === 'not_last') throw new AppError('Only the last message can be edited.', 409, 'NOT_LAST');
+    }
 
     // Allowance and price. Visitors: a few free messages, then a sign-up card. Accounts: a daily free allowance in
     // Fast mode, then the fixed price per message, charged once per message and refunded if nothing is produced.

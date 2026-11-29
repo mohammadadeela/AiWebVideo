@@ -256,7 +256,7 @@ let liveAssistantId: string | null = null;
 
 export interface OutgoingFile { name: string; type: string; data: string; preview: string }
 
-export async function send(text: string, files: OutgoingFile[] = []) {
+export async function send(text: string, files: OutgoingFile[] = [], options: { replaces?: string } = {}) {
   const clean = text.trim();
   if ((!clean && !files.length) || state.streaming) return;
   const userId = `local-${Date.now()}`;
@@ -341,9 +341,15 @@ export async function send(text: string, files: OutgoingFile[] = []) {
   };
 
   try {
-    await streamChat({ chatId: state.chatId ?? undefined, text: clean, mode: state.mode, attachments: files.map(({ name, type, data }) => ({ name, type, data })) }, onEvent, controller.signal);
+    await streamChat({ chatId: state.chatId ?? undefined, text: clean, mode: state.mode, attachments: files.map(({ name, type, data }) => ({ name, type, data })), replaces: options.replaces }, onEvent, controller.signal);
   } catch (error) {
     const code = error instanceof ApiError ? error.code : 'NETWORK';
+    if (options.replaces && (code === 'HAS_RESULTS' || code === 'NOT_LAST')) {
+      // The edit was refused (the answer holds something made): show the chat as it really is, and say why.
+      toast(t('editRefused'));
+      if (state.chatId) void openChat(state.chatId, false);
+      return;
+    }
     updateMessage(messageId, { status: 'error', thinkingLive: false, error: code === 'NETWORK' ? 'errNetwork' : code === 'RATE_LIMITED' ? 'errLimit' : code === 'FILE_TOO_LARGE' ? 'errFileSize' : code === 'FILE_TYPE' ? 'errFileType' : 'errAi' });
   } finally {
     controller = null;
@@ -365,7 +371,22 @@ export function stop() {
 export function regenerate(assistantId: string) {
   const index = state.messages.findIndex((message) => message.id === assistantId);
   const previousUser = [...state.messages.slice(0, index)].reverse().find((message) => message.role === 'user');
-  if (previousUser) void send(previousUser.text);
+  if (!previousUser) return;
+  const isLast = state.messages.filter((message) => message.role === 'user').at(-1)?.id === previousUser.id;
+  const made = state.messages.slice(index).some((message) => message.cards.some((card) => card.type === 'video'
+    || (card.type === 'media' && card.state !== 'draft') || (card.type === 'storyboard' && card.state !== 'draft')));
+  // A new answer replaces the old one (like ChatGPT) unless the old one holds something made; then ask again below it.
+  if (isLast && !made && !previousUser.id.startsWith('local-') && !previousUser.attachments?.length) void editLastMessage(previousUser.id, previousUser.text);
+  else void send(previousUser.text);
+}
+
+/** Edit the last question: its old answer is set aside and the new text is answered (charged like any message). */
+export async function editLastMessage(userMessageId: string, text: string) {
+  if (state.streaming || !text.trim()) return;
+  const index = state.messages.findIndex((message) => message.id === userMessageId);
+  if (index < 0) return;
+  setState((current) => ({ messages: current.messages.slice(0, index) }));
+  await send(text, [], { replaces: userMessageId });
 }
 
 /** 👍/👎 toggles; a reason (from the chips after 👎) keeps the 👎 and is saved for the admin. */
