@@ -62,3 +62,11 @@ jobs:
 
       - name: Production build
         run: pnpm build
+
+      # The built site is kept for a week so every change can be opened and checked on phone and desktop sizes.
+      - name: Upload built site for visual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-dist
+          path: artifacts/aiwebvideo/dist/public
+          retention-days: 7
