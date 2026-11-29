@@ -63,8 +63,8 @@ export async function settleGrowthCredits(userId: string) {
   const accountAgeMs = Math.max(0, now - createdAt.getTime());
   const newAccount = accountAgeMs <= NEW_ACCOUNT_ELIGIBILITY_MS;
 
-  // Starter Credits are real account credits, but deliberately remain below
-  // the cheapest paid generation so they cannot trigger a provider call alone.
+  // Starter Credits are real account credits. Their amount is the owner's choice in offer-config.ts; a test keeps
+  // their worst-case provider cost under $1 per account.
   if (newAccount) {
     await grantCreditsOnce({
       key: `growth:starter:${userId}`,

@@ -195,7 +195,7 @@ export function PricingTable() {
             );
           })}
         </div>
-        <p className="mt-3 text-xs text-text-dim">New accounts get {STARTER_CREDITS} free credits, enough for one set of 4 images. Videos need more credits.</p>
+        <p className="mt-3 text-xs text-text-dim">New accounts get {STARTER_CREDITS} free credits, {STARTER_CREDITS >= estimateRenderCredits("video", true, 8, "1080p", "cinema-1") ? "enough for one 8-second video." : "enough for one set of 4 images. Videos need more credits."}</p>
       </Section>
 
       {/* 2 · One video */}

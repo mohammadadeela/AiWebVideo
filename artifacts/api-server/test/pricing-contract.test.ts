@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PRODUCTS } from '../src/routes/paypal.js';
 import { BILLING_CREDIT_PRODUCTS } from '../src/lib/billing-products.js';
+import { OFFER } from '../src/lib/offer-config.js';
+import { STARTER_CREDITS_DISPLAY } from '../src/lib/growth-offers.js';
 
 /** The browser shows prices from lib/pricing.ts; the server charges from PRODUCTS. They must agree. */
 async function frontendPricing() {
@@ -29,9 +31,10 @@ test('every pack and plan on the pricing page matches what the server charges an
   }
 });
 
-test('the starter grant shown to customers matches the server (5 internal = 25 shown)', async () => {
+test('the starter grant shown to customers matches the server grant', async () => {
   const source = await frontendPricing();
-  assert.match(source, /STARTER_CREDITS = 25/);
+  assert.match(source, /STARTER_CREDITS: number = OFFER\.starterCredits/);
+  assert.equal(STARTER_CREDITS_DISPLAY, OFFER.starterCredits, 'the offer must be a multiple of 5 so nothing is lost in rounding');
 });
 
 test('pack names announce the real credit amounts customers receive', () => {

@@ -1,5 +1,6 @@
 import { displayCredits, estimateInternalRenderCredits } from "@/lib/credits";
 import { PUBLIC_MODELS } from "@/lib/generationModels";
+import { OFFER } from "../../../api-server/src/lib/offer-config";
 import { withoutBrandPrefix } from "@/lib/brand";
 
 /**
@@ -25,8 +26,8 @@ export const PLAN_PACKS = [
   { id: "agency" as const, name: "Agency", amountUsd: 249, credits: 1000, pitch: "For client and agency production" },
 ];
 
-/** Customer-facing starter grant (matches the server: 5 internal × 5). */
-export const STARTER_CREDITS = 25;
+/** Customer-facing starter grant, from the offer file the server also uses. */
+export const STARTER_CREDITS: number = OFFER.starterCredits;
 
 const IMAGE_SET_INTERNAL = estimateInternalRenderCredits("photos", true, 8, "1080p", "graphic-2");
 const CINEMA2_8S_INTERNAL = estimateInternalRenderCredits("video", true, 8, "1080p", "cinema-2");

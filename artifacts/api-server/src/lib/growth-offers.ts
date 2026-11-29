@@ -1,15 +1,16 @@
 import { GEMINI_COST_CATALOG } from './costs.js';
 import { CREDIT_COSTS } from './credits.js';
+import { OFFER } from './offer-config.js';
 
 /** Internal credits remain the accounting/security unit. Customer UI displays x5. */
 export const CREDIT_DISPLAY_MULTIPLIER = 5;
-/** New users receive 5 internal credits = 25 customer-facing Starter Credits. */
-export const STARTER_CREDITS_INTERNAL = 5;
+/** New users receive OFFER.starterCredits customer-facing credits (internal = shown / 5). */
+export const STARTER_CREDITS_INTERNAL = Math.floor(OFFER.starterCredits / CREDIT_DISPLAY_MULTIPLIER);
 export const STARTER_CREDITS_DISPLAY = STARTER_CREDITS_INTERNAL * CREDIT_DISPLAY_MULTIPLIER;
 
 /** A real, server-timed first-sign-in offer. It never resets in the browser. */
-export const WELCOME_OFFER_MS = 5 * 60 * 1000;
-export const WELCOME_DISCOUNT_PERCENT = 20;
+export const WELCOME_OFFER_MS = OFFER.welcomeOfferMinutes * 60 * 1000;
+export const WELCOME_DISCOUNT_PERCENT: number = OFFER.welcomeDiscountPercent;
 
 /**
  * Conservative API-cost model used to protect promotional pricing.

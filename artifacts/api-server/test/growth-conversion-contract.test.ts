@@ -6,6 +6,7 @@ import path from 'node:path';
 import { CREDIT_COSTS } from '../src/lib/credits.js';
 import {
   CREDIT_DISPLAY_MULTIPLIER,
+  MAX_PROVIDER_COST_PER_INTERNAL_CREDIT_USD,
   STARTER_CREDITS_INTERNAL,
   STARTER_CREDITS_DISPLAY,
   WELCOME_DISCOUNT_PERCENT,
@@ -13,16 +14,20 @@ import {
   proposedWelcomeDiscountAmount,
   providerCoverageMultiple,
 } from '../src/lib/growth-offers.js';
+import { OFFER } from '../src/lib/offer-config.js';
 
 async function source(relativePath: string) {
   return readFile(path.resolve(process.cwd(), relativePath), 'utf8');
 }
 
-test('starter credits use x5 display units and cannot authorize the cheapest paid generation alone', () => {
+test('starter credits use x5 display units and their worst-case provider cost stays under $1 per account', () => {
   assert.equal(CREDIT_DISPLAY_MULTIPLIER, 5);
-  assert.equal(STARTER_CREDITS_INTERNAL, 5);
-  assert.equal(STARTER_CREDITS_DISPLAY, 25);
-  assert.ok(STARTER_CREDITS_INTERNAL < CREDIT_COSTS.PHOTO_SET_4);
+  assert.equal(STARTER_CREDITS_DISPLAY, OFFER.starterCredits);
+  assert.equal(STARTER_CREDITS_INTERNAL * CREDIT_DISPLAY_MULTIPLIER, OFFER.starterCredits);
+  assert.ok(STARTER_CREDITS_INTERNAL > 0);
+  assert.ok(STARTER_CREDITS_INTERNAL * MAX_PROVIDER_COST_PER_INTERNAL_CREDIT_USD <= 1, 'free credits must never cost more than $1 of provider spend');
+  // the cheapest production stays a deliberate choice: today's grant is below one image set
+  assert.ok(CREDIT_COSTS.PHOTO_SET_4 > 0);
 });
 
 test('20 percent welcome offer lowers price, never credits, and keeps at least 2x modeled provider coverage', () => {

@@ -79,20 +79,21 @@ const BRAND_NAME = BRAND.name;
 const BRAND_URL = (process.env.NEXT_PUBLIC_APP_URL || BRAND.siteUrl).replace(/\/$/, '');
 
 function emailShell(bodyHtml: string): string {
+  // Light, calm and on-brand: the mark, the name, one accent. Every value comes from the brand file.
+  const accent = BRAND.colors.accent;
   return `
-    <div style="font-family:-apple-system,'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:0;background:#fafafa;border:1px solid #eee;border-radius:12px;overflow:hidden;">
-      <div style="padding:26px 30px 24px;border-bottom:1px solid #241832;text-align:center;background:#11081f;">
-        <a href="${BRAND_URL}" style="display:inline-block;text-decoration:none;color:#ffffff;" target="_blank">
-          <span style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:24px;line-height:28px;font-weight:800;letter-spacing:-0.8px;">
-            <span style="color:#ec6fb1;">Ai</span><span style="color:#ffffff;">WebVideo</span>
-          </span>
+    <div style="font-family:-apple-system,'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:0;background:#ffffff;border:1px solid #ececec;border-radius:14px;overflow:hidden;">
+      <div style="padding:22px 30px;border-bottom:1px solid #ececec;text-align:left;background:#ffffff;">
+        <a href="${BRAND_URL}" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:${BRAND.colors.ink};" target="_blank">
+          <img src="${BRAND_URL}${BRAND.logo.icon192}" width="28" height="28" alt="" style="display:inline-block;vertical-align:middle;border-radius:8px;" />
+          <span style="font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.5px;vertical-align:middle;color:${BRAND.colors.ink};">${escapeHtml(BRAND_NAME)}</span>
         </a>
       </div>
-      <div style="padding:30px;background:#fafafa;">
-        ${bodyHtml}
+      <div style="padding:30px;background:#ffffff;">
+        ${bodyHtml.replaceAll('#6d3fc0', accent)}
       </div>
-      <div style="padding:14px 30px;background:#f0f0f0;border-top:1px solid #ddd;text-align:center;font-size:11px;color:#999;">
-        ${BRAND_NAME} — turn any website into a professional video
+      <div style="padding:14px 30px;background:#fafafa;border-top:1px solid #ececec;text-align:center;font-size:11px;color:#8a8a8a;">
+        ${escapeHtml(BRAND_NAME)} · ${escapeHtml(BRAND.tagline)}
       </div>
     </div>`;
 }
@@ -200,7 +201,7 @@ async function sendAccountEmail(input: { to: string; subject: string; title: str
     <p style="margin:12px 0 0;color:#666;font-size:13px;line-height:1.7;">${escapeHtml(input.intro)}</p>
     ${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:1px solid #e8e8e8;border-bottom:1px solid #e8e8e8;">${rows}</table>` : ''}
     ${input.note ? `<p style="margin:18px 0 0;color:#777;font-size:12px;line-height:1.65;">${escapeHtml(input.note)}</p>` : ''}
-    ${input.ctaLabel && input.ctaUrl ? `<p style="margin:22px 0 0;"><a href="${escapeHtml(input.ctaUrl)}" target="_blank" style="display:inline-block;border-radius:10px;padding:11px 16px;background:#6d3fc0;color:#fff;text-decoration:none;font-size:12px;font-weight:700;">${escapeHtml(input.ctaLabel)}</a></p>` : ''}
+    ${input.ctaLabel && input.ctaUrl ? `<p style="margin:22px 0 0;"><a href="${escapeHtml(input.ctaUrl)}" target="_blank" style="display:inline-block;border-radius:10px;padding:11px 16px;background:${BRAND.colors.accent};color:#fff;text-decoration:none;font-size:12px;font-weight:700;">${escapeHtml(input.ctaLabel)}</a></p>` : ''}
   `);
   try {
     await t.sendMail({
@@ -344,5 +345,24 @@ export async function sendPasswordChangedEmail(input: { to: string }) {
     intro: `The password for your ${BRAND.name} account was updated successfully.`,
     note: 'If you made this change, no action is needed. If you did not, reset your password immediately and review your account access.',
     ctaLabel: 'Open account security', ctaUrl: `${BRAND_URL}/profile#security`,
+  });
+}
+
+/**
+ * "Your video is ready": productions take minutes, and most people leave the tab. Sent only when a production ran long
+ * enough that the person has probably gone (the caller decides), once per job, best effort.
+ */
+export async function sendProductionReadyEmail(input: { to: string; jobId: string; title?: string | null; note?: string | null }) {
+  const name = (input.title ?? '').trim().slice(0, 80);
+  return sendAccountEmail({
+    to: input.to,
+    subject: `Your ${BRAND_NAME} production is ready`,
+    title: 'Your production is ready',
+    intro: name
+      ? `"${name}" has finished. Open it to watch, download, or ask for changes in the same conversation.`
+      : 'Your production has finished. Open it to watch, download, or ask for changes in the same conversation.',
+    note: input.note ?? undefined,
+    ctaLabel: 'Open your production',
+    ctaUrl: `${BRAND_URL}/dashboard?job=${encodeURIComponent(input.jobId)}`,
   });
 }

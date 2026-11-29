@@ -52,7 +52,10 @@ import type { Storyboard } from "../lib/gemini.js";
 import { generationModelForMode, imageModelCreditsPerImage } from "../lib/generation-models.js";
 
 import { BRAND } from "../lib/brand.js";
+import { sendProductionReadyEmail } from "../lib/mailer.js";
 const router = Router();
+/** Productions that took longer than this send a "ready" email: by then most people have left the tab. */
+const READY_EMAIL_AFTER_MS = 90_000;
 const MAX_REFERENCE_CAPTURES = MAX_VIDEO_SECONDS / VIDEO_SCENE_SECONDS;
 
 type ActionWindow = { count: number; resetAt: number };
@@ -1684,6 +1687,11 @@ router.post("/:id/render", requireAuth, async (req, res) => {
           shortDeliveryNote || "Your production is ready to view and download.",
           completionError,
         );
+        // Long productions: tell the person by email, because most people have left the tab by now. Best effort.
+        if (Date.now() - renderStartedAt > READY_EMAIL_AFTER_MS && req.user?.email) {
+          void sendProductionReadyEmail({ to: req.user.email, jobId: job.id, title: job.title, note: shortDeliveryNote })
+            .catch((error) => console.warn(`[render] ready email failed job=${job.id}: ${(error as Error).message}`));
+        }
         return;
       } catch (err) {
         const reason = (err as Error).message || "Unknown error";

@@ -51,7 +51,8 @@ test('no user-facing "AiWebVideo" anywhere in the product', () => {
     lines.forEach((line, index) => {
       if (isComment(line)) return;
       const rest = ALLOWED.reduce((text, pattern) => text.replace(pattern, ''), line);
-      if (/ai\s?web\s?video/i.test(rest)) offending.push(`${path.relative(path.resolve(here, '../..'), file)}:${index + 1}: ${line.trim().slice(0, 140)}`);
+      // also catches the name split across markup, e.g. <span>Ai</span><span>WebVideo</span> in an email header
+      if (/ai\s?web\s?video|>\s*WebVideo\s*</i.test(rest)) offending.push(`${path.relative(path.resolve(here, '../..'), file)}:${index + 1}: ${line.trim().slice(0, 140)}`);
     });
   }
   assert.deepEqual(offending, [], `Show ${BRAND.name}, not the repository name:\n${offending.join('\n')}`);
