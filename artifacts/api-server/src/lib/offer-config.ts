@@ -10,8 +10,11 @@
 export const OFFER = {
   /** Customer-facing credits every new account receives once, with no card. Must be a multiple of 5. */
   starterCredits: 25,
-  /** How long the first-purchase discount stays open after the first sign-in. */
-  welcomeOfferMinutes: 5,
+  /**
+   * The old five-minute first-purchase discount is switched off (0): Linklest has no countdowns or pressure timers.
+   * Its place is taken by the first-purchase bonus (extra credits, no deadline) in linklest/offers.ts.
+   */
+  welcomeOfferMinutes: 0,
   /** First-purchase discount on one-time credit packs (never below 2x modeled provider cost; see growth-offers.ts). */
   welcomeDiscountPercent: 20,
 } as const;

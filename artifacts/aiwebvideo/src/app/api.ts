@@ -19,6 +19,8 @@ export interface Me {
   freeMessagesLeft?: number;
   guest?: { messagesLeft: number; linkReadsLeft: number };
   starterCredits?: number;
+  /** Extra credits in percent on the first purchase (0 when this account already bought). */
+  firstPurchaseBonus?: number;
   prices: Prices;
 }
 

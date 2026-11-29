@@ -1,4 +1,5 @@
 import { linkKind } from '../linklest/links.js';
+import { firstPurchaseBonusCredits, firstPurchaseBonusFor } from '../linklest/offers.js';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireAuth, signLocalJwt, tryAuth } from '../lib/auth.js';
@@ -268,7 +269,7 @@ router.get('/chat/render/:messageId/:cardId', requireAuth, async (req, res) => {
 // Plans shown in the Upgrade window (the existing PayPal catalog, in visible credits).
 
 /** The upgrade modal's numbers, straight from the products PayPal charges and grants (no copy of prices in the browser). */
-export function upgradeOffer(currentPlan: string | null) {
+export function upgradeOffer(currentPlan: string | null, firstPurchaseBonus = 0) {
   const perVideo = videoPrice(15, true);
   const pro = PRODUCTS.creator;
   const visible = (internal: number) => internal * 5;
@@ -285,14 +286,21 @@ export function upgradeOffer(currentPlan: string | null) {
       price: PRODUCTS[id].amountUsd,
       credits: visible(PRODUCTS[id].credits),
       videos: Math.floor(visible(PRODUCTS[id].credits) / perVideo),
+      bonus: visible(firstPurchaseBonusCredits(PRODUCTS[id].credits, firstPurchaseBonus)),
     })),
-    firstPurchaseBonus: 0,
+    /** Percent of extra credits on the first purchase (0 = no offer for this person). */
+    firstPurchaseBonus,
+    proBonus: visible(firstPurchaseBonusCredits(pro.credits, firstPurchaseBonus)),
   };
 }
 
-router.get('/plans', tryAuth, (req, res) => {
-  res.setHeader('Cache-Control', 'private, max-age=60');
-  res.json(upgradeOffer(req.user?.plan ?? null));
+router.get('/plans', tryAuth, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(upgradeOffer(req.user?.plan ?? null, await firstPurchaseBonusFor(req.user?.id ?? null)));
+  } catch (error) {
+    sendError(res, error);
+  }
 });
 
 // ---------------------------------------------------------------------------------------------------------------

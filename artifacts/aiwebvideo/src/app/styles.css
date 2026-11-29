@@ -291,6 +291,12 @@ img, video { display: block; max-width: 100%; }
 .chip--idea:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); background: var(--accent-soft); }
 .chip--idea:hover .chip__to { color: var(--accent-text); }
 .chips--why { margin-top: 6px; }
+.offer { margin: -6px 0 16px; padding: 10px 14px; border-radius: var(--r-m); background: var(--accent-soft); color: var(--accent-text); font-size: 14px; font-weight: 600; text-align: center; }
+.plan__bonus, .pack .pack__bonus { display: block; color: var(--accent-text); font-size: 12.5px; font-weight: 600; }
+.plan__bonus { margin-top: 2px; }
+.thanks { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.thanks .modal__title { margin: 6px 0 0; }
+.thanks__credits { font-size: 15px; color: var(--ink-2); margin-bottom: 10px; font-variant-numeric: tabular-nums; }
 .empty__mark { animation: rise 500ms var(--ease); }
 
 /* ---------- Modal / sheet ---------- */

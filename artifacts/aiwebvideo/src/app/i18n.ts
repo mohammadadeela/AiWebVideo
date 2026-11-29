@@ -202,6 +202,14 @@ const en = {
   reasonLong: 'Too long',
   thanks: 'Thanks for telling us',
   regenerateCost: 'Regenerate · {n}',
+  // offers and payment
+  firstBonus: '+{n}% credits on your first purchase',
+  plusBonus: '+{n} bonus',
+  welcomePro: 'Welcome to Pro',
+  creditsAdded: 'Credits added',
+  creditsArriving: 'Adding your credits…',
+  startCreating: 'Start creating',
+  checkoutFailed: 'Payment did not go through. Nothing was charged.',
 };
 
 export type Key = keyof typeof en;
@@ -397,6 +405,14 @@ const ar: Record<Key, string> = {
   reasonLong: 'طويل جداً',
   thanks: 'شكراً لملاحظتك',
   regenerateCost: 'إعادة · {n}',
+  // offers and payment
+  firstBonus: '+{n}٪ رصيد إضافي على أول عملية شراء',
+  plusBonus: '+{n} هدية',
+  welcomePro: 'أهلاً بك في Pro',
+  creditsAdded: 'تمت إضافة الرصيد',
+  creditsArriving: 'جارٍ إضافة رصيدك…',
+  startCreating: 'ابدأ الإنشاء',
+  checkoutFailed: 'لم يتم الدفع. لم يُخصم شيء.',
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };

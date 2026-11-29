@@ -119,3 +119,38 @@ test('a short chat is sent as it is', () => {
   const history = turn(1);
   assert.deepEqual(compactHistory(history), history);
 });
+
+// ---------------------------------------------------------------- offers: no timers, one first-purchase bonus
+
+test('the first-purchase bonus: percent of the purchased credits, bounded, rounded down', async () => {
+  const { firstPurchaseBonusCredits, FIRST_PURCHASE_SINCE } = await import('../src/linklest/offers.js');
+  assert.equal(firstPurchaseBonusCredits(14, 50), 7);
+  assert.equal(firstPurchaseBonusCredits(53, 50), 26);
+  assert.equal(firstPurchaseBonusCredits(150, 0), 0);
+  assert.equal(firstPurchaseBonusCredits(10, 500), 10, 'never more than +100%');
+  assert.equal(firstPurchaseBonusCredits(-5, 50), 0);
+  assert.ok(FIRST_PURCHASE_SINCE.getTime() >= Date.parse('2026-11-29'), 'existing customers are not paid retroactively');
+});
+
+test('the bonus is granted once per account, only for its first paid purchase, and a refund takes it back', () => {
+  const offers = source('../src/linklest/offers.ts');
+  assert.match(offers, /pg_advisory_xact_lock/);
+  assert.match(offers, /grant_key LIKE 'growth:first-purchase:%'/);
+  assert.match(offers, /first\.status !== 'paid'/);
+  assert.match(offers, /`growth:first-purchase:\$\{first\.id\}`/);
+  const billing = source('../src/lib/billing.ts');
+  assert.match(billing, /'growth:first-purchase:' \|\| OLD\.id::text/, 'the refund trigger claws the bonus back');
+});
+
+test('no countdowns: the old five-minute discount is off; the upgrade modal shows the bonus from the server', async () => {
+  const { OFFER } = await import('../src/lib/offer-config.js');
+  assert.equal(OFFER.welcomeOfferMinutes, 0);
+  const { upgradeOffer } = await import('../src/routes/linklest-render.js');
+  const offer = upgradeOffer(null, 50);
+  assert.equal(offer.firstPurchaseBonus, 50);
+  assert.equal(offer.packs[0].bonus, Math.floor(offer.packs[0].credits / 5 / 2) * 5);
+  assert.equal(upgradeOffer(null, 0).packs[0].bonus, 0);
+  const dialogs = source('../../aiwebvideo/src/app/components/Dialogs.tsx');
+  assert.match(dialogs, /t\('firstBonus'/);
+  assert.doesNotMatch(dialogs + source('../../aiwebvideo/src/app/i18n.ts'), /expires in|countdown|only \d+ left|hurry/i);
+});

@@ -68,8 +68,8 @@ export async function debitCredits(input: { userId: string; credits: number; rea
  * transaction, so a crash between the two cannot leave refunded credits live.
  *
  * It fires only on paid -> refunded/reversed, making duplicate PayPal events
- * idempotent at the payment row itself. A welcome bonus tied to that payment is
- * clawed back too; the free 5-credit starter grant remains separate.
+ * idempotent at the payment row itself. A bonus tied to that payment (the first-
+ * purchase bonus) is clawed back too; the free starter grant remains separate.
  */
 export async function ensurePaymentClawbackProtection(): Promise<void> {
   const client = await pool.connect();
@@ -84,11 +84,10 @@ export async function ensurePaymentClawbackProtection(): Promise<void> {
         total_debit integer := 0;
       BEGIN
         IF OLD.status = 'paid' AND NEW.status IN ('refunded', 'reversed') THEN
-          SELECT COALESCE(credits, 0)
+          SELECT COALESCE(SUM(credits), 0)
             INTO welcome_bonus
             FROM credit_grants
-           WHERE grant_key = 'growth:welcome20:' || OLD.id::text
-           LIMIT 1;
+           WHERE grant_key IN ('growth:welcome20:' || OLD.id::text, 'growth:first-purchase:' || OLD.id::text);
 
           total_debit := GREATEST(0, COALESCE(OLD.credits_granted, 0)) + GREATEST(0, COALESCE(welcome_bonus, 0));
 

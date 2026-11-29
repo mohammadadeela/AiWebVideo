@@ -9,7 +9,8 @@ export type Modal =
   | { type: 'auth'; reason?: 'signup' | 'login' | 'limit' }
   | { type: 'upgrade' }
   | { type: 'settings' }
-  | { type: 'legal'; id: 'terms' | 'privacy' | 'refund' };
+  | { type: 'legal'; id: 'terms' | 'privacy' | 'refund' }
+  | { type: 'thanks'; before: number };
 
 export interface State {
   me: Me | null;

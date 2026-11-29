@@ -25,6 +25,7 @@ import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
 import renderRouter from './linklest-render.js';
 import { compactHistory } from '../linklest/history.js';
+import { firstPurchaseBonusFor, settleFirstPurchaseBonus } from '../linklest/offers.js';
 
 /**
  * The Linklest API: one conversation endpoint that streams a turn (POST /api/chat), the chat history, the account
@@ -75,14 +76,16 @@ router.get('/me', tryAuth, async (req, res) => {
     if (req.user) {
       setSessionCookie(res, req.user.id, req.user.sessionVersion);
       await settleGrowthCredits(req.user.id).catch((error) => logger.warn({ error }, 'starter credits not settled'));
+      await settleFirstPurchaseBonus(req.user.id).catch((error) => logger.warn({ error }, 'first purchase bonus not settled'));
       const guestId = readGuest(req);
       if (guestId) await claimGuestChats(guestId, req.user.id).catch(() => 0);
-      const [credits, usage] = await Promise.all([getVisibleCredits(req.user.id), usageToday([accountKey(req.user.id)])]);
+      const [credits, usage, bonus] = await Promise.all([getVisibleCredits(req.user.id), usageToday([accountKey(req.user.id)]), firstPurchaseBonusFor(req.user.id)]);
       res.json({
         user: { id: req.user.id, email: req.user.email, plan: req.user.plan, isAdmin: req.user.isAdmin },
         credits,
         freeMessagesLeft: Math.max(0, pricing.freeDailyMessages - usage.messages),
         starterCredits: STARTER_CREDITS_DISPLAY,
+        firstPurchaseBonus: bonus,
         prices,
       });
       return;
@@ -97,6 +100,7 @@ router.get('/me', tryAuth, async (req, res) => {
         linkReadsLeft: Math.max(0, pricing.guestLinkReads - usage.linkReads),
       },
       starterCredits: STARTER_CREDITS_DISPLAY,
+      firstPurchaseBonus: pricing.firstPurchaseBonus,
       prices,
     });
   } catch (error) {

@@ -21,6 +21,8 @@ export interface LinklestPricing {
   /** Generations (Phase 4 tools). */
   image: number;
   voice: number;
+  /** Extra credits, in percent, on an account's first purchase (top-up or first Pro month). 0 turns the offer off. */
+  firstPurchaseBonus: number;
 }
 
 export const DEFAULT_PRICING: LinklestPricing = {
@@ -32,6 +34,7 @@ export const DEFAULT_PRICING: LinklestPricing = {
   guestLinkReads: 2,
   image: 7,
   voice: 2,
+  firstPurchaseBonus: 50,
 };
 
 const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
@@ -43,6 +46,7 @@ const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
   guestLinkReads: [0, 20],
   image: [0, 500],
   voice: [0, 500],
+  firstPurchaseBonus: [0, 100],
 };
 
 /** Merge an admin override onto the defaults; anything missing, non-numeric or out of range keeps the default. */

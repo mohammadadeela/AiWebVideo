@@ -4,7 +4,7 @@ import { Mark } from './Logo';
 import { IconCheck } from '../icons';
 import { setLang, t, useLang, useT, type Lang } from '../i18n';
 import { api, ApiError } from '../api';
-import { closeModal, logout, openModal, toast, useStore } from '../store';
+import { closeModal, loadMe, logout, openModal, toast, useStore } from '../store';
 import { legalDocs } from '../../../../api-server/src/linklest/legal';
 import { BRAND } from '../../lib/brand';
 
@@ -13,8 +13,9 @@ import { BRAND } from '../../lib/brand';
 
 interface Plans {
   pro: { id: string; price: number; credits: number; videos: number; current: boolean };
-  packs: Array<{ id: string; price: number; credits: number; videos: number }>;
+  packs: Array<{ id: string; price: number; credits: number; videos: number; bonus: number }>;
   firstPurchaseBonus: number;
+  proBonus: number;
 }
 
 export function UpgradeModal() {
@@ -29,6 +30,7 @@ export function UpgradeModal() {
   const buy = async (id: string) => {
     if (!me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
     setBusy(id);
+    try { sessionStorage.setItem('aiwebvideo_credits_before', String(me.credits)); } catch { /* ignore */ }
     try {
       const response = await fetch('/api/paypal/checkout', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan: id }),
@@ -50,6 +52,7 @@ export function UpgradeModal() {
   return (
     <Modal onClose={closeModal} wide label={t('upgrade')}>
       <h2 className="modal__title">{t('upgrade')}</h2>
+      {plans && plans.firstPurchaseBonus > 0 && <div className="offer">{t('firstBonus', { n: plans.firstPurchaseBonus })}</div>}
       <div className="plans">
         <div className="plan">
           <div className="plan__name">{t('freePlan')} {!me?.user?.plan || me.user.plan === 'free' ? <span className="tag">{t('current')}</span> : null}</div>
@@ -60,6 +63,7 @@ export function UpgradeModal() {
           <div className="plan__name">{t('proPlan')} <span className="tag">{plans?.pro.current ? t('current') : t('recommended')}</span></div>
           <div className="plan__price">${plans?.pro.price ?? '—'}<small>{t('perMonth')}</small></div>
           <div className="plan__value">{plans ? `${t('credits', { n: plans.pro.credits.toLocaleString() })} · ${t('approxVideos', { n: plans.pro.videos })}` : ''}</div>
+          {plans && plans.proBonus > 0 && !plans.pro.current && <div className="plan__bonus">{t('plusBonus', { n: plans.proBonus.toLocaleString() })}</div>}
           <ul>
             {[t('featNoWatermark'), t('featProMode'), t('featVoices'), t('featPriority')].map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}
           </ul>
@@ -72,6 +76,7 @@ export function UpgradeModal() {
           <button key={pack.id} className="pack" disabled={busy !== ''} onClick={() => buy(pack.id)}>
             <strong>${pack.price}</strong>
             <span>{t('credits', { n: pack.credits.toLocaleString() })}{pack.videos >= 1 ? ` · ${pack.videos === 1 ? t('approxVideo') : t('approxVideos', { n: pack.videos })}` : ''}</span>
+            {pack.bonus > 0 && <span className="pack__bonus">{t('plusBonus', { n: pack.bonus.toLocaleString() })}</span>}
           </button>
         ))}
       </div>
@@ -80,6 +85,32 @@ export function UpgradeModal() {
         <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? '—', video: me?.prices.video[15] ?? '—' })}</p></details>
         <details><summary>{t('faqCancelQ')}</summary><p>{t('faqCancelA')}</p></details>
         <details><summary>{t('faqFailQ')}</summary><p>{t('faqFailA')}</p></details>
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* After PayPal: a small welcome moment. Waits (up to ~30 s) for the verified payment to add the credits.        */
+
+export function ThanksModal({ before }: { before: number }) {
+  useT();
+  const me = useStore((s) => s.me);
+  const [tries, setTries] = useState(0);
+  const arrived = Boolean(me?.user) && (before < 0 || (me?.credits ?? 0) > before);
+  useEffect(() => {
+    if (arrived || tries >= 10) return;
+    const timer = setTimeout(() => { void loadMe().then(() => setTries((n) => n + 1)); }, 3000);
+    return () => clearTimeout(timer);
+  }, [arrived, tries]);
+  const pro = Boolean(me?.user && me.user.plan !== 'free');
+  return (
+    <Modal onClose={closeModal} label={pro ? t('welcomePro') : t('creditsAdded')}>
+      <div className="thanks">
+        <Mark size={44} tile thinking={!arrived} />
+        <h2 className="modal__title">{pro ? t('welcomePro') : t('creditsAdded')}</h2>
+        <div className="thanks__credits">{arrived ? t('credits', { n: (me?.credits ?? 0).toLocaleString() }) : t('creditsArriving')}</div>
+        <button className="btn btn--primary btn--block" onClick={closeModal} data-autofocus>{t('startCreating')}</button>
       </div>
     </Modal>
   );

@@ -3,7 +3,7 @@ import { Sidebar } from './components/Sidebar';
 import { Composer } from './components/Composer';
 import { AssistantMessage, UserMessage } from './components/Message';
 import { AuthModal } from './components/AuthModal';
-import { LegalModal, SettingsModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
+import { LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
 import { IconNew, IconSidebar } from './icons';
 import { t, useLang, useT } from './i18n';
@@ -115,6 +115,7 @@ function Modals() {
   if (modal.type === 'upgrade') return <UpgradeModal />;
   if (modal.type === 'settings') return <SettingsModal />;
   if (modal.type === 'legal') return <LegalModal id={modal.id} />;
+  if (modal.type === 'thanks') return <ThanksModal before={modal.before} />;
   return null;
 }
 
@@ -136,7 +137,10 @@ export function App() {
       const params = new URLSearchParams(window.location.search);
       const checkout = params.get('checkout');
       if (checkout) {
-        toast(t(checkout === 'success' ? 'checkoutOk' : 'checkoutCancelled'));
+        // Paid: a small welcome moment that waits for the credits to land. Cancelled: one quiet line.
+        if (checkout === 'success') openModal({ type: 'thanks', before: Number(sessionStorage.getItem('aiwebvideo_credits_before') ?? -1) });
+        else toast(t(checkout === 'failed' ? 'checkoutFailed' : 'checkoutCancelled'));
+        try { sessionStorage.removeItem('aiwebvideo_credits_before'); } catch { /* ignore */ }
         window.history.replaceState(null, '', window.location.pathname);
       }
     };
