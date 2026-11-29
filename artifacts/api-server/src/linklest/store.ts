@@ -170,6 +170,22 @@ export async function updateCard(messageId: string, cardId: string, card: unknow
   );
 }
 
+/**
+ * Moves a storyboard from draft to rendering exactly once: the row only changes while that card is still a draft,
+ * so a double tap, a retry or a second tab can never start (and charge) a second video.
+ */
+export async function claimDraftCard(messageId: string, cardId: string, card: unknown): Promise<boolean> {
+  const result = await query(
+    `UPDATE chat_messages SET cards = (
+       SELECT COALESCE(jsonb_agg(CASE WHEN c->>'id' = $2 THEN $3::jsonb ELSE c END), '[]'::jsonb)
+         FROM jsonb_array_elements(cards) c)
+     WHERE id = $1
+       AND EXISTS (SELECT 1 FROM jsonb_array_elements(cards) d WHERE d->>'id' = $2 AND d->>'state' = 'draft')`,
+    [messageId, cardId, JSON.stringify(card)],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function appendCard(messageId: string, card: unknown): Promise<void> {
   await query("UPDATE chat_messages SET cards = cards || $2::jsonb WHERE id = $1", [messageId, JSON.stringify([card])]);
 }

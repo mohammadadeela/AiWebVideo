@@ -14,7 +14,7 @@ import { STARTER_CREDITS_DISPLAY } from '../lib/growth-offers.js';
 import { settleGrowthCredits } from './growth.js';
 import { BRAND } from '../lib/brand.js';
 import { chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
-import { getPricing, messagePrice, type ChatMode } from '../linklest/pricing.js';
+import { getPricing, messagePrice, turnBudgetUsd, type ChatMode } from '../linklest/pricing.js';
 import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday } from '../linklest/guest.js';
 import { runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
 import {
@@ -328,6 +328,7 @@ router.post('/chat', tryAuth, async (req, res) => {
         user: { role: 'user', parts: userParts },
         mode,
         signal: controller.signal,
+        budgetUsd: () => turnBudgetUsd(charged + linkCharged),
         tools: {
           signedIn: Boolean(owner.userId),
           userId: owner.userId,
@@ -387,6 +388,7 @@ router.post('/chat', tryAuth, async (req, res) => {
       creditsCharged: charged,
       status,
     });
+    if (result?.budgetReached) logger.info({ chatId: chat.id, costUsd: result.usage.costUsd, charged }, 'chat turn reached its spending cap');
     if (result) {
       await query(
         `INSERT INTO ai_usage (user_id, guest_id, chat_id, message_id, action, model, input_tokens, output_tokens, thinking_tokens, cost_usd, credits_charged, latency_ms)

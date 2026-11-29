@@ -43,6 +43,8 @@ export interface AgentResult {
   usage: Usage;
   stopped: boolean;
   producedOutput: boolean;
+  /** True when the message's spending cap ended the tool loop. */
+  budgetReached: boolean;
 }
 
 export function systemInstruction(): string {
@@ -109,6 +111,8 @@ export async function runAgentTurn(input: {
   signal: AbortSignal;
   tools: ToolContext;
   on: AgentEvents;
+  /** Spending cap for this message in USD (read before each extra step, so a charge made mid-turn counts). */
+  budgetUsd?: () => number;
 }): Promise<AgentResult> {
   const role: AiRole = input.mode === 'pro' ? 'pro' : 'chat';
   try {
@@ -137,6 +141,7 @@ async function runWithModel(model: string, input: {
   signal: AbortSignal;
   tools: ToolContext;
   on: AgentEvents;
+  budgetUsd?: () => number;
 }): Promise<AgentResult> {
   const turn: Content[] = [];
   const cards: ChatCard[] = [];
@@ -147,6 +152,7 @@ async function runWithModel(model: string, input: {
   let thinkingMs: number | null = null;
   let producedOutput = false;
   let stopped = false;
+  let budgetReached = false;
   let thinkingLevel = true;
 
   const finishThinking = () => {
@@ -158,6 +164,8 @@ async function runWithModel(model: string, input: {
 
   for (let step = 0; step < MAX_STEPS; step++) {
     if (input.signal.aborted) { stopped = true; break; }
+    // Never let one message cost more than it earns: once the budget is used, keep what was made and stop.
+    if (step > 0 && input.budgetUsd && usage.costUsd >= input.budgetUsd()) { budgetReached = true; break; }
     const modelParts: Part[] = [];
     const calls: Part['functionCall'][] = [];
     let pendingSignature: string | undefined;
@@ -264,7 +272,7 @@ async function runWithModel(model: string, input: {
   }
   finishThinking();
 
-  return { text: text.trim(), thinking: thinking.trim(), thinkingMs, cards, contents: turn, model, usage, stopped, producedOutput };
+  return { text: text.trim(), thinking: thinking.trim(), thinkingMs, cards, contents: turn, model, usage, stopped, producedOutput, budgetReached };
 }
 
 /** Streaming delivers text in many small parts; history keeps one part per run of text (signature preserved). */

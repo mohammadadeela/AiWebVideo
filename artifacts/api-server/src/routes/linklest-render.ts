@@ -9,7 +9,7 @@ import { getAssetsByJob, getJob } from '../lib/queries.js';
 import { readAssetBuffer } from '../linklest/assets.js';
 import { getVisibleCredits } from '../linklest/credits.js';
 import { normalizeStoryboard, videoPrice } from '../linklest/tools.js';
-import { findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
+import { claimDraftCard, findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
 import { readPage, PageReadError } from '../linklest/page-reader.js';
 import { PRODUCTS } from './paypal.js';
 import type { StoryboardCard, VideoCard } from '../linklest/cards.js';
@@ -230,7 +230,12 @@ router.post('/chat/render', requireAuth, async (req, res) => {
     card.credits = videoPrice(card.seconds, card.voice);
     const credits = await getVisibleCredits(req.user!.id);
     if (!req.user!.isAdmin && credits < card.credits) throw new AppError('Not enough credits.', 402, 'INSUFFICIENT_CREDITS');
-    await updateCard(message.id, card.id, card);
+    if (!(await claimDraftCard(message.id, card.id, card))) {
+      // Someone (another tab, a double tap) already started it: show that one, start nothing new.
+      const again = await findOwnedMessage(owner, message.id);
+      res.json({ card: (again?.cards ?? []).find((item) => (item as { id?: string }).id === card.id) ?? stored, credits });
+      return;
+    }
 
     // Photos attached earlier in this chat become the references for a video without a link.
     const { query } = await import('../lib/pool.js');

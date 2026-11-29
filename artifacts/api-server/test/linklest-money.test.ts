@@ -154,3 +154,24 @@ test('no countdowns: the old five-minute discount is off; the upgrade modal show
   assert.match(dialogs, /t\('firstBonus'/);
   assert.doesNotMatch(dialogs + source('../../aiwebvideo/src/app/i18n.ts'), /expires in|countdown|only \d+ left|hurry/i);
 });
+
+// ---------------------------------------------------------------- spending cap per message
+
+test('no message may cost more than 60% of what it earns; free messages get a small fixed budget', async () => {
+  const { turnBudgetUsd, WORST_CREDIT_VALUE_USD, FREE_TURN_BUDGET_USD } = await import('../src/linklest/pricing.js');
+  assert.equal(turnBudgetUsd(0), FREE_TURN_BUDGET_USD);
+  assert.ok(Math.abs(turnBudgetUsd(4) - 4 * WORST_CREDIT_VALUE_USD * 0.6) < 1e-9);
+  assert.ok(WORST_CREDIT_VALUE_USD <= (39 * 0.95) / 750 + 1e-9, 'uses the cheapest price a credit is sold for');
+  const agent = source('../src/linklest/agent.ts');
+  assert.match(agent, /if \(step > 0 && input\.budgetUsd && usage\.costUsd >= input\.budgetUsd\(\)\)/);
+  const route = source('../src/routes/linklest.ts');
+  assert.match(route, /budgetUsd: \(\) => turnBudgetUsd\(charged \+ linkCharged\)/, 'a link charge made mid-turn raises the budget');
+});
+
+test('a storyboard starts rendering once, even with a double tap or two tabs', () => {
+  const store = source('../src/linklest/store.ts');
+  assert.match(store, /d->>'state' = 'draft'/);
+  const render = source('../src/routes/linklest-render.ts');
+  assert.match(render, /if \(!\(await claimDraftCard\(message\.id, card\.id, card\)\)\)/);
+  assert.ok(render.indexOf('claimDraftCard(message.id') < render.indexOf('setImmediate(() => void drive('), 'claimed before anything starts');
+});

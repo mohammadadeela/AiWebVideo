@@ -49,6 +49,18 @@ const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
   firstPurchaseBonus: [0, 100],
 };
 
+/**
+ * The most a message may spend on Gemini, so no message ever loses money: 60% of what its credits earn at the
+ * cheapest rate a credit is sold for (a Pro month: $39 for 750 credits, minus fees ≈ $0.049 per credit), and a small
+ * fixed budget for free messages. Checked between agent steps; the agent stops calling tools once it is used up.
+ */
+export const WORST_CREDIT_VALUE_USD = 0.049;
+export const MAX_COST_SHARE = 0.6;
+export const FREE_TURN_BUDGET_USD = 0.02;
+export function turnBudgetUsd(creditsCharged: number): number {
+  return Math.max(FREE_TURN_BUDGET_USD, Math.max(0, creditsCharged) * WORST_CREDIT_VALUE_USD * MAX_COST_SHARE);
+}
+
 /** Merge an admin override onto the defaults; anything missing, non-numeric or out of range keeps the default. */
 export function mergePricing(override: unknown): LinklestPricing {
   const next: LinklestPricing = { ...DEFAULT_PRICING };
