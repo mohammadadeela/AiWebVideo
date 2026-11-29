@@ -1,4 +1,5 @@
 import { query } from './pool.js';
+import { OMNI_COST_PER_SECOND_USD } from './omni-video.js';
 
 export interface CostEvent {
   jobId: string;
@@ -39,14 +40,19 @@ export const GEMINI_COST_CATALOG = {
     inputToken: Number(process.env.GEMINI_TEXT_INPUT_COST_PER_MILLION_USD ?? 0.50) / 1_000_000,
     outputToken: Number(process.env.GEMINI_TEXT_OUTPUT_COST_PER_MILLION_USD ?? 3.00) / 1_000_000,
   },
+  // Gemini Omni Flash (gemini-omni-1.1-flash) per generated second. The older tier keys are kept so existing
+  // reports keep working; all of them now price the one video model the product uses.
   video: {
-    lite720: 0.05,
-    lite1080: 0.08,
-    fast720: 0.10,
-    fast1080: 0.12,
-    fast4k: 0.30,
-    standard1080: 0.40,
-    standard4k: 0.60,
+    omni720: OMNI_COST_PER_SECOND_USD['720p'],
+    omni1080: OMNI_COST_PER_SECOND_USD['1080p'],
+    omni4k: OMNI_COST_PER_SECOND_USD['4k'],
+    lite720: OMNI_COST_PER_SECOND_USD['720p'],
+    lite1080: OMNI_COST_PER_SECOND_USD['1080p'],
+    fast720: OMNI_COST_PER_SECOND_USD['720p'],
+    fast1080: OMNI_COST_PER_SECOND_USD['1080p'],
+    fast4k: OMNI_COST_PER_SECOND_USD['4k'],
+    standard1080: OMNI_COST_PER_SECOND_USD['1080p'],
+    standard4k: OMNI_COST_PER_SECOND_USD['4k'],
   },
   image: { twoK: 0.101, fourK: 0.151 },
   ttsAudioSecond: 0.0005,

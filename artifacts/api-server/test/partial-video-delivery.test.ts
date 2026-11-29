@@ -18,7 +18,7 @@ test('144s request refunded only for the missing 44 seconds when 100s is deliver
   });
 });
 
-test('real Veo continuation boundary at 99s refunds only the remaining 45 seconds', () => {
+test('a clip boundary at 99s refunds only the remaining 45 seconds', () => {
   const meta = buildPartialDeliveryMetadata(144, 99, 4);
   assert.equal(meta?.missingSeconds, 45);
   assert.equal(meta?.refundedCredits, 180);

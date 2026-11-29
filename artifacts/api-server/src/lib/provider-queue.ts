@@ -74,9 +74,9 @@ export function queueSettings(kind: ProviderQueueKind) {
       };
     case 'video':
       return {
-        // Veo preview capacity is expensive and project/tier dependent. Keep
+        // Video generation capacity is expensive and project/tier dependent. Keep
         // the existing 4 RPM pacing, but default to one submitted generation
-        // at a time so multiple users cannot burst two paid Veo starts at once.
+        // at a time so multiple users cannot burst two paid video starts at once.
         // Operators can raise either value after checking the project's live
         // AI Studio limits.
         rpm: envNumber('GEMINI_VIDEO_RPM', 4, 1, 10_000),
@@ -171,7 +171,7 @@ function retryAfterMs(error: unknown, attempt: number, kind: ProviderQueueKind) 
   if (providerDelay != null) return providerDelay;
 
   // Video requests are both much more expensive and much more capacity-bound
-  // than text/image calls. Back off substantially rather than hammering Veo.
+  // than text/image calls. Back off substantially rather than hammering the video model.
   const backoff = kind === 'video'
     ? [20_000, 45_000, 90_000, 120_000, 180_000]
     : [5_000, 12_000, 25_000, 45_000, 75_000];

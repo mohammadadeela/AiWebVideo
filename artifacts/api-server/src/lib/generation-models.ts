@@ -1,4 +1,5 @@
 import { BRAND } from './brand.js';
+import { OMNI_COST_PER_SECOND_USD } from './omni-video.js';
 export type PublicGenerationModelId =
   | 'cinema-1'
   | 'cinema-2'
@@ -34,6 +35,7 @@ export interface GenerationModelDefinition {
  * Server-owned model catalog.
  * Provider identifiers never need to be returned to the browser.
  *
+ * Every video tier is rendered by Gemini Omni Flash; tiers differ by output quality only.
  * Internal credit prices are chosen from the lowest net revenue-per-credit
  * sold by the site (including the welcome discount) and rounded UP so the
  * customer revenue remains at least 2x the modeled provider cost.
@@ -45,13 +47,13 @@ export const GENERATION_MODELS: Record<PublicGenerationModelId, GenerationModelD
     kind: 'video',
     description: 'Fast, efficient 1080p video for everyday ads and social content.',
     bestFor: 'Fast social clips, product teasers and lower-cost drafts',
-    providerModel: 'veo-3.1-lite-generate-preview',
+    providerModel: 'gemini-omni-1.1-flash',
     supports4k: false,
     nativeAudio: true,
     outputQuality: '1080p',
-    providerCostUsd: 0.08,
+    providerCostUsd: 0.153,
     creditUnit: 'second',
-    internalCredits: 1,
+    internalCredits: 2,
   },
   'cinema-2': {
     id: 'cinema-2',
@@ -59,11 +61,11 @@ export const GENERATION_MODELS: Record<PublicGenerationModelId, GenerationModelD
     kind: 'video',
     description: 'Balanced cinematic quality, speed and native scene sound.',
     bestFor: 'Website promos, product videos and campaign content',
-    providerModel: 'veo-3.1-fast-generate-preview',
+    providerModel: 'gemini-omni-1.1-flash',
     supports4k: true,
     nativeAudio: true,
     outputQuality: '1080p',
-    providerCostUsd: 0.12,
+    providerCostUsd: 0.153,
     creditUnit: 'second',
     internalCredits: 2,
   },
@@ -73,11 +75,11 @@ export const GENERATION_MODELS: Record<PublicGenerationModelId, GenerationModelD
     kind: 'video',
     description: 'Highest-fidelity cinematic generation for premium commercial work.',
     bestFor: 'Hero campaigns, premium ads and maximum visual quality',
-    providerModel: 'veo-3.1-generate-preview',
+    providerModel: 'gemini-omni-1.1-flash',
     supports4k: true,
     nativeAudio: true,
     outputQuality: '4k',
-    providerCostUsd: 0.60,
+    providerCostUsd: 0.306,
     creditUnit: 'second',
     internalCredits: 6,
   },
@@ -202,15 +204,14 @@ export function generationModelForMode(
 
 export function videoModelCreditsPerSecond(model: GenerationModelDefinition, quality: '1080p' | '4k'): number {
   if (model.kind !== 'video') return 0;
-  if (model.id === 'cinema-1') return 1;
+  // One video model (Gemini Omni Flash) sits behind every public tier; Cinema 1 is priced like Cinema 2.
+  if (model.id === 'cinema-1') return 2;
   if (model.id === 'cinema-2') return quality === '4k' ? 3 : 2;
   return quality === '4k' ? 6 : 4;
 }
 
 export function videoModelProviderCostPerSecond(model: GenerationModelDefinition, quality: '1080p' | '4k'): number {
-  if (model.id === 'cinema-1') return 0.08;
-  if (model.id === 'cinema-2') return quality === '4k' ? 0.30 : 0.12;
-  if (model.id === 'cinema-pro') return quality === '4k' ? 0.60 : 0.40;
+  if (model.kind === 'video') return quality === '4k' ? OMNI_COST_PER_SECOND_USD['4k'] : OMNI_COST_PER_SECOND_USD['1080p'];
   return model.providerCostUsd;
 }
 

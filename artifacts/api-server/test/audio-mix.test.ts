@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { addBrandClosingOverlay, createMusicOnlyBed, finishAudio } from '../src/lib/veo.js';
+import { addBrandClosingOverlay, createMusicOnlyBed, finishAudio } from '../src/lib/video.js';
 import { ASSETS_DIR } from '../src/lib/capture.js';
 
 const execFileAsync = promisify(execFile);

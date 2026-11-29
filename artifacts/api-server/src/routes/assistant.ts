@@ -26,7 +26,6 @@ function openTurnStream(res: Response) {
 }
 
 const hostLabel = (url: string) => { try { return new URL(url).hostname.replace(/^www\./i, ''); } catch { return ''; } };
-import { storyboardModelName } from '../lib/gemini.js';
 import {
   ASSISTANT_SCHEMA,
   ASSISTANT_SYSTEM,
@@ -38,6 +37,7 @@ import {
 } from '../lib/assistant.js';
 
 import { BRAND } from '../lib/brand.js';
+import { modelFor } from '../config/ai-models.js';
 const router = Router();
 
 // The assistant costs the site a little on every turn, so it is limited per account (or per address for visitors).
@@ -56,7 +56,7 @@ function assistantClient(): GoogleGenAI {
 }
 
 function assistantModel(): string {
-  return process.env.GEMINI_ASSISTANT_MODEL?.trim() || storyboardModelName();
+  return modelFor('chat');
 }
 
 /** Whether the page should talk to the assistant at all (it falls back to starting directly when this is off). */

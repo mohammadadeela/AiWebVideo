@@ -4,7 +4,7 @@ import { videoCreditQuote, videoCreditCost } from '../src/lib/credits.js';
 
 test('video model tiers have exact whole-second pricing', () => {
   for (const seconds of [8, 9, 15, 32, 64, 101, 144]) {
-    assert.equal(videoCreditQuote('video', true, seconds, '1080p', 'cinema-1').totalCredits, seconds);
+    assert.equal(videoCreditQuote('video', true, seconds, '1080p', 'cinema-1').totalCredits, seconds * 2);
     assert.equal(videoCreditQuote('video', true, seconds, '1080p', 'cinema-2').totalCredits, seconds * 2);
     assert.equal(videoCreditQuote('video', true, seconds, '4k', 'cinema-2').totalCredits, seconds * 3);
     assert.equal(videoCreditQuote('video', true, seconds, '1080p', 'cinema-pro').totalCredits, seconds * 4);

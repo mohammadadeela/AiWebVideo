@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { recordGeminiTextUsage } from './costs.js';
 import { isProviderBillingUnavailable, runQueuedProviderCall } from './provider-queue.js';
+import { modelFor } from '../config/ai-models.js';
 
 let _client: GoogleGenAI | null = null;
 
@@ -122,7 +123,7 @@ const STORYBOARD_SCHEMA = {
             type: 'ARRAY' as const,
             items: { type: 'INTEGER' as const },
             description:
-              'CUSTOM/SCENARIO VIDEO: up to 3 zero-based CAPTURE indexes may be used as Veo asset references for subject/product/place/style continuity. WEBSITE VIDEO: normally 1 CAPTURE index is the starting frame; interaction scenes may use 2 indexes ordered before then after. PHOTOS: use an empty array.'
+              'CUSTOM/SCENARIO VIDEO: up to 3 zero-based CAPTURE indexes may be used as video asset references for subject/product/place/style continuity. WEBSITE VIDEO: normally 1 CAPTURE index is the starting frame; interaction scenes may use 2 indexes ordered before then after. PHOTOS: use an empty array.'
           },
           composition: {
             type: 'STRING' as const,
@@ -688,7 +689,7 @@ export function buildFallbackStoryboard(input: StoryboardInput): Storyboard {
 }
 
 export function storyboardModelName() {
-  return process.env.GEMINI_STORYBOARD_MODEL?.trim() || 'gemini-3.6-flash';
+  return modelFor('planner');
 }
 
 type PlannerPart = { inlineData: { mimeType: string; data: string } } | { text: string };

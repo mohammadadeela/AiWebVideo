@@ -61,10 +61,10 @@ router.get('/overview', async (req, res) => {
     ]);
     const videoCostMatrix = Array.from({ length: MAX_VIDEO_SECONDS - MIN_VIDEO_SECONDS + 1 }, (_, index) => {
       const seconds = MIN_VIDEO_SECONDS + index;
-      const continuousOperations = seconds <= 8 ? 1 : 1 + Math.ceil((seconds - 8) / 7);
+      const clips = Math.ceil(seconds / 8);
       return {
         seconds,
-        continuousOperations,
+        continuousOperations: clips,
         geminiFast1080Usd: seconds * GEMINI_COST_CATALOG.video.fast1080,
         geminiFast4kUsd: seconds * GEMINI_COST_CATALOG.video.fast4k,
         geminiStandard1080Usd: seconds * GEMINI_COST_CATALOG.video.standard1080,

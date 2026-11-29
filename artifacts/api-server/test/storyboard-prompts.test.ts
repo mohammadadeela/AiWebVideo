@@ -22,11 +22,6 @@ import {
   INTERNAL_MASTER_VIDEO_QUALITY_DIRECTIVE,
 } from "../src/lib/video-prompts.js";
 import {
-  continuousExtensionCount,
-  continuousOperationCount,
-  selectContinuousReferenceIndices,
-} from "../src/lib/veo.js";
-import {
   imageModelName,
   INTERNAL_MASTER_IMAGE_QUALITY_DIRECTIVE,
   MARKETING_PHOTO_MASTER_PROMPTS,
@@ -74,9 +69,9 @@ test(
       process.env.GEMINI_STORYBOARD_MODEL = "   ";
       process.env.GEMINI_TTS_MODEL = "";
       process.env.GEMINI_IMAGE_MODEL = " ";
-      assert.equal(storyboardModelName(), "gemini-3.6-flash");
-      assert.equal(scriptModelName(), "gemini-3.6-flash");
-      assert.equal(ttsModelName(), "gemini-3.1-flash-tts-preview");
+      assert.equal(storyboardModelName(), "gemini-3.8-flash");
+      assert.equal(scriptModelName(), "gemini-3.8-flash");
+      assert.equal(ttsModelName(), "gemini-3.8-flash-tts");
       assert.equal(imageModelName(), "gemini-3.1-flash-image");
     } finally {
       if (storyboardBefore === undefined) delete process.env.GEMINI_STORYBOARD_MODEL;
@@ -328,7 +323,7 @@ test("runtime interaction prompt requires a grounded completed action and suitab
     variantSeed: 12,
     aspectRatio: "16:9",
   });
-  assert.ok(prompt.includes("Create ONE premium, photorealistic, commercial-grade Veo shot"));
+  assert.ok(prompt.includes("Create ONE premium, photorealistic, commercial-grade AI video shot"));
   assert.ok(prompt.includes("perform the real supported action"));
   assert.ok(prompt.includes("hold the resolved state long enough to understand it"));
   assert.ok(prompt.includes("generate native cinematic ambience/music"));
@@ -601,16 +596,6 @@ test("video quotes preserve exact whole-second customer durations up to 2m24s", 
   assert.equal(buildFallbackStoryboard(plannerInput({ targetDurationSeconds: 144 })).scenes.length, 18);
 });
 
-test("continuous Veo operation counts cover exact requested durations without clip stitching", () => {
-  assert.equal(continuousExtensionCount(8), 0);
-  assert.equal(continuousOperationCount(8), 1);
-  assert.equal(continuousExtensionCount(9), 1);
-  assert.equal(continuousExtensionCount(32), 4);
-  assert.equal(continuousExtensionCount(64), 8);
-  assert.equal(continuousExtensionCount(144), 20);
-  assert.equal(continuousOperationCount(144), 21);
-});
-
 test("all public video features receive the hidden continuous-film master quality directive", () => {
   for (const mode of [
     "video",
@@ -724,12 +709,6 @@ test("extension prompts retain the full master direction instead of truncating i
   assert.ok(extension.endsWith(tail));
 });
 
-test("continuous render references follow storyboard-selected captures, not the first three files", () => {
-  const scenes = [{ sourceIndices: [5, 2] }, { sourceIndices: [5, 4] }, { sourceIndices: [1] }];
-  assert.deepEqual(selectContinuousReferenceIndices(scenes, 7), [5, 2, 4]);
-  assert.deepEqual(selectContinuousReferenceIndices([{ sourceIndices: [] }], 2), [0, 1]);
-});
-
 test("stable scene capture ids are remapped to the exact reordered provider buffers", () => {
   const scenes = remapStoryboardScenesToCaptures(
     {
@@ -769,5 +748,4 @@ test("stable scene capture ids are remapped to the exact reordered provider buff
     scenes.map((scene) => scene.sourceIndices),
     [[1], [2, 0]],
   );
-  assert.deepEqual(selectContinuousReferenceIndices(scenes, 3), [1, 2, 0]);
 });

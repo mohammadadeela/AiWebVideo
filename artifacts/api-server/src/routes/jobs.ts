@@ -34,7 +34,7 @@ import { isPlannedBilling, plannedBillingFrom, plannedRenderCost, type PlannedBi
 import { analyzeProduct, analyzeSite } from "../lib/studio-insights.js";
 import { pickStudioReferences, referenceRoleLabel } from "../lib/imagen.js";
 import type { ProductFactsInput, ProductInsights, SiteInsights } from "../lib/studio-direction.js";
-import { generateMarketingVideo, premiumSceneOperationCount, type AudioMode } from "../lib/veo.js";
+import { generateMarketingVideo, premiumSceneOperationCount, type AudioMode } from "../lib/video.js";
 import { generateVoiceoverScript, synthesizeVoiceover, resolveNarrationLanguage } from "../lib/voiceover.js";
 import {
   videoCreditCost,
@@ -1270,7 +1270,7 @@ router.post("/:id/render", requireAuth, async (req, res) => {
     const sceneCount = Math.max(1, Math.min(MAX_REFERENCE_CAPTURES, storyboard.scenes?.length ?? 1));
     const finishAllowanceSeconds = storyboard.outputQuality === "4k" ? 90 : 35;
     const premiumSceneOps = premiumSceneOperationCount(targetDuration);
-    // The premium renderer submits one native-resolution Veo operation per
+    // The premium renderer submits one native-resolution video clip per
     // eight-second delivery segment. Estimate from the renderer that actually
     // runs so custom-duration jobs do not inherit the old extension count.
     const initialVideoEta =
@@ -1385,7 +1385,7 @@ router.post("/:id/render", requireAuth, async (req, res) => {
         const wantsPhotos = job.mode === "photos" || job.mode === "icon" || job.mode === "both";
 
         // Narration runs concurrently with scene-clip generation (it's only
-        // actually awaited right before the final audio mix in veo.ts), so
+        // actually awaited right before the final audio mix in video-render.ts), so
         // it adds effectively zero wall-clock time on top of a normal render.
         // A failure here must never fail the video — it's caught and
         // reported as a note, and the render proceeds without narration.
@@ -1524,7 +1524,7 @@ router.post("/:id/render", requireAuth, async (req, res) => {
                   // have actually completed yet — extrapolating remaining time
                   // from "(pct-80)/14 done" divides by a near-zero fraction and
                   // balloons without bound the longer the very first scene
-                  // takes (a real Veo generation legitimately taking a few
+                  // takes (a real video generation legitimately taking a few
                   // minutes could otherwise show "30+ min left"). Stay on the
                   // conservative static initial estimate until at least one
                   // scene has really finished and there is real throughput to

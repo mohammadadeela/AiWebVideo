@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { saveImageFile } from './capture.js';
 import { GEMINI_COST_CATALOG, recordGenerationCost } from './costs.js';
 import { runQueuedProviderCall } from './provider-queue.js';
+import { modelFor } from '../config/ai-models.js';
 
 let client: GoogleGenAI | null = null;
 function getClient() {
@@ -35,7 +36,7 @@ export async function runStudioImageOperation(input: {
   aspectRatio: '16:9' | '9:16' | '1:1';
   quality: '1080p' | '4k';
 }) {
-  const model = process.env.GEMINI_IMAGE_MODEL ?? 'gemini-3.1-flash-image';
+  const model = modelFor('image');
   let providerStarted = false;
   const exactOperation = input.operation;
   const operationRules: Record<typeof exactOperation, string> = {

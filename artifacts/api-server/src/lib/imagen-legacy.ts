@@ -20,6 +20,7 @@ import {
   viewRolesForScope,
   hasRealPhotoAnchor,
 } from './studio-direction.js';
+import { isRetiredModel, modelFor } from '../config/ai-models.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -236,7 +237,7 @@ async function runImageGeneration(
   const selected = publicModelId && GENERATION_MODELS[publicModelId as keyof typeof GENERATION_MODELS]?.creditUnit === 'image'
     ? GENERATION_MODELS[publicModelId as keyof typeof GENERATION_MODELS]
     : GENERATION_MODELS['graphic-2'];
-  const geminiImageModel = selected.providerModel || process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
+  const geminiImageModel = selected.providerModel && !isRetiredModel(selected.providerModel) ? selected.providerModel : modelFor('image');
   const providerImageSize =
     outputQuality === '4k' && selected.supports4k
       ? '4K'

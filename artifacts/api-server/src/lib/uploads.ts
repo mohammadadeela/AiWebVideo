@@ -10,12 +10,12 @@ export const MAX_UPLOAD_PHOTOS = 10;
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB per photo
 
 /**
- * Every reference image sent to Veo/Gemini is declared as `image/jpeg`
- * (see imageFromBuffer() in veo.ts) regardless of the source file's real
+ * Every reference image sent to Gemini is declared as `image/jpeg`
+ * (see omni-video.ts) regardless of the source file's real
  * format, so an uploaded PNG/WEBP/HEIC must actually be re-encoded to real
  * JPEG bytes — not just renamed — or the provider will reject/misread it.
  * ffmpeg is already a hard runtime dependency of this app (used throughout
- * capture.ts and veo.ts), so it's reused here instead of adding a new image
+ * capture.ts and omni-video.ts), so it's reused here instead of adding a new image
  * library. This also caps dimensions to keep upload payloads reasonable,
  * matching the size discipline already used for website screenshots.
  */

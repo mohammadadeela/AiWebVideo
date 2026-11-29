@@ -2,23 +2,20 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { GoogleGenAI } from '@google/genai';
 import { ASSETS_DIR } from './capture.js';
 import type { Storyboard, StoryboardScene } from './gemini.js';
 import { buildAiVideoScenePrompt, isWebsiteVideoMode } from './video-prompts.js';
 import { addBrandEnding } from './brand-ending.js';
-import { GEMINI_COST_CATALOG, recordGenerationCost } from './costs.js';
+import { recordGenerationCost } from './costs.js';
 import { runQueuedProviderCall } from './provider-queue.js';
 import {
-  buildGeminiVideoConfig,
-  buildGeminiVideoSource,
   createMusicOnlyBed,
-  geminiModelChain,
-  isRetryableGeminiError,
   totalGenerationTimeoutMs,
   type AudioMode,
   type VideoAspectRatio,
-} from './veo-base.js';
+} from './video-base.js';
+import { modelFor } from '../config/ai-models.js';
+import { generateOmniClip, omniClipSeconds, OMNI_COST_PER_SECOND_USD } from './omni-video.js';
 import { getJob, refundJobCredits, updateJob } from './queries.js';
 import { videoCreditQuote } from './credits.js';
 import { GENERATION_MODELS } from './generation-models.js';
@@ -27,20 +24,16 @@ import { buildPartialDeliveryMetadata, type PartialDeliveryMetadata } from './pa
 import { BRAND } from './brand.js';
 const execFileAsync = promisify(execFile);
 const POLL_MS = Math.max(2_000, Number(process.env.GEMINI_VIDEO_POLL_MS ?? 5_000));
-const POLL_LOG_MS = Math.max(POLL_MS, Number(process.env.GEMINI_VIDEO_POLL_LOG_MS ?? 20_000));
 const GENERATION_TIMEOUT_MS = Math.max(60_000, Number(process.env.GEMINI_VIDEO_TIMEOUT_MS ?? 12 * 60_000));
 const PROVIDER_SCENE_SECONDS = 8;
 
 /**
- * Premium renderer
- * ----------------
- * Veo video-extension is 720p-only. Paid customer output must never be built by
- * upscaling that 720p extension chain and calling it 1080p/4K. Instead, every
- * timeline segment is generated natively as its own 8-second Veo operation at
- * the customer's requested 1080p or 4K quality, then the verified clips are
- * joined into one delivery. This intentionally restores the high-quality
- * scene-based visual strategy while keeping the newer no-retry, partial-refund,
- * cancellation and billing safety behavior.
+ * Scene renderer
+ * --------------
+ * Every timeline segment is generated as its own Gemini Omni Flash clip at the requested 1080p or 4K and
+ * aspect ratio, then the verified clips are joined into one delivery. Each clip is exactly one paid
+ * generation: no automatic resubmission, cancellation between clips, and a partial refund when a later
+ * clip fails after earlier ones succeeded.
  */
 
 export interface GeneratedVideo {
@@ -56,21 +49,9 @@ export interface GeneratedVideo {
   partialRefundCredits: number;
 }
 
-type GeminiProviderVideo = Record<string, unknown>;
-
 export type PremiumSegmentScene = StoryboardScene & {
   deliverySeconds: number;
 };
-
-let geminiClient: GoogleGenAI | null = null;
-function getGeminiClient() {
-  if (!geminiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) throw new Error('GEMINI_API_KEY environment variable is not set.');
-    geminiClient = new GoogleGenAI({ apiKey });
-  }
-  return geminiClient;
-}
 
 function outputFrame(aspectRatio: VideoAspectRatio, quality: '1080p' | '4k') {
   const scale = quality === '4k' ? 2 : 1;
@@ -80,14 +61,9 @@ function outputFrame(aspectRatio: VideoAspectRatio, quality: '1080p' | '4k') {
 }
 
 function providerAspectRatio(aspectRatio: VideoAspectRatio): '16:9' | '9:16' {
-  // Veo has no native square mode. Square is generated at the selected native
-  // quality in 16:9 with square-safe composition, then center-cropped. Unlike
-  // the old long-video path, resolution itself is never downgraded.
+  // Omni has no native square mode. Square is generated at the selected
+  // quality in 16:9 with square-safe composition, then center-cropped.
   return aspectRatio === '9:16' ? '9:16' : '16:9';
-}
-
-function imageFromBuffer(buffer: Buffer) {
-  return { imageBytes: buffer.toString('base64'), mimeType: 'image/jpeg' };
 }
 
 async function duration(file: string) {
@@ -212,16 +188,6 @@ export function buildPremiumScenePlan(
   });
 }
 
-function videoProviderRate(model: string, quality: '1080p' | '4k') {
-  if (model.includes('lite')) {
-    return quality === '4k' ? 0 : GEMINI_COST_CATALOG.video.lite1080;
-  }
-  if (model.includes('fast')) {
-    return quality === '4k' ? GEMINI_COST_CATALOG.video.fast4k : GEMINI_COST_CATALOG.video.fast1080;
-  }
-  return quality === '4k' ? GEMINI_COST_CATALOG.video.standard4k : GEMINI_COST_CATALOG.video.standard1080;
-}
-
 async function waitForSceneOperation({
   jobId,
   sceneIndex,
@@ -241,7 +207,7 @@ async function waitForSceneOperation({
   sceneIndex: number;
   model: string;
   prompt: string;
-  scene: StoryboardScene;
+  scene: PremiumSegmentScene;
   references: Buffer[];
   referenceIndices: number[];
   aspectRatio: VideoAspectRatio;
@@ -251,102 +217,54 @@ async function waitForSceneOperation({
   shouldCancel?: () => Promise<boolean>;
   deadlineAt?: number;
 }): Promise<string> {
-  const client = getGeminiClient();
   if (shouldCancel && await shouldCancel()) throw new Error('AI video generation was cancelled by the user.');
   if (Date.now() >= (deadlineAt ?? Number.POSITIVE_INFINITY)) {
-    throw new Error(`Premium AI video generation exceeded the overall timeout before scene ${sceneIndex + 1}.`);
+    throw new Error(`AI video generation exceeded the overall timeout before scene ${sceneIndex + 1}.`);
   }
 
   const selected = referenceIndices.map((index) => references[index]).filter(Boolean);
-  const primary = !useAssetReferences && selected[0] ? imageFromBuffer(selected[0]) : undefined;
-  const assetReferences = useAssetReferences ? selected.map(imageFromBuffer).slice(0, 3) : [];
-  const lastFrame = !useAssetReferences && scene.sceneType === 'interaction' && selected[1]
-    ? imageFromBuffer(selected[1])
-    : undefined;
-  const config = buildGeminiVideoConfig(
-    providerAspectRatio(aspectRatio),
-    quality,
-    Boolean(lastFrame),
-    lastFrame,
-    assetReferences,
-  );
-
-  let operation: Awaited<ReturnType<typeof client.models.generateVideos>>;
-  try {
-    onStatus?.(`Veo is starting premium scene ${sceneIndex + 1}`, 0);
-    operation = await runQueuedProviderCall({
-      kind: 'video',
-      model,
-      operation: 'video_generate_premium_scene',
-      jobId,
-      task: () => client.models.generateVideos({
-        model,
-        source: buildGeminiVideoSource(prompt, primary),
-        config,
-      } as never),
-    });
-  } catch (error) {
-    const message = (error as Error).message || String(error);
-    throw new Error(
-      `Veo could not start premium scene ${sceneIndex + 1}. Automatic generation retries are disabled to prevent duplicate provider charges. ${message}`,
-    );
-  }
-
-  const operationName = typeof (operation as { name?: unknown }).name === 'string'
-    ? String((operation as { name?: string }).name)
-    : 'unknown';
-  const started = Date.now();
-  let lastPollLogAt = 0;
-  console.info(`[ai-video] job=${jobId} premium_scene=${sceneIndex + 1} submitted operation=${operationName} resolution=${quality}`);
-  onStatus?.(`Cinema is generating scene ${sceneIndex + 1}`, 0);
-
-  while (!operation.done) {
-    const now = Date.now();
-    if (deadlineAt && now >= deadlineAt) {
-      throw new Error(`Premium AI video generation exceeded the overall timeout while waiting for scene ${sceneIndex + 1}.`);
-    }
-    if (now - started > GENERATION_TIMEOUT_MS) {
-      throw new Error(`Veo timed out while generating premium scene ${sceneIndex + 1}.`);
-    }
-    if (shouldCancel && await shouldCancel()) throw new Error('AI video generation was cancelled by the user.');
-    if (now - lastPollLogAt >= POLL_LOG_MS) {
-      lastPollLogAt = now;
-      const elapsedSeconds = Math.round((now - started) / 1000);
-      onStatus?.(`Cinema is generating scene ${sceneIndex + 1} · ${elapsedSeconds}s elapsed`, elapsedSeconds);
-    }
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    try {
-      operation = await client.operations.getVideosOperation({ operation } as never);
-    } catch (error) {
-      const message = (error as Error).message || String(error);
-      if (!isRetryableGeminiError(message)) throw error;
-      // Safe transport retry: poll the SAME paid operation, never submit a
-      // second generation for the same scene.
-      console.warn(`[ai-video] job=${jobId} premium_scene=${sceneIndex + 1} transient_poll_failure operation=${operationName}: ${message}`);
-      onStatus?.(`Connection interrupted — continuing premium scene ${sceneIndex + 1}`, Math.round((now - started) / 1000));
-    }
-  }
-
-  if (operation.error) {
-    throw new Error(
-      `Veo failed during premium scene ${sceneIndex + 1}. Production stopped without an automatic retry to protect provider spend. ${JSON.stringify(operation.error)}`,
-    );
-  }
-
-  const video = operation.response?.generatedVideos?.[0]?.video as GeminiProviderVideo | undefined;
-  if (!video) throw new Error(`Veo returned no video for premium scene ${sceneIndex + 1}.`);
-
   const dir = path.join(ASSETS_DIR, jobId);
   await fs.mkdir(dir, { recursive: true });
   const output = path.join(dir, `premium-scene-${sceneIndex + 1}-provider.mp4`);
-  onStatus?.(`Downloading premium scene ${sceneIndex + 1}`, Math.round((Date.now() - started) / 1000));
-  await downloadProviderVideo(client, video, output);
+  // Ask for one second of headroom (Omni length is prompt-steered); the master is trimmed exactly.
+  const askSeconds = omniClipSeconds(Math.min(10, Math.ceil(scene.deliverySeconds) + 1));
+  const remainingMs = deadlineAt ? Math.max(60_000, deadlineAt - Date.now()) : GENERATION_TIMEOUT_MS;
+  const started = Date.now();
+
+  onStatus?.(`Generating scene ${sceneIndex + 1}`, 0);
+  try {
+    await runQueuedProviderCall({
+      kind: 'video',
+      model,
+      operation: 'video_generate_scene',
+      jobId,
+      task: () => generateOmniClip({
+        prompt,
+        aspectRatio: providerAspectRatio(aspectRatio),
+        resolution: quality,
+        images: selected,
+        imageMode: useAssetReferences ? 'reference' : 'first_frame',
+        seconds: askSeconds,
+        model,
+      }, output, {
+        timeoutMs: Math.min(GENERATION_TIMEOUT_MS, remainingMs),
+        pollMs: POLL_MS,
+        shouldCancel,
+        onWaiting: (elapsed) => onStatus?.(`Generating scene ${sceneIndex + 1} · ${elapsed}s`, elapsed),
+      }),
+    });
+  } catch (error) {
+    const message = (error as Error).message || String(error);
+    if (/cancelled by the user/i.test(message)) throw error;
+    throw new Error(`Scene ${sceneIndex + 1} could not be generated. Automatic retries are off so a scene is never paid for twice. ${message}`);
+  }
+
   const seconds = await duration(output);
   const dimensions = await videoDimensions(output);
   const requiredShortEdge = minimumProviderShortEdge(quality);
   if (Math.min(dimensions.width, dimensions.height) < requiredShortEdge) {
     throw new Error(
-      `Quality gate rejected premium scene ${sceneIndex + 1}: provider returned ${dimensions.width}x${dimensions.height} for requested ${quality}. No lower-resolution source will be upscaled and sold as ${quality}.`,
+      `Quality gate rejected scene ${sceneIndex + 1}: provider returned ${dimensions.width}x${dimensions.height} for requested ${quality}.`,
     );
   }
 
@@ -354,33 +272,16 @@ async function waitForSceneOperation({
     jobId,
     provider: 'gemini',
     model,
-    operation: 'video_premium_scene',
+    operation: 'video_scene',
     quantity: seconds,
     unit: 'generated_second',
-    unitCostUsd: videoProviderRate(model, quality),
-    metadata: { scene: sceneIndex + 1, quality, premiumSceneRenderer: true },
+    unitCostUsd: OMNI_COST_PER_SECOND_USD[quality],
+    metadata: { scene: sceneIndex + 1, quality, renderer: 'omni' },
   });
   console.info(
-    `[ai-video] job=${jobId} premium_scene=${sceneIndex + 1} complete duration=${seconds.toFixed(2)}s frame=${dimensions.width}x${dimensions.height}`,
+    `[ai-video] job=${jobId} scene=${sceneIndex + 1} complete model=${model} duration=${seconds.toFixed(2)}s frame=${dimensions.width}x${dimensions.height} elapsed=${Math.round((Date.now() - started) / 1000)}s`,
   );
   return output;
-}
-
-async function downloadProviderVideo(client: GoogleGenAI, video: GeminiProviderVideo, output: string) {
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      await fs.rm(output, { force: true }).catch(() => {});
-      await client.files.download({ file: video, downloadPath: output } as never);
-      return;
-    } catch (error) {
-      lastError = error;
-      if (attempt === 3) break;
-      // Download retries are safe because they never create a second video.
-      await new Promise((resolve) => setTimeout(resolve, attempt * 2_000));
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error('Could not download the completed premium AI video scene.');
 }
 
 async function normalizeSceneClip(
@@ -404,7 +305,7 @@ async function normalizeSceneClip(
 
   const sourceHasAudio = await hasAudio(input);
 
-  // Veo is explicitly asked for the user's selected 16:9 or 9:16 aspect ratio.
+  // The provider is explicitly asked for the user's selected 16:9 or 9:16 aspect ratio.
   // Do not silently crop a provider response that comes back in a different
   // shape. For non-square delivery, a mismatch is a provider/configuration
   // failure and must stop the render instead of changing the user's framing.
@@ -419,15 +320,23 @@ async function normalizeSceneClip(
 
   // For 16:9 and 9:16, the provider should already match the requested frame.
   // The crop remains only as a deterministic final-size step. Square is the
-  // one intentional exception because Veo has no native 1:1 generation mode.
-  const videoFilter = `scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height},setsar=1,fps=${frameRate}`;
+  // one intentional exception because Omni has no native 1:1 generation mode.
+  // Omni's clip length is steered by the prompt, so a clip can come back a little short. Hold the final
+  // frame for the missing fraction (at most ~2 s) instead of failing a paid scene; longer gaps still fail.
+  const sourceSeconds = await duration(input);
+  const shortBy = Math.max(0, deliverySeconds - sourceSeconds);
+  if (shortBy > 2.2) {
+    throw new Error(`Scene clip is ${sourceSeconds.toFixed(2)}s, too short for its ${deliverySeconds}s slot.`);
+  }
+  const holdFilter = shortBy > 0.05 ? `,tpad=stop_mode=clone:stop_duration=${(shortBy + 0.1).toFixed(3)}` : '';
+  const videoFilter = `scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height},setsar=1,fps=${frameRate}${holdFilter}`;
   const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', input];
   let filterComplex = `[0:v]${videoFilter}[v]`;
   const audioMap = '[a]';
 
   if (keepNativeAudio && sourceHasAudio) {
     const fadeOutAt = Math.max(0, deliverySeconds - 0.18).toFixed(3);
-    filterComplex += `;[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-18:LRA=10:TP=-1.5,afade=t=in:st=0:d=0.10,afade=t=out:st=${fadeOutAt}:d=0.18[a]`;
+    filterComplex += `;[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-18:LRA=10:TP=-1.5,apad=whole_dur=${deliverySeconds.toFixed(3)},afade=t=in:st=0:d=0.10,afade=t=out:st=${fadeOutAt}:d=0.18[a]`;
   } else {
     args.push('-f', 'lavfi', '-t', deliverySeconds.toFixed(3), '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
     filterComplex += ';[1:a]anull[a]';
@@ -529,7 +438,7 @@ async function finishPremiumAudio({
     return {};
   }
 
-  // voice_music: provider audio is intentionally NOT part of this mix. Veo
+  // voice_music: provider audio is intentionally NOT part of this mix. The video model
   // always generates audio and may invent speech; mixing that with separately
   // generated TTS is the source of the "multiple voices/sounds" effect. Use one
   // controlled soundtrack plus one narration track only.
@@ -720,8 +629,7 @@ export async function generateMarketingVideo(
     if (outputQuality === '4k' && !selectedPublicModel.supports4k) {
       throw new Error(`The selected ${BRAND.name} model does not support 4K output. Choose 1080p or a higher model.`);
     }
-    const model = selectedPublicModel.providerModel;
-    if (!model) throw new Error('No video generation model is configured.');
+    const model = modelFor('video');
     const deadlineAt = Date.now() + totalGenerationTimeoutMs(segments.length, 1);
     const useAssetReferences = isStudioMode(mode);
     const completedClips: string[] = [];

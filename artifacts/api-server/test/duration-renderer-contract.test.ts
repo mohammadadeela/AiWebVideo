@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPremiumScenePlan, premiumSceneOperationCount } from '../src/lib/veo.js';
+import { buildPremiumScenePlan, premiumSceneOperationCount } from '../src/lib/video.js';
 
 const sourceScene = {
   sceneNumber: 1,
@@ -33,7 +33,7 @@ test('every supported whole-second duration maps to an exact premium render plan
   }
 });
 
-test('maximum 144-second production stays within eighteen native Veo operations', () => {
+test('maximum 144-second production stays within eighteen provider clips', () => {
   const plan = buildPremiumScenePlan([sourceScene], 144, 1, 'video');
   assert.equal(plan.length, 18);
   assert.equal(plan.at(-1)?.sceneType, 'cta');

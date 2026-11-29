@@ -11,6 +11,7 @@ import {
   type ProductInsights,
   type SiteInsights,
 } from './studio-direction.js';
+import { modelFor } from '../config/ai-models.js';
 
 /**
  * The AI "understands" the product or the site BEFORE anything is generated, so the result matches what the
@@ -35,7 +36,7 @@ function getClient(): GoogleGenAI {
 const ANALYSIS_TIMEOUT_MS = 28_000;
 
 const geminiGenerator: InsightGenerator = async (request) => {
-  const model = process.env.GEMINI_ANALYSIS_MODEL?.trim() || process.env.GEMINI_STORYBOARD_MODEL?.trim() || 'gemini-3.6-flash';
+  const model = modelFor('planner');
   const ai = getClient();
   const config = request.maps
     // Grounding with Google Maps: the model can look up what is really at and around the point.

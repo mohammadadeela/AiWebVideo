@@ -6,6 +6,8 @@ import * as path from 'node:path';
 import { ASSETS_DIR } from './capture.js';
 import { GEMINI_COST_CATALOG, recordGenerationCost, recordGeminiTextUsage } from './costs.js';
 import { runQueuedProviderCall } from './provider-queue.js';
+import { interactionOutput, runInteraction } from './gemini-rest.js';
+import { modelFor } from '../config/ai-models.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -21,10 +23,10 @@ function getClient(): GoogleGenAI {
 
 /** Reuses the same text model as storyboard planning — this is a plain text-generation call, not a TTS call. */
 export function scriptModelName() {
-  return process.env.GEMINI_STORYBOARD_MODEL?.trim() || 'gemini-3.6-flash';
+  return modelFor('planner');
 }
 export function ttsModelName() {
-  return process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-3.1-flash-tts-preview';
+  return modelFor('tts');
 }
 const TTS_VOICE = process.env.GEMINI_TTS_VOICE?.trim() || 'Kore';
 
@@ -214,6 +216,32 @@ RULES:
 
 export interface SynthesizedVoiceover { path: string; durationSeconds: number; }
 
+/** Speaker labels ("Friend 1:", "Narrator:") are cues for us, not words to speak. 3.8 TTS reads text verbatim. */
+export function ttsTranscript(script: string): string {
+  return script
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[A-Z][\p{L}0-9 ]{0,24}|\p{L}[\p{L}0-9 ]{0,24})\s*:\s+/u, '').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** The Interactions API body for Gemini 3.8 TTS: transcript only in `text`, delivery in speech_metadata. Pure. */
+export function buildTtsRequest(script: string, mode?: string, model = ttsModelName(), voice = TTS_VOICE): Record<string, unknown> {
+  const style = mode === 'custom'
+    ? 'warm, natural and conversational, unhurried, with real pauses; shift tone slightly between speakers'
+    : 'premium, confident brand voiceover: warm, clear, moderate unhurried pace, natural pauses';
+  return {
+    model,
+    input: [{
+      type: 'user_input',
+      content: [{ type: 'text', text: mode === 'custom' ? ttsTranscript(script) : script.trim(), annotations: [{ type: 'speech_metadata', style }] }],
+    }],
+    // Raw 16-bit PCM at 24 kHz mono, converted to WAV below with ffmpeg.
+    response_format: { type: 'audio', mime_type: 'audio/l16', sample_rate: 24000 },
+    generation_config: { speech_config: [{ voice }] },
+  };
+}
+
 /**
  * Turns a finished script into a narration audio file. This is intentionally
  * never allowed to fail the overall render — callers must catch and continue
@@ -222,50 +250,27 @@ export interface SynthesizedVoiceover { path: string; durationSeconds: number; }
  */
 export async function synthesizeVoiceover(jobId: string, script: string, label = 0, mode?: string): Promise<SynthesizedVoiceover> {
   const model = ttsModelName();
-  // A single TTS voice reads the whole track either way (this call does not
-  // support switching voices mid-clip), so a 'custom' dialogue script with
-  // "Friend 1: / Friend 2:" labels needs different reading instructions than
-  // a single-narrator marketing script — the labels are spoken-performance
-  // cues (shift tone/pacing per speaker), not text to read aloud verbatim.
-  const prompt = mode === 'custom'
-    ? `Read the following text aloud naturally, as if performing it for a personal video — warm, natural, unhurried pace, with real conversational rhythm and pauses. If the text contains speaker labels like "Friend 1:" or "Narrator:", do NOT read the labels themselves aloud — instead shift your tone, pitch, or pacing slightly to distinguish each speaker's lines as you read them, so it sounds like a natural scene rather than one flat voice. Do not add, translate, or omit any of the actual spoken words from the transcript below.
-
-TRANSCRIPT:
-${script}`
-    : `Read the following text aloud as a premium, confident brand-voiceover narrator: warm, clear tone, moderate unhurried pace, natural pauses at commas and sentence breaks. Do not add, translate, or omit any words from the transcript below.
-
-TRANSCRIPT:
-${script}`;
-
-  const client = getClient();
   const interaction = await runQueuedProviderCall({
     kind: 'tts',
     model,
     operation: 'voiceover_tts',
     jobId,
-    task: () => client.interactions.create({
-      model,
-      input: prompt,
-      response_modalities: ['audio'],
-      generation_config: { speech_config: [{ voice: TTS_VOICE }] },
-    }),
+    task: () => runInteraction(buildTtsRequest(script, mode, model), { timeoutMs: 180_000, pollMs: 2_000 }),
   });
-  const audio = interaction.output_audio;
+  const audio = interactionOutput(interaction, 'audio');
   if (!audio?.data) throw new Error(`Gemini TTS model "${model}" returned no audio.`);
 
   const dir = path.join(ASSETS_DIR, jobId);
   await fs.mkdir(dir, { recursive: true });
   const rawPath = path.join(dir, `narration-${label}.pcm`);
   const wavPath = path.join(dir, `narration-${label}.wav`);
-  await fs.writeFile(rawPath, Buffer.from(audio.data, 'base64'));
+  const bytes = Buffer.from(audio.data, 'base64');
+  const isWav = bytes.subarray(0, 4).toString('ascii') === 'RIFF';
+  await fs.writeFile(rawPath, bytes);
   try {
-    // Gemini TTS returns raw 16-bit PCM (no container header) at the
-    // reported sample rate/channel count — ffmpeg needs to be told the raw
-    // format explicitly rather than auto-detecting it.
-    const sampleRate = audio.sample_rate ?? 24000;
-    const channels = audio.channels ?? 1;
+    // audio/l16 is headerless 16-bit PCM (24 kHz mono as requested); a WAV answer is read as-is.
     await execFileAsync('ffmpeg', [
-      '-y', '-f', 's16le', '-ar', String(sampleRate), '-ac', String(channels), '-i', rawPath,
+      '-y', ...(isWav ? [] : ['-f', 's16le', '-ar', '24000', '-ac', '1']), '-i', rawPath,
       '-c:a', 'pcm_s16le', wavPath,
     ]);
   } finally {

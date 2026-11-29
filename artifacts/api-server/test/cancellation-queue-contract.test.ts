@@ -8,7 +8,7 @@ async function source(relativePath: string) {
   return readFile(path.resolve(process.cwd(), relativePath), 'utf8');
 }
 
-test('Veo queue defaults to one paid generation submission at a time', () => {
+test('video queue defaults to one paid generation submission at a time', () => {
   const previous = process.env.GEMINI_VIDEO_CONCURRENCY;
   try {
     delete process.env.GEMINI_VIDEO_CONCURRENCY;

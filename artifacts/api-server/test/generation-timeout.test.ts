@@ -1,13 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { continuousOperationCount, totalGenerationTimeoutMs } from '../src/lib/veo.js';
+import { totalGenerationTimeoutMs } from '../src/lib/video.js';
 
 /**
- * Regression coverage for long productions. Continuous Veo films are not a
- * pool of independent scenes: every extension depends on the provider video
- * returned by the previous extension. Their total timeout therefore has to be
- * sized as a sequential workload even when ordinary scene rendering supports
- * concurrency.
+ * Regression coverage for long productions: the total deadline grows with the number of
+ * provider clips and is larger when clips run one after another.
  */
 
 test('a small job keeps at least the default 24-minute floor', () => {
@@ -28,16 +25,8 @@ test('timeout never shrinks below the default floor regardless of operation coun
   }
 });
 
-test('continuous 144-second films are correctly recognized as 21 sequential Veo operations', () => {
-  assert.equal(continuousOperationCount(144), 21);
-});
-
-test('sequential continuous work receives more time than the same count treated as concurrent', () => {
-  const operationCount = continuousOperationCount(144);
-  const concurrentBudget = totalGenerationTimeoutMs(operationCount, 3);
-  const sequentialBudget = totalGenerationTimeoutMs(operationCount, 1);
-  assert.ok(
-    sequentialBudget > concurrentBudget,
-    `expected sequential budget ${sequentialBudget / 60_000}min to exceed concurrent budget ${concurrentBudget / 60_000}min`,
-  );
+test('sequential clip work receives more time than the same count treated as concurrent', () => {
+  const concurrentBudget = totalGenerationTimeoutMs(18, 3);
+  const sequentialBudget = totalGenerationTimeoutMs(18, 1);
+  assert.ok(sequentialBudget > concurrentBudget);
 });
