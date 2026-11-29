@@ -64,11 +64,12 @@ test('a pasted link shows the page, the price before sending, and ideas; one ide
   assert.deepEqual(errors, []);
 });
 
-test('Arabic: right-to-left page and Arabic labels', async () => {
+test('one worldwide site in English: left-to-right, no Arabic text, even for a visitor who once chose Arabic', async () => {
   const { page } = await open(await site(), '/', { lang: 'ar' });
   await page.waitForSelector('.empty__title');
-  assert.equal(await page.evaluate(() => document.documentElement.dir), 'rtl');
-  assert.match(await page.locator('.empty__title').innerText(), /[؀-ۿ]/);
+  assert.equal(await page.evaluate(() => document.documentElement.dir), 'ltr');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  assert.doesNotMatch(await page.locator('body').innerText(), /[\u0600-\u06FF]/);
 });
 
 test('phones: nothing wider than the screen at 320 and 390 px', async () => {
@@ -85,7 +86,7 @@ test('phones: nothing wider than the screen at 320 and 390 px', async () => {
 test('upgrade: real PayPal totals, the first-purchase bonus, and no countdown', async () => {
   const { page } = await open(await site({ signedIn: true }));
   await page.locator('.meter .btn').click();
-  await page.waitForSelector('.plan--pro');
+  await page.waitForSelector('.pack:has-text("$5.99")');
   const text = await page.locator('.modal').innerText();
   assert.match(text, /\$40\.99/);
   assert.match(text, /\$5\.99/);

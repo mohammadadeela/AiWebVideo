@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Mark } from '../components/Logo';
-import { getLang, setLang, useLang } from '../i18n';
 
 /**
  * The owner's cockpit (/admin): is Linklest making money, do people love it, and the few settings the owner changes
- * without a deploy. Bilingual (EN/AR), phone friendly, plain words. Classic admin pages stay one tap away.
+ * without a deploy. Phone friendly, plain words. Classic admin pages stay one tap away.
  */
 
-type Lang = 'en' | 'ar';
 const L = {
   en: {
     title: 'Cockpit', today: 'Today', d7: '7 days', d30: '30 days', loading: 'Loading…', signIn: 'Sign in with your admin account on the main page, then come back.', open: 'Open Linklest',
@@ -20,18 +18,6 @@ const L = {
     err: 'Could not save. Check the value.', none: 'No data yet',
     k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_image: 'Image', k_voice: 'Voiceover', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
     a_chat_fast: 'Fast messages', a_chat_pro: 'Pro messages', a_chat_extras: 'Titles & suggestions', a_video: 'Videos',
-  },
-  ar: {
-    title: 'لوحة القيادة', today: 'اليوم', d7: '٧ أيام', d30: '٣٠ يوماً', loading: 'جارٍ التحميل…', signIn: 'سجّل الدخول بحساب الأدمن من الصفحة الرئيسية ثم ارجع هنا.', open: 'افتح Linklest',
-    visitors: 'الزوار', signups: 'التسجيلات', active: 'المستخدمون النشطون', paying: 'الدافعون', revenue: 'الإيرادات', refunds: 'المبالغ المستردة', spend: 'تكلفة Gemini', margin: 'هامش الربح', subs: 'مشتركو Pro', videos: 'الفيديوهات', failed: 'فشل', love: 'إجابات أعجبتهم',
-    funnel: 'رحلة المستخدم', chatted: 'تحدّثوا', readLink: 'قرأوا رابطاً', storyboard: 'ستوريبورد', video: 'فيديو', paid: 'دفعوا',
-    perAction: 'الربح لكل عملية', action: 'العملية', count: 'العدد', credits: 'الرصيد', cost: 'التكلفة', below: 'أقل من ٧٠٪', ok: 'جيد',
-    byModel: 'التكلفة حسب النموذج', reasons: 'لماذا لم تعجبهم الإجابات',
-    prices: 'الأسعار والعروض', save: 'حفظ', saved: 'تم الحفظ', default: 'الافتراضي', models: 'نماذج الذكاء', role: 'الدور', aiOn: 'إجابات الذكاء', on: 'يعمل', off: 'متوقف', classic: 'الأدمن القديم',
-    users: 'المستخدمون', productions: 'الإنتاجات', reports: 'التقارير', controls: 'المزوّدون', audit: 'سجل التغييرات',
-    err: 'لم يتم الحفظ. تحقق من القيمة.', none: 'لا بيانات بعد',
-    k_chatFast: 'رسالة سريعة', k_chatPro: 'رسالة Pro', k_linkRead: 'قراءة رابط (لكل رسالة)', k_freeDailyMessages: 'رسائل سريعة مجانية يومياً (الحسابات)', k_guestMessages: 'رسائل مجانية يومياً (الزوار)', k_guestLinkReads: 'قراءة روابط مجانية يومياً (الزوار)', k_image: 'صورة', k_voice: 'تعليق صوتي', k_firstPurchaseBonus: 'هدية أول شراء (٪)', k_referralReward: 'مكافأة الدعوة (رصيد لكل واحد)',
-    a_chat_fast: 'رسائل سريعة', a_chat_pro: 'رسائل Pro', a_chat_extras: 'العناوين والاقتراحات', a_video: 'الفيديوهات',
   },
 } as const;
 type Word = keyof typeof L.en;
@@ -65,8 +51,7 @@ const usd = (value: number) => `$${value.toLocaleString('en-US', { minimumFracti
 const pct = (value: number | null) => (value === null ? '—' : `${Math.round(value * 100)}%`);
 
 export default function Cockpit() {
-  const lang = useLang() as Lang;
-  const w = (key: Word) => L[lang][key] ?? L.en[key];
+  const w = (key: Word) => L.en[key];
   const [days, setDays] = useState(7);
   const [data, setData] = useState<Overview | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -75,10 +60,7 @@ export default function Cockpit() {
   const [models, setModels] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
 
-  useEffect(() => {
-    document.title = 'Linklest · Cockpit';
-    document.documentElement.setAttribute('dir', getLang() === 'ar' ? 'rtl' : 'ltr');
-  }, [lang]);
+  useEffect(() => { document.title = 'Linklest · Cockpit'; }, []);
   useEffect(() => {
     setData(null);
     call<Overview>(`/overview?days=${days}`).then(setData).catch((error) => { if ([401, 403].includes(error.status)) setDenied(true); });
@@ -147,7 +129,6 @@ export default function Cockpit() {
         <div className="seg">
           {([1, 7, 30] as const).map((n) => <button key={n} aria-pressed={days === n} onClick={() => setDays(n)}>{n === 1 ? w('today') : n === 7 ? w('d7') : w('d30')}</button>)}
         </div>
-        <button className="btn btn--line btn--sm" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'العربية'}</button>
       </header>
       {note && <div className="toast" role="status">{note}</div>}
 
@@ -167,7 +148,7 @@ export default function Cockpit() {
                 {data.actions.length === 0 && <tr><td colSpan={5} className="cockpit__muted">{w('none')}</td></tr>}
                 {data.actions.map((row) => (
                   <tr key={row.action}>
-                    <td>{(L[lang] as Record<string, string>)[`a_${row.action}`] ?? row.action}</td>
+                    <td>{(L.en as Record<string, string>)[`a_${row.action}`] ?? row.action}</td>
                     <td>{row.count.toLocaleString()}</td>
                     <td>{row.credits.toLocaleString()}</td>
                     <td>{usd(row.costUsd)}</td>
@@ -205,7 +186,7 @@ export default function Cockpit() {
             <h2>{w('prices')}</h2>
             {Object.keys(settings.pricingDefaults).map((key) => (
               <label key={key} className="kv kv--input">
-                <span>{(L[lang] as Record<string, string>)[`k_${key}`] ?? key}</span>
+                <span>{(L.en as Record<string, string>)[`k_${key}`] ?? key}</span>
                 <input className="field" inputMode="numeric" value={draft[key] ?? ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value.replace(/[^\d]/g, '') })} />
                 <small>{w('default')} {settings.pricingDefaults[key]}</small>
               </label>

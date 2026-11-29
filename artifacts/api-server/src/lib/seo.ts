@@ -19,7 +19,6 @@ export interface SeoPage {
   index: boolean;
   /** Example the app pre-fills for this entry page (shown as the first suggestion chip). */
   example?: string;
-  lang?: 'en' | 'ar';
 }
 
 interface EntryPage {
@@ -29,19 +28,12 @@ interface EntryPage {
   about: string;
   example: string;
   faq: Array<[string, string]>;
-  lang: 'en' | 'ar';
 }
 
 const FAQ_EN: Array<[string, string]> = [
   [`Is ${BRAND.name} free?`, `Yes. You can chat and analyse a link without an account, and a free account comes with starter credits. Every paid action shows its fixed price first.`],
   ['What links work?', 'Product pages, online stores, restaurant and café pages, property listings, articles, apps and most public websites.'],
   ['What do I get?', 'A ready-to-post short video (9:16, 1:1 or 16:9) with voiceover, plus hooks, captions, hashtags and images, all in one chat.'],
-];
-
-const FAQ_AR: Array<[string, string]> = [
-  [`هل ${BRAND.name} مجاني؟`, 'نعم. تستطيع المحادثة وتحليل رابط بدون حساب، والحساب المجاني يأتي برصيد مجاني. كل عملية مدفوعة تعرض سعرها الثابت أولاً.'],
-  ['ما الروابط التي تعمل؟', 'صفحات المنتجات، المتاجر، المطاعم والمقاهي، إعلانات العقارات، المقالات، التطبيقات ومعظم المواقع العامة.'],
-  ['ماذا أحصل؟', 'فيديو قصير جاهز للنشر مع تعليق صوتي، ومعه أفكار افتتاحية ونص منشور وهاشتاغات وصور، كلها في محادثة واحدة.'],
 ];
 
 const ENTRY_PAGES: Record<string, EntryPage> = {
@@ -52,7 +44,6 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     about: `${BRAND.name} turns any link into marketing that is ready to post. Paste a product page, a store, a café, a listing or an article, and the AI reads it, writes scroll-stopping hooks, plans a short video and makes it after you confirm the price. Ask for captions, hashtags, a voiceover or images in the same chat. It works in English and Arabic.`,
     example: 'https://example-shop.com/sneakers → 15s TikTok ad',
     faq: FAQ_EN,
-    lang: 'en',
   },
   '/url-to-video': {
     title: `URL to video with AI | ${BRAND.name}`,
@@ -61,7 +52,6 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     about: `Paste any public web address. ${BRAND.name} reads the page, finds what matters (product, offer, price, photos), proposes hooks and a storyboard, then renders a 9:16, 1:1 or 16:9 video with voiceover after you confirm.`,
     example: 'Turn this page into a 15s Reel: ',
     faq: FAQ_EN,
-    lang: 'en',
   },
   '/product-video-generator': {
     title: `AI product video generator from a link | ${BRAND.name}`,
@@ -70,7 +60,6 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     about: `For online sellers: paste your product page and ${BRAND.name} uses the real product name, price and photos to write hooks and make a short product video ad, plus captions and hashtags for TikTok, Reels and Shorts.`,
     example: 'Make a product video ad for: ',
     faq: FAQ_EN,
-    lang: 'en',
   },
   '/tiktok-ad-from-link': {
     title: `TikTok ad from a link | ${BRAND.name}`,
@@ -79,7 +68,6 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     about: `Paste a link and ask for a TikTok ad. ${BRAND.name} writes three hooks from different angles, picks the strongest, plans a 9:16 video and renders it with voiceover once you confirm.`,
     example: 'TikTok ad from this link: ',
     faq: FAQ_EN,
-    lang: 'en',
   },
   '/real-estate-video': {
     title: `Real estate listing video from a link | ${BRAND.name}`,
@@ -88,7 +76,6 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     about: `Real estate agents paste a listing link or photos; ${BRAND.name} writes the hook, plans a walkthrough-style short video and renders it with voiceover in English or Arabic.`,
     example: 'Listing video for: ',
     faq: FAQ_EN,
-    lang: 'en',
   },
   '/room-redesign-ai': {
     title: `AI room redesign from a photo | ${BRAND.name}`,
@@ -97,34 +84,6 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     about: `Attach a photo of a room and describe the style you want. ${BRAND.name} proposes redesigns as images you can refine in the chat, then turn into a short before-and-after video.`,
     example: 'Redesign this room in a warm minimal style',
     faq: FAQ_EN,
-    lang: 'en',
-  },
-  '/ar': {
-    title: `${BRAND.name}: الصق رابطاً واحصل على فيديو`,
-    description: `${BRAND.name} ذكاء اصطناعي تتحدث معه: الصق أي رابط واحصل على فيديو جاهز للنشر مع أفكار افتتاحية ونص منشور وتعليق صوتي بالعربية.`,
-    h1: 'الصق رابطاً. احصل على فيديو.',
-    about: `${BRAND.name} يحوّل أي رابط إلى محتوى تسويقي جاهز للنشر. الصق صفحة منتج أو متجر أو مطعم أو إعلان عقار، فيقرأها الذكاء الاصطناعي ويكتب أفكاراً افتتاحية قوية ويخطط لفيديو قصير وينفذه بعد أن توافق على السعر، مع تعليق صوتي بالعربية واللهجات.`,
-    example: 'إعلان تيك توك ١٥ ثانية لهذا الرابط: ',
-    faq: FAQ_AR,
-    lang: 'ar',
-  },
-  '/ar/url-to-video': {
-    title: `تحويل الرابط إلى فيديو بالذكاء الاصطناعي | ${BRAND.name}`,
-    description: 'حوّل أي رابط إلى فيديو قصير في محادثة واحدة: قراءة الصفحة، أفكار افتتاحية، سيناريو، وفيديو جاهز مع تعليق صوتي.',
-    h1: 'حوّل أي رابط إلى فيديو',
-    about: `الصق أي رابط عام، و${BRAND.name} يقرأ الصفحة ويستخرج المنتج والسعر والصور، ثم يقترح أفكاراً وسيناريو وينفذ فيديو بمقاس ٩:١٦ أو ١:١ أو ١٦:٩ مع تعليق صوتي بالعربية.`,
-    example: 'حوّل هذه الصفحة إلى ريلز ١٥ ثانية: ',
-    faq: FAQ_AR,
-    lang: 'ar',
-  },
-  '/ar/product-video-generator': {
-    title: `صانع فيديو المنتجات من رابط | ${BRAND.name}`,
-    description: 'الصق رابط منتجك واحصل على إعلان فيديو قصير مع نص منشور وهاشتاغات وتعليق صوتي. مناسب للمتاجر الإلكترونية والدروبشيبينغ.',
-    h1: 'فيديو منتجك من رابطه',
-    about: `للبائعين أونلاين: الصق رابط المنتج و${BRAND.name} يستخدم اسمه وسعره وصوره الحقيقية لكتابة أفكار افتتاحية وصنع إعلان فيديو قصير لتيك توك وريلز وشورتس.`,
-    example: 'اصنع إعلان فيديو لهذا المنتج: ',
-    faq: FAQ_AR,
-    lang: 'ar',
   },
 };
 
@@ -140,6 +99,7 @@ export const LEGACY_REDIRECTS: Record<string, string> = {
   '/guides/turn-website-into-video': '/url-to-video', '/guides/saas-product-demo-video': '/url-to-video',
   '/guides/product-page-video-ads': '/product-video-generator', '/guides/create-ai-video-from-prompt': '/',
   '/guides/product-photos-and-videos-from-images': '/product-video-generator', '/guides/interior-design-from-photos-and-plans': '/room-redesign-ai',
+  '/ar': '/', '/ar/url-to-video': '/url-to-video', '/ar/product-video-generator': '/product-video-generator',
   '/studio/idea': '/', '/studio/product': '/product-video-generator', '/studio/scenario': '/', '/studio/interior': '/room-redesign-ai',
 };
 
@@ -166,7 +126,7 @@ function isAppRoute(path: string): boolean {
 export function getSeoPage(pathname: string): SeoPage {
   const path = normalizePath(pathname);
   const entry = ENTRY_PAGES[path];
-  if (entry) return { path, title: entry.title, description: entry.description, index: true, example: entry.example, lang: entry.lang };
+  if (entry) return { path, title: entry.title, description: entry.description, index: true, example: entry.example };
   const legal = legalIdForPath(path);
   if (legal) {
     const doc = legalDocs()[legal];
@@ -204,7 +164,7 @@ function buildStructuredData(page: SeoPage, publicUrl: string): string {
   const entry = ENTRY_PAGES[page.path];
   const graph: Array<Record<string, unknown>> = [
     { '@type': 'Organization', '@id': `${base}/#organization`, name: BRAND.name, url: `${base}/`, logo: { '@type': 'ImageObject', url: `${base}${BRAND.logo.icon512}`, width: 512, height: 512 } },
-    { '@type': 'WebSite', '@id': `${base}/#website`, url: `${base}/`, name: BRAND.name, inLanguage: ['en', 'ar'], publisher: { '@id': `${base}/#organization` } },
+    { '@type': 'WebSite', '@id': `${base}/#website`, url: `${base}/`, name: BRAND.name, inLanguage: 'en', publisher: { '@id': `${base}/#organization` } },
     {
       '@type': 'SoftwareApplication', '@id': `${base}/#application`, name: BRAND.name, applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
       url: `${base}/`, description: BRAND.description, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Free to try. Free starter credits, no card.' },
@@ -215,7 +175,7 @@ function buildStructuredData(page: SeoPage, publicUrl: string): string {
     graph.push({
       '@type': 'FAQPage',
       '@id': `${base}${page.path}#faq`,
-      inLanguage: entry.lang,
+      inLanguage: 'en',
       mainEntity: entry.faq.map(([question, answer]) => ({ '@type': 'Question', name: question, acceptedAnswer: { '@type': 'Answer', text: answer } })),
     });
   }
@@ -227,10 +187,9 @@ function renderSnapshot(page: SeoPage): string {
   const entry = ENTRY_PAGES[page.path];
   if (entry) {
     const faq = entry.faq.map(([q, a]) => `<h3>${escapeText(q)}</h3><p>${escapeText(a)}</p>`).join('');
-    const links = Object.entries(ENTRY_PAGES).filter(([path]) => path !== page.path && ENTRY_PAGES[path].lang === entry.lang)
+    const links = Object.entries(ENTRY_PAGES).filter(([path]) => path !== page.path)
       .map(([path, item]) => `<li><a href="${escapeAttribute(path)}">${escapeText(item.h1)}</a></li>`).join('');
-    const label = entry.lang === 'ar' ? `عن ${BRAND.name}` : `About ${BRAND.name}`;
-    return `<details class="about" lang="${entry.lang}" dir="${entry.lang === 'ar' ? 'rtl' : 'ltr'}"><summary>${escapeText(label)}</summary><h1>${escapeText(entry.h1)}</h1><p>${escapeText(entry.about)}</p>${faq}<ul>${links}</ul></details>`;
+    return `<details class="about"><summary>${escapeText(`About ${BRAND.name}`)}</summary><h1>${escapeText(entry.h1)}</h1><p>${escapeText(entry.about)}</p>${faq}<ul>${links}</ul></details>`;
   }
   const legal = legalIdForPath(page.path);
   if (legal) {
@@ -256,13 +215,12 @@ export function renderSeoDocument(html: string, page: SeoPage, publicUrl: string
   rendered = replaceMeta(rendered, 'property', 'og:url', canonical);
   rendered = replaceMeta(rendered, 'name', 'twitter:title', page.title);
   rendered = replaceMeta(rendered, 'name', 'twitter:description', page.description);
-  if (page.lang === 'ar') rendered = rendered.replace(/<html lang="en"/i, '<html lang="ar" dir="rtl"');
 
   const canonicalTag = `<link rel="canonical" href="${escapeAttribute(canonical)}" />`;
   const canonicalPattern = /<link\s+rel=["']canonical["'][^>]*>/i;
   rendered = canonicalPattern.test(rendered) ? rendered.replace(canonicalPattern, canonicalTag) : rendered.replace('</head>', `    ${canonicalTag}\n  </head>`);
 
-  const pageData = `<script id="page-data" type="application/json">${JSON.stringify({ example: page.example ?? '', lang: page.lang ?? '' }).replace(/</g, '\\u003c')}</script>`;
+  const pageData = `<script id="page-data" type="application/json">${JSON.stringify({ example: page.example ?? '' }).replace(/</g, '\\u003c')}</script>`;
   rendered = rendered.replace('</head>', `    ${pageData}\n  </head>`);
 
   const structuredPattern = /<script\s+id=["']site-structured-data["'][\s\S]*?<\/script>/i;
@@ -288,10 +246,9 @@ export function buildRobotsTxt(publicUrl: string): string {
 export function buildSitemapXml(publicUrl: string): string {
   const base = publicUrl.replace(/\/$/, '');
   const urls = SITEMAP_PATHS.map((pagePath) => {
-    const alternates = pagePath === '/' ? `<xhtml:link rel="alternate" hreflang="ar" href="${escapeXml(`${base}/ar`)}"/>` : pagePath === '/ar' ? `<xhtml:link rel="alternate" hreflang="en" href="${escapeXml(`${base}/`)}"/>` : '';
-    return `  <url><loc>${escapeXml(`${base}${pagePath}`)}</loc>${alternates}</url>`;
+    return `  <url><loc>${escapeXml(`${base}${pagePath}`)}</loc></url>`;
   }).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`;
 }
 
 export function buildAiSummary(publicUrl: string): string {
@@ -302,10 +259,10 @@ export function buildAiSummary(publicUrl: string): string {
 
 ## Quick facts
 - What it is: a chat with an AI (like ChatGPT) that specialises in marketing content. Paste any link, talk to it, get a ready-to-post video, plus hooks, captions, hashtags, images and voiceover.
-- Official site: ${base}/ (Arabic: ${base}/ar)
+- Official site: ${base}/
 - Inputs: any public link (product page, store, restaurant, property listing, article, app), photos, screenshots, PDFs, or a plain request.
 - Outputs: short videos (8, 15 or 30 seconds; 9:16, 1:1 or 16:9) with voiceover; hooks; scripts; captions and hashtags.
-- Languages: English and Arabic (including dialects), plus most major languages.
+- Languages: the site is in English; the AI understands and answers in most languages.
 - Price: free to try without an account. A free account includes starter credits, no card. Every paid action shows a fixed credit price before it runs. One paid plan (Pro) and one-time top-ups.
 - How to use it: open ${base}/, paste a link, say what you want, confirm the price on the storyboard card, download or share the video.
 

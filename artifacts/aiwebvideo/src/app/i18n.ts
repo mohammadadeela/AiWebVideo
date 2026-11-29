@@ -1,7 +1,4 @@
-import { useSyncExternalStore } from 'react';
-
-/** Every word on screen, in English and Arabic. Labels are 1–3 words; nothing explains itself in paragraphs. */
-export type Lang = 'en' | 'ar';
+/** Every word on screen. Labels are 1–3 words; nothing explains itself in paragraphs. */
 
 const en = {
   tagline: 'Paste a link. Get a video.',
@@ -20,7 +17,6 @@ const en = {
   freeLeft: '{n} free today',
   settings: 'Settings',
   billing: 'Billing',
-  language: 'Language',
   help: 'Help',
   logout: 'Log out',
   send: 'Send',
@@ -246,285 +242,21 @@ const en = {
 
 export type Key = keyof typeof en;
 
-const ar: Record<Key, string> = {
-  tagline: 'الصق رابطاً. احصل على فيديو.',
-  placeholder: 'الصق رابطاً أو اسأل أي شيء…',
-  newChat: 'محادثة جديدة',
-  search: 'ابحث في المحادثات',
-  today: 'اليوم',
-  yesterday: 'أمس',
-  week: 'آخر ٧ أيام',
-  older: 'أقدم',
-  pinned: 'مثبّتة',
-  login: 'دخول',
-  signup: 'سجّل مجاناً',
-  upgrade: 'ترقية',
-  credits: '{n} رصيد',
-  freeLeft: '{n} مجانية اليوم',
-  settings: 'الإعدادات',
-  billing: 'الفوترة',
-  language: 'اللغة',
-  help: 'مساعدة',
-  logout: 'خروج',
-  send: 'إرسال',
-  stop: 'إيقاف',
-  attach: 'إرفاق',
-  mic: 'صوت',
-  fast: 'سريع',
-  pro: 'برو',
-  modeCost: '{n} رصيد للرسالة',
-  modeCostMany: '{n} رصيد للرسالة',
-  proOnly: 'وضع برو يحتاج حساباً',
-  thinking: 'يفكّر…',
-  thoughtFor: 'فكّر {n} ث',
-  copy: 'نسخ',
-  copied: 'تم النسخ',
-  regenerate: 'إعادة',
-  good: 'إجابة جيدة',
-  bad: 'إجابة سيئة',
-  share: 'مشاركة',
-  shared: 'تم نسخ الرابط',
-  rename: 'إعادة تسمية',
-  pin: 'تثبيت',
-  unpin: 'إلغاء التثبيت',
-  delete: 'حذف',
-  deleteChat: 'حذف هذه المحادثة؟',
-  cancel: 'إلغاء',
-  close: 'إغلاق',
-  notNow: 'ليس الآن',
-  continue: 'متابعة',
-  edit: 'تعديل',
-  save: 'حفظ',
-  retry: 'حاول مجدداً',
-  menu: 'القائمة',
-  collapse: 'إغلاق الشريط',
-  expand: 'فتح الشريط',
-  chip1: 'متجر أحذية ← إعلان تيك توك',
-  chip1Prompt: 'اصنع إعلان تيك توك ١٥ ثانية لمتجر أحذية: https://www.allbirds.com',
-  chip2: 'صفحة مقهى ← ريلز',
-  chip2Prompt: 'حوّل هذا المقهى إلى ريلز دافئ لإنستغرام: https://www.bluebottlecoffee.com',
-  chip3: 'مقال ← فيديو شرح',
-  chip3Prompt: 'اصنع فيديو شرح ٣٠ ثانية من هذا المقال: https://ar.wikipedia.org/wiki/قهوة',
-  chip4: 'صورة غرفة ← تصميم جديد',
-  chip4Prompt: 'أعد تصميم غرفتي بأسلوب دافئ وبسيط. سأرفق صورة.',
-  reading: 'يقرأ {host}…',
-  read: 'قرأ {host}',
-  unreadable: 'تعذّر فتح {host}',
-  fallback: 'برو مشغول، تمت الإجابة بالسريع',
-  hooks: 'افتتاحيات',
-  best: 'الأفضل',
-  useHook: 'استخدمها',
-  useHookPrompt: 'استخدم الافتتاحية {n}: "{text}"',
-  script: 'النص',
-  caption: 'نص المنشور',
-  copyAll: 'نسخ الكل',
-  storyboard: 'مخطط الفيديو',
-  seconds: '{n} ث',
-  scenes: '{n} مشاهد',
-  voiceOn: 'تعليق صوتي',
-  create: 'أنشئ · {n} رصيد',
-  creating: 'نصنع الفيديو…',
-  ready: 'جاهز',
-  failed: 'لم يكتمل. أُعيد الرصيد.',
-  download: 'تنزيل',
-  variations: 'نسخ أخرى',
-  linkPhotos: '{n} صور',
-  signupTitle: 'أنشئ حساباً مجانياً للمتابعة',
-  signupBody: 'تحصل على {n} رصيد مجاناً. بدون بطاقة.',
-  outTitle: 'نفد رصيدك',
-  outBody: 'عملك محفوظ.',
-  getPro: 'احصل على برو',
-  topUp: 'اشحن رصيد',
-  welcome: 'أهلاً بك في Linklest',
-  google: 'المتابعة مع Google',
-  or: 'أو',
-  email: 'البريد الإلكتروني',
-  emailCode: 'المتابعة بالبريد',
-  codeSent: 'أدخل الرمز المرسل إلى {email}',
-  code: 'رمز من ٦ أرقام',
-  verify: 'تأكيد',
-  resend: 'إعادة الإرسال',
-  changeEmail: 'بريد آخر',
-  agree: 'بالمتابعة أنت توافق على {terms} و{privacy}.',
-  terms: 'الشروط',
-  privacy: 'الخصوصية',
-  refund: 'الاسترجاع',
-  freePlan: 'مجاني',
-  proPlan: 'برو',
-  monthly: 'شهري',
-  yearly: 'سنوي',
-  twoFree: 'شهران مجاناً',
-  perMonth: '/شهر',
-  current: 'الحالي',
-  recommended: 'الأفضل',
-  topUps: 'شحن رصيد',
-  approxVideos: '≈ {n} فيديو',
-  approxVideo: '≈ فيديو واحد',
-  faq: 'أسئلة',
-  theme: 'المظهر',
-  light: 'فاتح',
-  dark: 'داكن',
-  system: 'النظام',
-  account: 'الحساب',
-  version: 'الإصدار {v}',
-  deleteAccount: 'حذف الحساب',
-  exportData: 'تصدير البيانات',
-  errNetwork: 'لا يوجد اتصال. تحقق من الإنترنت.',
-  errAi: 'تعذّر على Linklest الرد. حاول مجدداً.',
-  errLimit: 'بسرعة كبيرة. انتظر ثوانٍ.',
-  errGeneric: 'حدث خطأ.',
-  errFileType: 'صور أو PDF فقط.',
-  errFileSize: 'الملف كبير جداً.',
-  errCode: 'الرمز غير صحيح.',
-  offline: 'أنت غير متصل',
-  notFound: 'هذه المحادثة غير موجودة.',
-  madeWith: 'صُنع بـ Linklest',
-  makeOne: 'اصنع مثله',
-  about: 'حول',
-  featStarter: '{n} رصيد للبداية',
-  featDaily: '{n} رسائل مجانية يومياً',
-  featTopUp: 'اشحن متى شئت',
-  featMonthly: 'رصيد جديد كل شهر',
-  featBestPrice: 'أفضل سعر للرصيد',
-  featCancel: 'ألغِ متى شئت',
-  faqCreditQ: 'ما هو الرصيد؟',
-  faqCreditA: 'كل عملية تعرض سعرها الثابت أولاً: الرسالة {chat} رصيد، وفيديو ١٥ ثانية {video}.',
-  faqCancelQ: 'هل أستطيع الإلغاء؟',
-  faqCancelA: 'نعم، في أي وقت من صفحة الفوترة. يبقى برو فعالاً حتى نهاية الشهر المدفوع.',
-  faqFailQ: 'ماذا لو فشل الفيديو؟',
-  faqFailA: 'يعود رصيده تلقائياً.',
-  checkoutOk: 'تم الدفع. أُضيف الرصيد.',
-  checkoutCancelled: 'أُلغي الدفع.',
-  modelFastDesc: 'إجابات سريعة',
-  modelProDesc: 'تفكير أعمق وأفضل نصوص',
-  stage_read: 'قراءة الصفحة',
-  stage_plan: 'تخطيط المشاهد',
-  stage_render: 'توليد الفيديو',
-  stage_finish: 'اللمسات الأخيرة',
-  failedCredits: 'الرصيد غير كافٍ. لم يُخصم شيء.',
-  // link ideas
-  linkIdeas: 'أفكار لهذا الرابط',
-  removeLink: 'إزالة الرابط',
-  freeRead: 'مجاناً',
-  signupToRead: 'سجّل لقراءته',
-  oneCredit: '1 رصيد',
-  idea_tiktok_ad: 'إعلان تيك توك',
-  ideaP_tiktok_ad: 'اصنع إعلان تيك توك ١٥ ثانية من هذا الرابط: {url}',
-  idea_ugc_review: 'مراجعة زبون',
-  ideaP_ugc_review: 'اصنع فيديو ١٥ ثانية بأسلوب زبون حقيقي يراجع المنتج من هذا الرابط: {url}',
-  idea_reel: 'ريلز إنستغرام',
-  ideaP_reel: 'حوّل هذا الرابط إلى ريلز إنستغرام ١٥ ثانية: {url}',
-  idea_square_ad: 'منشور مربع',
-  ideaP_square_ad: 'اصنع إعلان مربع (1:1) ٨ ثوانٍ للفيد من هذا الرابط: {url}',
-  idea_property_tour: 'جولة في العقار',
-  ideaP_property_tour: 'اصنع فيديو جولة ٣٠ ثانية لهذا العقار: {url}',
-  idea_menu_reel: 'ريلز المنيو',
-  ideaP_menu_reel: 'اصنع ريلز ١٥ ثانية يفتح النفس من منيو هذا الرابط: {url}',
-  idea_offer_ad: 'إعلان عرض',
-  ideaP_offer_ad: 'اصنع إعلان ٨ ثوانٍ لعرض خاص من هذا الرابط: {url}',
-  idea_explainer: 'فيديو شرح',
-  ideaP_explainer: 'اصنع فيديو شرح ٣٠ ثانية من هذا الرابط: {url}',
-  idea_short_teaser: 'تشويقي قصير',
-  ideaP_short_teaser: 'اصنع فيديو تشويقي ٨ ثوانٍ للشورتس والريلز من هذا الرابط: {url}',
-  idea_promo_video: 'فيديو ترويجي',
-  ideaP_promo_video: 'اصنع فيديو ترويجي ١٥ ثانية من هذا الرابط: {url}',
-  idea_product_photo: 'صورة منتج',
-  ideaP_product_photo: 'اصنع صورة منتج احترافية للإعلانات من هذا الرابط: {url}',
-  idea_hooks: 'جمل افتتاحية فقط',
-  ideaP_hooks: 'اقرأ هذا الرابط وأعطني ٥ جمل افتتاحية (Hooks) تشد الانتباه: {url}',
-  // feedback
-  reasonWrong: 'خطأ',
-  reasonUnhelpful: 'غير مفيد',
-  reasonLong: 'طويل جداً',
-  thanks: 'شكراً لملاحظتك',
-  regenerateCost: 'إعادة · {n}',
-  // offers and payment
-  firstBonus: '+{n}٪ رصيد إضافي على أول عملية شراء',
-  plusBonus: '+{n} هدية',
-  welcomePro: 'أهلاً بك في Pro',
-  creditsAdded: 'تمت إضافة الرصيد',
-  creditsArriving: 'جارٍ إضافة رصيدك…',
-  startCreating: 'ابدأ الإنشاء',
-  checkoutFailed: 'لم يتم الدفع. لم يُخصم شيء.',
-  invite: 'ادعُ أصدقاءك',
-  inviteTitle: 'ادعُ أصدقاءك',
-  inviteLine: 'تحصلان كلاكما على {n} رصيد عندما يشتري صديقك أول مرة.',
-  inviteShareText: 'الصق رابطاً واحصل على فيديو. جرّب Linklest:',
-  copyLink: 'نسخ الرابط',
-  friendsJoined: '{n} انضموا عبر رابطك',
-  plan: 'الخطة',
-  renewsOn: 'تتجدد {d}',
-  endsOn: 'حتى {d}',
-  cancelPlan: 'إلغاء الخطة',
-  cancelConfirm: 'إلغاء Pro؟ تبقى Pro ورصيدك معك حتى {d}.',
-  keepPlan: 'إبقاء Pro',
-  cancelledOk: 'تم الإلغاء. لن يُخصم أي مبلغ بعد الآن.',
-  buyCredits: 'شراء رصيد',
-  history: 'المدفوعات',
-  noPayments: 'لا توجد مدفوعات بعد',
-  proMonth: 'شهر Pro',
-  refunded: 'مسترد',
-  receiptsEmailed: 'الإيصالات تصل إلى {email}',
-  needMore: 'تحتاج {n} رصيد إضافي',
-  getCreditsFor: 'احصل على {n} رصيد · {price}',
-  allOptions: 'كل الخيارات',
-  getProFor: 'احصل على Pro · {price}/شهر',
-  mediaImage: 'صورة',
-  mediaRoom: 'تصميم الغرفة',
-  mediaVoice: 'تعليق صوتي',
-  making: 'جارٍ الإنشاء…',
-  needPhoto: 'أرفق صورة للغرفة أولاً. تم إرجاع الرصيد.',
-  editMessage: 'تعديل الرسالة',
-  editRefused: 'هذه الإجابة فيها نتائج صنعتها، لذلك تبقى. أرسل رسالة جديدة بدلاً من ذلك.',
-  continuePrompt: 'أكمل من حيث توقفت.',
-};
-
-const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };
-
-const STORAGE_KEY = 'aiwebvideo_lang';
-let current: Lang = detect();
-const listeners = new Set<() => void>();
-
-function detect(): Lang {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'en' || saved === 'ar') return saved;
-  } catch { /* storage blocked */ }
-  try {
-    const page = JSON.parse(document.getElementById('page-data')?.textContent || '{}') as { lang?: string };
-    if (page.lang === 'ar' || page.lang === 'en') return page.lang;
-  } catch { /* no page data */ }
-  return typeof navigator !== 'undefined' && /^ar\b/i.test(navigator.language || '') ? 'ar' : 'en';
+/** Every word on the page is English: Linklest is one worldwide site. The AI still answers in the user's language. */
+const STALE_LANG_KEY = 'aiwebvideo_lang';
+if (typeof document !== 'undefined') {
+  document.documentElement.lang = 'en';
+  document.documentElement.dir = 'ltr';
+  try { localStorage.removeItem(STALE_LANG_KEY); } catch { /* storage blocked */ }
 }
 
-function apply(lang: Lang) {
-  document.documentElement.lang = lang;
-  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-}
-if (typeof document !== 'undefined') apply(current);
-
-export function setLang(lang: Lang) {
-  current = lang;
-  try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* ignore */ }
-  apply(lang);
-  listeners.forEach((listener) => listener());
-}
-
-export function getLang(): Lang {
-  return current;
-}
-
-export function useLang(): Lang {
-  return useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, () => current, () => current);
-}
-
-/** Translate with {placeholders}. Numbers are shown with the language's digits only where it reads naturally. */
+/** Fill {placeholders}. */
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  const template = dictionaries[current][key] ?? en[key] ?? key;
+  const template = en[key] ?? key;
   return template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ''));
 }
 
+/** Kept so components read the same way; there is one language. */
 export function useT() {
-  useLang();
   return t;
 }

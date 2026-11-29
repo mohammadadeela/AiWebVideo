@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal } from './Modal';
 import { Mark } from './Logo';
 import { IconCheck } from '../icons';
-import { setLang, t, useLang, useT, type Lang } from '../i18n';
+import { t, useT } from '../i18n';
 import { api, type Plans } from '../api';
 import { checkout, closeModal, loadMe, logout, openModal, toast, useStore } from '../store';
 import { legalDocs } from '../../../../api-server/src/linklest/legal';
@@ -137,14 +137,13 @@ export function InviteModal() {
 type Subscription = { id: string; plan: string; status: string; autoRenew: boolean; currentPeriodEnd: string | null };
 type Payment = { id: string; kind: string; amountUsd: number; creditsGranted: number; status: string; createdAt: string };
 
-function shortDate(value: string | null, lang: string): string {
+function shortDate(value: string | null): string {
   if (!value) return '';
-  try { return new Date(value).toLocaleDateString(lang === 'ar' ? 'ar' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return ''; }
+  try { return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return ''; }
 }
 
 export function BillingModal() {
   useT();
-  const lang = useLang();
   const me = useStore((s) => s.me);
   const [subs, setSubs] = useState<Subscription[] | null>(null);
   const [payments, setPayments] = useState<Payment[] | null>(null);
@@ -163,7 +162,7 @@ export function BillingModal() {
     catch { toast(t('errGeneric')); }
     setBusy(false);
   };
-  const end = shortDate(active?.currentPeriodEnd ?? null, lang);
+  const end = shortDate(active?.currentPeriodEnd ?? null);
   return (
     <Modal onClose={closeModal} label={t('billing')}>
       <h2 className="modal__title">{t('billing')}</h2>
@@ -197,7 +196,7 @@ export function BillingModal() {
           : payments.slice(0, 12).map((payment) => (
             <div key={payment.id} className="billing__item">
               <span>{payment.kind.startsWith('subscription') ? t('proMonth') : t('credits', { n: payment.creditsGranted.toLocaleString() })}</span>
-              <span className="billing__meta">{shortDate(payment.createdAt, lang)} · ${payment.amountUsd.toFixed(2)}{payment.status !== 'paid' ? ` · ${t('refunded')}` : ''}</span>
+              <span className="billing__meta">{shortDate(payment.createdAt)} · ${payment.amountUsd.toFixed(2)}{payment.status !== 'paid' ? ` · ${t('refunded')}` : ''}</span>
             </div>
           ))}
       </div>
@@ -221,7 +220,6 @@ export function readTheme(): Theme {
 
 export function SettingsModal() {
   useT();
-  const lang = useLang();
   const me = useStore((s) => s.me);
   const [theme, setTheme] = useState<Theme>(readTheme());
   const [version, setVersion] = useState('');
@@ -235,14 +233,6 @@ export function SettingsModal() {
     <Modal onClose={closeModal} label={t('settings')}>
       <h2 className="modal__title">{t('settings')}</h2>
       {me?.user && <div className="settings-row"><span>{t('account')}</span><span style={{ color: 'var(--ink-2)' }}>{me.user.email}</span></div>}
-      <div className="settings-row">
-        <span>{t('language')}</span>
-        <div className="seg">
-          {(['en', 'ar'] as Lang[]).map((value) => (
-            <button key={value} aria-pressed={lang === value} onClick={() => setLang(value)}>{value === 'en' ? 'English' : 'العربية'}</button>
-          ))}
-        </div>
-      </div>
       <div className="settings-row">
         <span>{t('theme')}</span>
         <div className="seg">

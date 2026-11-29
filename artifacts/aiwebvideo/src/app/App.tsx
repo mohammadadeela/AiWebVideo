@@ -6,7 +6,7 @@ import { AuthModal } from './components/AuthModal';
 import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
 import { IconNew, IconSidebar } from './icons';
-import { t, useLang, useT } from './i18n';
+import { t, useT } from './i18n';
 import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
 import { completeGoogleRedirect } from './google';
 
@@ -123,7 +123,6 @@ function Modals() {
 }
 
 export function App() {
-  useLang();
   const messages = useStore((s) => s.messages);
   const loading = useStore((s) => s.loadingChat);
   const notFound = useStore((s) => s.notFound);

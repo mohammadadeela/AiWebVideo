@@ -80,8 +80,7 @@ test('the rendered page carries canonical, schema, the example chip and a collap
   assert.match(out, /id="page-data"/);
   assert.match(out, /<details class="about"/);
   assert.match(out, /<div id="root"><\/div>/, 'the app itself is not replaced');
-  const ar = renderSeoDocument(html, getSeoPage('/ar'), 'https://linklest.com');
-  assert.match(ar, /<html lang="ar" dir="rtl"/);
+  assert.doesNotMatch(out, /dir="rtl"|lang="ar"/);
   const priv = renderSeoDocument(html, getSeoPage('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), 'https://linklest.com');
   assert.match(priv, /noindex/);
   assert.doesNotMatch(priv, /site-structured-data/);
@@ -93,7 +92,7 @@ test('robots, sitemap and llms.txt describe the one-page product', () => {
   assert.match(robots, /Disallow: \/c\//);
   assert.match(robots, /Sitemap: https:\/\/linklest\.com\/sitemap\.xml/);
   const sitemap = buildSitemapXml('https://linklest.com');
-  assert.match(sitemap, /hreflang="ar"/);
+  assert.doesNotMatch(sitemap, /hreflang|\/ar</);
   assert.doesNotMatch(sitemap, /pricing|dashboard|studio/);
   const summary = buildAiSummary('https://linklest.com');
   assert.match(summary, /^# Linklest/);
@@ -172,12 +171,31 @@ test('the UI never injects HTML and keeps one accent colour', () => {
   assert.equal(accentDefs.length, 2, 'one accent, defined for light and dark');
 });
 
-test('every on-screen word exists in English and Arabic, and labels stay short', async () => {
+test('one worldwide site in English: no Arabic text, no language switch, no right-to-left page', () => {
+  const offending: string[] = [];
+  const files = [
+    ...(readdirSync(path.join(web, 'src/app'), { recursive: true }) as string[]).filter((name) => /\.(tsx?|css)$/.test(name)).map((name) => path.join(web, 'src/app', name)),
+    path.join(web, 'index.html'),
+    ...readdirSync(path.join(web, 'public')).filter((name) => /\.(txt|xml|webmanifest|json|html|svg)$/.test(name)).map((name) => path.join(web, 'public', name)),
+    path.resolve(here, '../src/lib/seo.ts'),
+    path.resolve(here, '../src/linklest/legal.ts'),
+  ];
+  for (const file of files) {
+    readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
+      if (/[\u0600-\u06FF]/.test(line)) offending.push(`${path.basename(file)}:${index + 1}`);
+    });
+  }
+  assert.deepEqual(offending, []);
+  const i18n = read('src/app/i18n.ts');
+  assert.doesNotMatch(i18n, /const ar\b|setLang|useLang/);
+  assert.match(i18n, /document\.documentElement\.dir = 'ltr'/);
+  assert.equal(legacyRedirect('/ar'), '/', 'old Arabic pages point to the English ones');
+  assert.equal(legacyRedirect('/ar/product-video-generator'), '/product-video-generator');
+});
+
+test('labels stay short', () => {
   const source = read('src/app/i18n.ts');
   const en = source.slice(source.indexOf('const en = {'), source.indexOf('export type Key'));
-  const ar = source.slice(source.indexOf('const ar: Record<Key, string> = {'), source.indexOf('const dictionaries'));
-  const keys = (block: string) => [...block.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(keys(ar), keys(en));
   for (const label of ['newChat', 'login', 'signup', 'upgrade', 'send', 'stop', 'attach', 'share', 'copy']) {
     const value = en.match(new RegExp(`\\n\\s{2}${label}: '([^']*)'`))?.[1] ?? '';
     assert.ok(value.split(' ').length <= 3, `${label} label is 1-3 words`);
@@ -253,7 +271,7 @@ test('editing the last message replaces its answer, but never one that holds som
 
 test('no translation key is defined twice', () => {
   const source = read('src/app/i18n.ts');
-  for (const name of ['const en = {', 'const ar: Record<Key, string> = {']) {
+  for (const name of ['const en = {']) {
     const start = source.indexOf(name);
     const block = source.slice(start, source.indexOf('\n};', start));
     const keys = [...block.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconCheck, IconChevron, IconClose, IconFile, IconMic, IconPlus, IconSend, IconStop } from '../icons';
-import { t, useLang, useT, type Key } from '../i18n';
+import { t, useT, type Key } from '../i18n';
 import { Menu, useMenu } from './Menu';
 import { api } from '../api';
 import { send, setMode, stop, toast, useStore, type OutgoingFile } from '../store';
@@ -73,7 +73,6 @@ function ModelPicker() {
 
 export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   useT();
-  const lang = useLang();
   const streaming = useStore((s) => s.streaming);
   const draft = useStore((s) => s.draft);
   const draftVersion = useStore((s) => s.draftVersion);
@@ -155,7 +154,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
     if (!Speech) return;
     if (listening) { recognition.current?.stop(); return; }
     const rec = new Speech();
-    rec.lang = lang === 'ar' ? 'ar' : 'en-US';
+    rec.lang = navigator.language || 'en-US'; // people speak their own language; the AI answers in it
     rec.interimResults = true;
     rec.continuous = false;
     const base = text ? `${text.trimEnd()} ` : '';

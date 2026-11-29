@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-  <url><loc>https://aiwebvideo.com/</loc><xhtml:link rel="alternate" hreflang="ar" href="https://aiwebvideo.com/ar"/></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://aiwebvideo.com/</loc></url>
   <url><loc>https://aiwebvideo.com/url-to-video</loc></url>
   <url><loc>https://aiwebvideo.com/product-video-generator</loc></url>
   <url><loc>https://aiwebvideo.com/tiktok-ad-from-link</loc></url>
   <url><loc>https://aiwebvideo.com/real-estate-video</loc></url>
   <url><loc>https://aiwebvideo.com/room-redesign-ai</loc></url>
-  <url><loc>https://aiwebvideo.com/ar</loc><xhtml:link rel="alternate" hreflang="en" href="https://aiwebvideo.com/"/></url>
-  <url><loc>https://aiwebvideo.com/ar/url-to-video</loc></url>
-  <url><loc>https://aiwebvideo.com/ar/product-video-generator</loc></url>
   <url><loc>https://aiwebvideo.com/terms</loc></url>
   <url><loc>https://aiwebvideo.com/privacy</loc></url>
   <url><loc>https://aiwebvideo.com/refund</loc></url>

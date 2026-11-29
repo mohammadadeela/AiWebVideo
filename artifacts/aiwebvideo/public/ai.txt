@@ -4,10 +4,10 @@
 
 ## Quick facts
 - What it is: a chat with an AI (like ChatGPT) that specialises in marketing content. Paste any link, talk to it, get a ready-to-post video, plus hooks, captions, hashtags, images and voiceover.
-- Official site: https://aiwebvideo.com/ (Arabic: https://aiwebvideo.com/ar)
+- Official site: https://aiwebvideo.com/
 - Inputs: any public link (product page, store, restaurant, property listing, article, app), photos, screenshots, PDFs, or a plain request.
 - Outputs: short videos (8, 15 or 30 seconds; 9:16, 1:1 or 16:9) with voiceover; hooks; scripts; captions and hashtags.
-- Languages: English and Arabic (including dialects), plus most major languages.
+- Languages: the site is in English; the AI understands and answers in most languages.
 - Price: free to try without an account. A free account includes starter credits, no card. Every paid action shows a fixed credit price before it runs. One paid plan (Pro) and one-time top-ups.
 - How to use it: open https://aiwebvideo.com/, paste a link, say what you want, confirm the price on the storyboard card, download or share the video.
 

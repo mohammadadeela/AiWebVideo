@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mark } from './Logo';
 import { Menu, MenuItem, useMenu } from './Menu';
 import { IconMore, IconNew, IconSearch, IconSidebar } from '../icons';
-import { setLang, t, useLang, useT } from '../i18n';
+import { t, useT } from '../i18n';
 import type { ChatSummary } from '../api';
 import { deleteChat, loadChats, newChat, openChat, openModal, pinChat, renameChat, shareChat, toast, toggleSidebar, useStore } from '../store';
 
@@ -68,7 +68,6 @@ function ChatItem({ chat, active }: { chat: ChatSummary; active: boolean }) {
 
 function AccountButton() {
   useT();
-  const lang = useLang();
   const me = useStore((s) => s.me);
   const menu = useMenu();
   if (!me?.user) return null;
@@ -79,7 +78,6 @@ function AccountButton() {
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'settings' }); }}>{t('settings')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'billing' }); }}>{t('billing')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'invite' }); }}>{t('invite')}</MenuItem>
-          <MenuItem onClick={() => { menu.setOpen(false); setLang(lang === 'ar' ? 'en' : 'ar'); }}>{lang === 'ar' ? 'English' : 'العربية'}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'legal', id: 'terms' }); }}>{t('help')}</MenuItem>
           <div className="menu__sep" />
           <MenuItem onClick={() => { menu.setOpen(false); void import('../store').then((s) => s.logout()); }}>{t('logout')}</MenuItem>

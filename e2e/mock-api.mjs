@@ -33,7 +33,7 @@ thread.push(
   { id: 'm5', role: 'user', text: 'Also make a product photo and a short Arabic voiceover', thinking: '', thinkingMs: null, cards: [], attachments: [], status: 'done' },
   { id: 'm6', role: 'assistant', text: 'Here are both. Edit the words if you like, then press Create.', thinking: '', thinkingMs: 1200, cards: [
     { id: 'md1', type: 'media', kind: 'image', title: 'Tree Runners hero shot', prompt: 'The white Tree Runner on wet city asphalt at golden hour, low angle, soft reflections, shallow depth of field.', format: '1:1', style: '', language: 'en', credits: 8, state: 'ready', outputs: [{ type: 'image', url: img }] },
-    { id: 'md2', type: 'media', kind: 'voice', title: 'Arabic voiceover', prompt: 'خفيفة مثل الهواء، مصنوعة من الأشجار. جرّبها اليوم.', format: '1:1', style: 'warm and upbeat', language: 'ar', credits: 2, state: 'draft', outputs: [] },
+    { id: 'md2', type: 'media', kind: 'voice', title: 'Voiceover', prompt: 'Light as air, made from trees. Try them today.', format: '1:1', style: 'warm and upbeat', language: 'en', credits: 2, state: 'draft', outputs: [] },
   ], attachments: [], status: 'done' },
 );
 let renderProgress = 0;

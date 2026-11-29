@@ -44,12 +44,11 @@ test('each kind of page gets its own ideas, best first, four at most', () => {
   }
 });
 
-test('every idea has a label and a prompt with the link, in English and Arabic', () => {
+test('every idea has a label and a prompt with the link', () => {
   const i18n = source('../../aiwebvideo/src/app/i18n.ts');
   const en = i18n.slice(i18n.indexOf('const en = {'), i18n.indexOf('export type Key'));
-  const ar = i18n.slice(i18n.indexOf('const ar: Record<Key, string> = {'), i18n.indexOf('const dictionaries'));
   for (const idea of new Set(Object.values(LINK_IDEAS).flat())) {
-    for (const dict of [en, ar]) {
+    for (const dict of [en]) {
       assert.match(dict, new RegExp(`\\n  idea_${idea}: '`), idea);
       assert.match(dict, new RegExp(`\\n  ideaP_${idea}: '[^']*\\{url\\}`), `${idea} prompt carries the link`);
     }
