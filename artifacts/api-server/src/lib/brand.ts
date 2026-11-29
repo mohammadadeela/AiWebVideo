@@ -35,10 +35,12 @@ export const BRAND = {
     ogImage: '/og-image.png',
   },
   colors: {
-    /** The one accent: the logo, the primary action, links and focus. */
-    accent: '#5A47F5',
+    /** The signature colour: the mark and brand moments. Actions (buttons) are ink, like the rest of the UI. */
+    accent: '#FF4A1C',
+    /** The signature colour where text or small shapes sit on white (AA contrast), e.g. links and email buttons. */
+    accentText: '#C2340F',
     accentInk: '#FFFFFF',
-    ink: '#0E0E12',
+    ink: '#0D0D0D',
     paper: '#FFFFFF',
   },
 } as const;

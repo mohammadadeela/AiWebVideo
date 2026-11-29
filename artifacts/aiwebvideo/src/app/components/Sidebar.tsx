@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Mark } from './Logo';
+import { Wordmark } from './Logo';
 import { Menu, MenuItem, useMenu } from './Menu';
 import { IconMore, IconNew, IconSearch, IconSidebar } from '../icons';
 import { t, useT } from '../i18n';
@@ -135,7 +135,7 @@ export function Sidebar() {
       <nav className={`sidebar ${open ? '' : 'sidebar--closed'}`} aria-label="Chats" aria-hidden={!open}>
         <div className="sidebar__head">
           <a className="sidebar__brand" href="/" onClick={(e) => { e.preventDefault(); newChat(); }} aria-label="Linklest">
-            <span className="wordmark"><Mark size={24} tile /><span>Linklest</span></span>
+            <Wordmark size={24} />
           </a>
           <button className="icon-btn" onClick={() => toggleSidebar(false)} aria-label={t('collapse')}><IconSidebar /></button>
         </div>

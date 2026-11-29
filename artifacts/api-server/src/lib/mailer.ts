@@ -80,7 +80,7 @@ const BRAND_URL = (process.env.NEXT_PUBLIC_APP_URL || BRAND.siteUrl).replace(/\/
 
 function emailShell(bodyHtml: string): string {
   // Light, calm and on-brand: the mark, the name, one accent. Every value comes from the brand file.
-  const accent = BRAND.colors.accent;
+  const accent = BRAND.colors.accentText;
   return `
     <div style="font-family:-apple-system,'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:0;background:#ffffff;border:1px solid #ececec;border-radius:14px;overflow:hidden;">
       <div style="padding:22px 30px;border-bottom:1px solid #ececec;text-align:left;background:#ffffff;">
@@ -201,7 +201,7 @@ async function sendAccountEmail(input: { to: string; subject: string; title: str
     <p style="margin:12px 0 0;color:#666;font-size:13px;line-height:1.7;">${escapeHtml(input.intro)}</p>
     ${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:1px solid #e8e8e8;border-bottom:1px solid #e8e8e8;">${rows}</table>` : ''}
     ${input.note ? `<p style="margin:18px 0 0;color:#777;font-size:12px;line-height:1.65;">${escapeHtml(input.note)}</p>` : ''}
-    ${input.ctaLabel && input.ctaUrl ? `<p style="margin:22px 0 0;"><a href="${escapeHtml(input.ctaUrl)}" target="_blank" style="display:inline-block;border-radius:10px;padding:11px 16px;background:${BRAND.colors.accent};color:#fff;text-decoration:none;font-size:12px;font-weight:700;">${escapeHtml(input.ctaLabel)}</a></p>` : ''}
+    ${input.ctaLabel && input.ctaUrl ? `<p style="margin:22px 0 0;"><a href="${escapeHtml(input.ctaUrl)}" target="_blank" style="display:inline-block;border-radius:10px;padding:11px 16px;background:${BRAND.colors.ink};color:#fff;text-decoration:none;font-size:12px;font-weight:700;">${escapeHtml(input.ctaLabel)}</a></p>` : ''}
   `);
   try {
     await t.sendMail({

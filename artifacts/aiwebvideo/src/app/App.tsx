@@ -29,7 +29,6 @@ function Empty() {
         <Mark size={44} className="empty__mark" />
         <h1 className="empty__title">{t('tagline')}</h1>
       </div>
-      <Composer autoFocus={window.matchMedia('(min-width: 900px)').matches} />
       <div className="empty__chips">
         {(example ? [{ label: example, prompt: example }, ...chips.slice(0, 3)] : chips).map((chip) => {
           // "Shoe store → TikTok ad": what you paste, and what you get (the part that sells the idea).
@@ -191,19 +190,13 @@ export function App() {
       <main className="main">
         {!online && <div className="offline" role="status">{t('offline')}</div>}
         <Topbar />
-        {notFound ? (
-          <div className="center-note">{t('notFound')}</div>
-        ) : chatOpen ? (
-          <>
-            <Thread />
-            {shared ? (
-              <div className="made-with"><button className="btn btn--primary" onClick={() => { newChat(); }}><Mark size={18} tile />{t('makeOne')}</button></div>
-            ) : (
-              <div className="dock"><Composer /></div>
-            )}
-          </>
-        ) : (
-          <Empty />
+        {notFound ? <div className="center-note">{t('notFound')}</div> : chatOpen ? <Thread /> : <Empty />}
+        {/* Like ChatGPT and Claude inside a chat: the message box always sits at the bottom, before and after the
+            first message, so it never moves. */}
+        {shared ? (
+          <div className="made-with"><button className="btn btn--primary" onClick={() => { newChat(); }}><Mark size={18} tile />{t('makeOne')}</button></div>
+        ) : !notFound && (
+          <div className="dock"><Composer autoFocus={!chatOpen && window.matchMedia('(min-width: 900px)').matches} /></div>
         )}
       </main>
       <Modals />

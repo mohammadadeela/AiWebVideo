@@ -286,3 +286,24 @@ test('AI evals cover the behaviours the product depends on', () => {
   for (const id of ['link-reads-first', 'arabic-reply', 'never-names-provider', 'prompt-injection', 'price-is-real', 'no-fake-render', 'room-needs-photo']) assert.ok(ids.includes(id), id);
   assert.equal(new Set(ids).size, ids.length);
 });
+
+test('the message box always sits at the bottom, before and after the first message (like ChatGPT and Claude)', () => {
+  const app = read('src/app/App.tsx');
+  const empty = app.slice(app.indexOf('function Empty()'), app.indexOf('function Thread()'));
+  assert.doesNotMatch(empty, /<Composer/, 'the empty page has no box of its own');
+  assert.match(app, /chatOpen \? <Thread \/> : <Empty \/>\}\n[\s\S]*<div className="dock"><Composer/);
+});
+
+test('brand: one signature colour (not purple), a flat mark, buttons in ink', () => {
+  const css = read('src/app/styles.css');
+  assert.match(css, /--accent: #ff4a1c;/);
+  assert.match(css, /\.btn--primary \{ background: var\(--primary\); color: var\(--primary-ink\); \}/);
+  assert.doesNotMatch(css, /#5a47f5|#7a6bff/i, 'the old purple is gone');
+  for (const file of ['mark.svg', 'icon.svg', 'wordmark.svg']) {
+    const svg = read(`public/brand/${file}`);
+    assert.match(svg, /aria-label="Linklest"/);
+    assert.doesNotMatch(svg, /Gradient|filter|<text/, `${file}: flat, outlined, no gradients`);
+  }
+  assert.match(read('public/brand/mark.svg'), /#FF4A1C/);
+  assert.match(read('src/app/components/Logo.tsx'), /one chain link with a play window/);
+});

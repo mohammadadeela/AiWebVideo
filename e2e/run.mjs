@@ -97,7 +97,7 @@ test('upgrade: real PayPal totals, the first-purchase bonus, and no countdown', 
 test('out of credits: the card names the gap and recommends one pack', async () => {
   const { page } = await open(await site({ signedIn: true, credits: 60 }), '/c/11111111-1111-4111-8111-111111111111');
   await page.locator('.card__foot .btn--primary').first().click();
-  await page.waitForSelector('.notice');
+  await page.waitForSelector('.notice .btn--primary:has-text("credits ·")');
   assert.match(await page.locator('.notice').innerText(), /You need 120 more credits/);
   assert.match(await page.locator('.notice .btn--primary').innerText(), /Get \d+ credits · \$\d+\.\d\d/);
 });
