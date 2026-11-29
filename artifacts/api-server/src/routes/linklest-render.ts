@@ -11,7 +11,7 @@ import { getVisibleCredits } from '../linklest/credits.js';
 import { normalizeStoryboard, videoPrice } from '../linklest/tools.js';
 import { claimDraftCard, findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
 import { readPage, PageReadError } from '../linklest/page-reader.js';
-import { PRODUCTS } from './paypal.js';
+import { PRODUCTS, checkoutTotalUsd } from './paypal.js';
 import type { StoryboardCard, VideoCard } from '../linklest/cards.js';
 
 /**
@@ -279,16 +279,17 @@ export function upgradeOffer(currentPlan: string | null, firstPurchaseBonus = 0)
   const pro = PRODUCTS.creator;
   const visible = (internal: number) => internal * 5;
   return {
+    // Prices are what PayPal will charge, payment fee included: no surprise at checkout.
     pro: {
       id: 'creator' as const,
-      price: pro.amountUsd,
+      price: checkoutTotalUsd(pro.amountUsd),
       credits: visible(pro.credits),
       videos: Math.max(1, Math.floor(visible(pro.credits) / perVideo)),
       current: Boolean(currentPlan && currentPlan !== 'free'),
     },
     packs: (['topup50', 'topup100', 'topup250'] as const).map((id) => ({
       id,
-      price: PRODUCTS[id].amountUsd,
+      price: checkoutTotalUsd(PRODUCTS[id].amountUsd),
       credits: visible(PRODUCTS[id].credits),
       videos: Math.floor(visible(PRODUCTS[id].credits) / perVideo),
       bonus: visible(firstPurchaseBonusCredits(PRODUCTS[id].credits, firstPurchaseBonus)),

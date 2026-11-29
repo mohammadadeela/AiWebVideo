@@ -652,11 +652,17 @@ async function subscriptionProduct(planId: string): Promise<{ id: SubscriptionPr
   return id ? { id, product: PRODUCTS[id] } : null;
 }
 
-function verifySubscriptionSaleAmount(resource: Record<string, unknown>, expectedUsd: number) {
+/**
+ * A plan bills its price with the payment fee added (checkoutTotalUsd, e.g. $39 → $40.99); plans created before the
+ * fee was added bill the plain price. Either exact amount is valid; anything else is refused. Returns what was paid.
+ */
+export function verifySubscriptionSaleAmount(resource: Record<string, unknown>, priceUsd: number): number {
   const amount = resource.amount as { total?: unknown; value?: unknown; currency?: unknown; currency_code?: unknown } | undefined;
   const cents = moneyToCents(amount?.total ?? amount?.value);
   const currency = String(amount?.currency ?? amount?.currency_code ?? '').toUpperCase();
-  if (cents !== moneyToCents(expectedUsd) || currency !== 'USD') throw new Error('Subscription payment amount does not match the configured plan.');
+  const valid = [checkoutTotalUsd(priceUsd), priceUsd].map(moneyToCents);
+  if (currency !== 'USD' || cents === null || !valid.includes(cents)) throw new Error('Subscription payment amount does not match the configured plan.');
+  return cents / 100;
 }
 
 function subscriptionDates(resource: Record<string, unknown>) {
@@ -859,7 +865,7 @@ router.post('/webhook', async (req, res) => {
         if (!userId || !matched || !['ACTIVE', 'APPROVED'].includes(String(remote.status))) {
           throw new Error('Subscription payment could not be verified.');
         }
-        verifySubscriptionSaleAmount(resource, matched.product.amountUsd);
+        const paidUsd = verifySubscriptionSaleAmount(resource, matched.product.amountUsd);
         const dates = subscriptionDates(remote);
 
         await query(
@@ -896,7 +902,7 @@ router.post('/webhook', async (req, res) => {
           `INSERT INTO payments(user_id,provider,provider_ref,kind,amount_usd,currency,credits_granted,plan,product_id,status)
            VALUES ($1,'paypal',$2,$3,$4,'USD',$5,$6,$7,'paid')
            ON CONFLICT(provider,provider_ref) DO UPDATE SET status='paid',product_id=EXCLUDED.product_id`,
-          [userId, saleId, kind, matched.product.amountUsd, matched.product.credits, matched.product.plan, matched.id],
+          [userId, saleId, kind, paidUsd, matched.product.credits, matched.product.plan, matched.id],
         );
 
         const nextBillingDate = dates.end ? new Date(dates.end).toISOString().slice(0, 10) : null;
@@ -906,7 +912,7 @@ router.post('/webhook', async (req, res) => {
                 to: email,
                 plan: matched.product.name,
                 credits: customerCredits(matched.product.credits),
-                amountUsd: matched.product.amountUsd,
+                amountUsd: paidUsd,
                 reference: subscriptionId,
                 nextBillingDate,
               })
@@ -914,7 +920,7 @@ router.post('/webhook', async (req, res) => {
                 to: email,
                 plan: matched.product.name,
                 credits: customerCredits(matched.product.credits),
-                amountUsd: matched.product.amountUsd,
+                amountUsd: paidUsd,
                 reference: saleId,
                 nextBillingDate,
               }),
