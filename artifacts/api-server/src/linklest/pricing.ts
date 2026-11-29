@@ -34,7 +34,7 @@ export const DEFAULT_PRICING: LinklestPricing = {
   freeDailyMessages: 10,
   guestMessages: 6,
   guestLinkReads: 2,
-  image: 7,
+  image: 8,
   voice: 2,
   firstPurchaseBonus: 50,
   referralReward: 50,

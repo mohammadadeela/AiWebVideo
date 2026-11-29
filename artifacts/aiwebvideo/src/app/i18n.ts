@@ -63,8 +63,8 @@ const en = {
   chip2Prompt: 'Turn this café into a cozy Instagram Reel: https://www.bluebottlecoffee.com',
   chip3: 'Article → Explainer',
   chip3Prompt: 'Make a 30-second explainer video from this article: https://www.wikipedia.org/wiki/Coffee',
-  chip4: 'App site → Promo video',
-  chip4Prompt: 'Make a 15-second promo video for this app: https://www.duolingo.com',
+  chip4: 'Room photo → Redesign',
+  chip4Prompt: 'Redesign my room in a warm, minimal style. I will attach a photo.',
   // status lines from tools
   reading: 'Reading {host}…',
   read: 'Read {host}',
@@ -232,6 +232,11 @@ const en = {
   getCreditsFor: 'Get {n} credits · {price}',
   allOptions: 'All options',
   getProFor: 'Get Pro · {price}/mo',
+  mediaImage: 'Image',
+  mediaRoom: 'Room redesign',
+  mediaVoice: 'Voiceover',
+  making: 'Making it…',
+  needPhoto: 'Attach a photo of the room first. Credits returned.',
 };
 
 export type Key = keyof typeof en;
@@ -295,8 +300,8 @@ const ar: Record<Key, string> = {
   chip2Prompt: 'حوّل هذا المقهى إلى ريلز دافئ لإنستغرام: https://www.bluebottlecoffee.com',
   chip3: 'مقال ← فيديو شرح',
   chip3Prompt: 'اصنع فيديو شرح ٣٠ ثانية من هذا المقال: https://ar.wikipedia.org/wiki/قهوة',
-  chip4: 'موقع تطبيق ← فيديو ترويجي',
-  chip4Prompt: 'اصنع فيديو ترويجي ١٥ ثانية لهذا التطبيق: https://www.duolingo.com',
+  chip4: 'صورة غرفة ← تصميم جديد',
+  chip4Prompt: 'أعد تصميم غرفتي بأسلوب دافئ وبسيط. سأرفق صورة.',
   reading: 'يقرأ {host}…',
   read: 'قرأ {host}',
   unreadable: 'تعذّر فتح {host}',
@@ -457,6 +462,11 @@ const ar: Record<Key, string> = {
   getCreditsFor: 'احصل على {n} رصيد · {price}',
   allOptions: 'كل الخيارات',
   getProFor: 'احصل على Pro · {price}/شهر',
+  mediaImage: 'صورة',
+  mediaRoom: 'تصميم الغرفة',
+  mediaVoice: 'تعليق صوتي',
+  making: 'جارٍ الإنشاء…',
+  needPhoto: 'أرفق صورة للغرفة أولاً. تم إرجاع الرصيد.',
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };

@@ -83,7 +83,32 @@ export interface NoticeCard {
   needed?: number;
 }
 
-export type ChatCard = LinkCard | HooksCard | ScriptCard | StoryboardCard | VideoCard | NoticeCard;
+/**
+ * An image, a room redesign or a voiceover: planned by the AI as a draft with a fixed price, made only when the
+ * person presses Create (the model can never spend credits).
+ */
+export type MediaKind = 'image' | 'room' | 'voice';
+export type MediaState = 'draft' | 'making' | 'ready' | 'failed';
+
+export interface MediaCard {
+  id: string;
+  type: 'media';
+  kind: MediaKind;
+  title: string;
+  /** Image / room: what to make (editable before Create). Voice: the words to say. */
+  prompt: string;
+  format: VideoFormat;
+  /** Room: the style, e.g. "warm minimal". Voice: the delivery, e.g. "friendly, upbeat". */
+  style: string;
+  language: string;
+  /** Fixed price in visible credits, shown on the Create button. */
+  credits: number;
+  state: MediaState;
+  outputs: Array<{ type: 'image' | 'audio'; url: string }>;
+  error?: string;
+}
+
+export type ChatCard = LinkCard | HooksCard | ScriptCard | StoryboardCard | VideoCard | NoticeCard | MediaCard;
 
 /** Server-sent events of one chat turn, in the order they can arrive. */
 export type ChatEvent =

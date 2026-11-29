@@ -251,3 +251,12 @@ export function publicMessage(row: MessageRow) {
     createdAt: row.created_at,
   });
 }
+
+/** Photos people attached in a chat, newest first (references for images and room redesigns). */
+export async function chatPhotos(chatId: string, limit = 3): Promise<Array<{ name: string; type: string; url: string }>> {
+  const { rows } = await query<{ attachments: Array<{ name: string; type: string; url: string }> }>(
+    "SELECT attachments FROM chat_messages WHERE chat_id = $1 AND role = 'user' AND jsonb_array_length(attachments) > 0 ORDER BY created_at DESC LIMIT 6",
+    [chatId],
+  );
+  return rows.flatMap((row) => row.attachments ?? []).filter((file) => /^image\//.test(file.type) && typeof file.url === 'string').slice(0, limit);
+}

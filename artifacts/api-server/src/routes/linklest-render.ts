@@ -8,12 +8,16 @@ import { AppError, sendError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { getAssetsByJob, getJob } from '../lib/queries.js';
 import { readAssetBuffer } from '../linklest/assets.js';
-import { getVisibleCredits } from '../linklest/credits.js';
-import { normalizeStoryboard, videoPrice } from '../linklest/tools.js';
-import { claimDraftCard, findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
+import { chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
+import { normalizeMedia, normalizeStoryboard, videoPrice } from '../linklest/tools.js';
+import { chatPhotos, claimDraftCard, findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
 import { readPage, PageReadError } from '../linklest/page-reader.js';
 import { PRODUCTS, checkoutTotalUsd } from './paypal.js';
-import type { StoryboardCard, VideoCard } from '../linklest/cards.js';
+import type { MediaCard, StoryboardCard, VideoCard } from '../linklest/cards.js';
+import { makeImage, makeVoice, type Reference } from '../linklest/media.js';
+import { getPricing } from '../linklest/pricing.js';
+import { signAssetTree } from '../lib/asset-access.js';
+import { query as dbQuery } from '../lib/pool.js';
 
 /**
  * Create a video from a storyboard card. The click comes from the page (never from the AI). The server then drives
@@ -253,6 +257,86 @@ router.post('/chat/render', requireAuth, async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// Images, room redesigns and voiceovers: made when the person presses Create on a media card. Charged first (once,
+// ledger-unique per card), refunded automatically if nothing is made.
+
+const MediaBody = z.object({
+  messageId: z.string().uuid(),
+  cardId: z.string().min(1).max(80),
+  card: z.object({ prompt: z.string().max(1000).optional(), style: z.string().max(80).optional() }).optional(),
+});
+
+function photoMime(buffer: Buffer): Reference['mimeType'] | null {
+  const head = buffer.subarray(0, 12);
+  if (head[0] === 0xff && head[1] === 0xd8) return 'image/jpeg';
+  if (head.subarray(0, 4).toString('hex') === '89504e47') return 'image/png';
+  if (head.subarray(0, 4).toString('ascii') === 'RIFF' && head.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+  return null;
+}
+
+router.post('/chat/media', requireAuth, async (req, res) => {
+  try {
+    await refreshOwnerSettings();
+    const body = MediaBody.parse(req.body);
+    const userId = req.user!.id;
+    const message = await findOwnedMessage({ userId, guestId: null }, body.messageId);
+    const stored = (message?.cards ?? []).find((card) => (card as { id?: string }).id === body.cardId) as MediaCard | undefined;
+    if (!message || !stored || stored.type !== 'media') throw new AppError('This card is not available.', 404, 'NOT_FOUND');
+    if (stored.state !== 'draft') { res.json(signAssetTree({ card: stored, credits: await getVisibleCredits(userId) })); return; }
+
+    // Only the words and the style may be edited from the page; kind, format and price stay server-owned.
+    const pricing = await getPricing();
+    const edited = normalizeMedia(stored.kind, {
+      ...stored,
+      prompt: body.card?.prompt ?? stored.prompt,
+      script: body.card?.prompt ?? stored.prompt,
+      style: body.card?.style ?? stored.style,
+    }, pricing, stored.id);
+    const card: MediaCard = { ...edited, prompt: edited.prompt || stored.prompt, credits: stored.credits, state: 'making' };
+    if (!(await claimDraftCard(message.id, card.id, card))) {
+      const again = await findOwnedMessage({ userId, guestId: null }, message.id);
+      res.json(signAssetTree({ card: (again?.cards ?? []).find((item) => (item as { id?: string }).id === card.id) ?? stored, credits: await getVisibleCredits(userId) }));
+      return;
+    }
+    const ref = `${message.id}:${card.id}`;
+    const paid = await chargeCredits(userId, card.credits, 'media', ref, card.kind);
+    if (!paid.ok) {
+      await updateCard(message.id, card.id, stored);
+      throw new AppError('Not enough credits.', 402, 'INSUFFICIENT_CREDITS');
+    }
+
+    try {
+      const references: Reference[] = [];
+      if (card.kind !== 'voice') {
+        for (const photo of await chatPhotos(message.chat_id, card.kind === 'room' ? 1 : 3)) {
+          const buffer = await readAssetBuffer(photo.url);
+          const mimeType = buffer ? photoMime(buffer) : null;
+          if (buffer && mimeType) references.push({ data: buffer, mimeType });
+        }
+        if (card.kind === 'room' && !references.length) throw new AppError('A photo of the room is needed.', 400, 'PHOTO_NEEDED');
+      }
+      const made = card.kind === 'voice' ? await makeVoice(message.chat_id, card) : await makeImage(message.chat_id, card, references);
+      const ready: MediaCard = { ...card, state: 'ready', outputs: made.outputs };
+      await updateCard(message.id, card.id, ready);
+      await touchChat(message.chat_id);
+      await dbQuery(
+        'INSERT INTO ai_usage (user_id, chat_id, message_id, action, model, cost_usd, credits_charged) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [userId, message.chat_id, message.id, card.kind, made.model, made.costUsd, card.credits],
+      ).catch((error) => logger.warn({ error }, 'ai_usage insert failed'));
+      res.json(signAssetTree({ card: ready, credits: await getVisibleCredits(userId) }));
+    } catch (error) {
+      logger.error({ err: error, messageId: message.id, kind: card.kind }, 'media generation failed');
+      await refundCredits(userId, card.credits, 'media_refund', ref, 'not made').catch((refundError) => logger.error({ refundError }, 'media refund failed'));
+      const failed: MediaCard = { ...card, state: 'failed', error: error instanceof AppError && error.code === 'PHOTO_NEEDED' ? 'photo' : 'failed' };
+      await updateCard(message.id, card.id, failed);
+      res.json({ card: failed, credits: await getVisibleCredits(userId) });
+    }
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
 router.get('/chat/render/:messageId/:cardId', requireAuth, async (req, res) => {
   try {
     const owner = { userId: req.user!.id, guestId: null };
@@ -265,7 +349,6 @@ router.get('/chat/render/:messageId/:cardId', requireAuth, async (req, res) => {
       if (!job || ['captured', 'storyboarding'].includes(job.status)) setImmediate(() => void drive(callerOf(req), message.id, card, []));
     }
     const { card: current, video } = await refresh(message.id, card);
-    const { signAssetTree } = await import('../lib/asset-access.js');
     res.json(signAssetTree({ card: current, video }));
   } catch (error) {
     sendError(res, error);

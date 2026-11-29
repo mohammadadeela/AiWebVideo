@@ -237,3 +237,49 @@ test('owner switches: the AI pause and model choices apply without a deploy', as
   assert.match(source('../src/routes/linklest.ts'), /!ownerFlags\.aiEnabled\) && !req\.user\?\.isAdmin/);
   assert.match(source('../src/index.ts'), /await refreshOwnerSettings\(true\)/);
 });
+
+// ---------------------------------------------------------------- images, rooms, voiceovers
+
+test('media cards: planned by the AI with a server price, made only on Create, charged once and refunded on failure', async () => {
+  const { normalizeMedia, runTool } = await import('../src/linklest/tools.js');
+  const { DEFAULT_PRICING } = await import('../src/linklest/pricing.js');
+  const image = normalizeMedia('image', { prompt: 'x'.repeat(2000), format: '4:5', credits: 1 }, DEFAULT_PRICING);
+  assert.equal(image.credits, DEFAULT_PRICING.image, 'the model cannot set the price');
+  assert.equal(image.format, '1:1');
+  assert.equal(image.prompt.length, 700);
+  assert.equal(image.state, 'draft');
+  const voice = normalizeMedia('voice', { script: 'Hello there', style: 'warm' }, DEFAULT_PRICING);
+  assert.equal(voice.prompt, 'Hello there');
+  assert.equal(voice.credits, DEFAULT_PRICING.voice);
+  const ctx = { signedIn: true, userId: 'u', plan: 'free', pricing: DEFAULT_PRICING, allowLinkRead: async () => 'ok' as const, status: () => {} };
+  const noPhoto = await runTool('plan_room_redesign', { style: 'warm', prompt: 'new sofa' }, { ...ctx, hasPhotos: false });
+  assert.equal(noPhoto.card, undefined);
+  assert.match(String(noPhoto.response.error), /Ask the user to attach/);
+  const room = await runTool('plan_room_redesign', { style: 'warm', prompt: 'new sofa' }, { ...ctx, hasPhotos: true });
+  assert.equal(room.card?.type, 'media');
+
+  const route = source('../src/routes/linklest-render.ts');
+  const start = route.indexOf("router.post('/chat/media'");
+  const handler = route.slice(start, route.indexOf("router.get('/chat/render/", start));
+  assert.ok(handler.indexOf('claimDraftCard(') < handler.indexOf("chargeCredits(userId, card.credits, 'media', ref"), 'claimed, then charged');
+  assert.ok(handler.indexOf("chargeCredits(userId, card.credits, 'media', ref") < handler.indexOf('makeImage('), 'charged before making');
+  assert.match(handler, /refundCredits\(userId, card\.credits, 'media_refund', ref/);
+  assert.match(handler, /credits: stored\.credits/, 'the price shown on the button is the price charged');
+});
+
+test('images keep the real product; room redesigns keep the room and change only what can move', async () => {
+  const { imageInstruction } = await import('../src/linklest/media.js');
+  const room = imageInstruction({ kind: 'room', prompt: 'Add plants', style: 'Japandi' }, true);
+  assert.match(room, /Style: Japandi/);
+  assert.match(room, /Keep exactly: the room shape, walls, windows, doors/);
+  const product = imageInstruction({ kind: 'image', prompt: 'Sneaker on wet asphalt', style: '' }, true);
+  assert.match(product, /keep its shape, colors, logo and any printed text exactly/);
+  assert.doesNotMatch(imageInstruction({ kind: 'image', prompt: 'A poster', style: '' }, false), /attached photos/);
+});
+
+test('image prices keep a 70% margin at the 2K image cost', async () => {
+  const { DEFAULT_PRICING, WORST_CREDIT_VALUE_USD } = await import('../src/linklest/pricing.js');
+  const { GEMINI_COST_CATALOG } = await import('../src/lib/costs.js');
+  const revenue = DEFAULT_PRICING.image * WORST_CREDIT_VALUE_USD;
+  assert.ok((revenue - GEMINI_COST_CATALOG.image.twoK) / revenue >= 0.7);
+});

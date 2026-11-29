@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { api, ApiError, streamChat, type Attachment, type ChatSummary, type Me, type Message, type StreamEvent } from './api';
-import type { ChatCard, StoryboardCard } from '../../../api-server/src/linklest/cards';
+import type { ChatCard, MediaCard, StoryboardCard } from '../../../api-server/src/linklest/cards';
 import { t } from './i18n';
 
 /** App state in one small store (no framework): the page subscribes with useStore(selector). */
@@ -380,6 +380,27 @@ export async function rate(messageId: string, value: 1 | -1, reason?: string) {
 // Rendering a storyboard (the money moment for videos): the click comes from the page, never from the AI.
 
 const polling = new Set<string>();
+
+/** Create an image, room redesign or voiceover from its card (the click is the confirmation; price on the button). */
+export async function createMedia(messageId: string, card: MediaCard, edits: { prompt?: string; style?: string }) {
+  if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
+  if ((state.me?.credits ?? 0) < card.credits) {
+    updateMessage(messageId, (message) => ({ cards: [...message.cards.filter((c) => c.type !== 'notice'), { id: `notice-${card.id}`, type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: state.me?.credits ?? 0, needed: card.credits }] }));
+    return;
+  }
+  replaceCard(messageId, { ...card, ...edits, state: 'making' });
+  try {
+    const result = await api.media(messageId, card.id, edits);
+    replaceCard(messageId, result.card);
+    setState((current) => (current.me ? { me: { ...current.me, credits: result.credits } } : {}));
+  } catch (error) {
+    replaceCard(messageId, card);
+    const code = error instanceof ApiError ? error.code : 'NETWORK';
+    if (code === 'INSUFFICIENT_CREDITS') {
+      updateMessage(messageId, (message) => ({ cards: [...message.cards, { id: `notice-${card.id}`, type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: state.me?.credits ?? 0, needed: card.credits }] }));
+    } else toast(t(code === 'NETWORK' ? 'errNetwork' : 'errGeneric'));
+  }
+}
 
 export async function createVideo(messageId: string, card: StoryboardCard) {
   if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }

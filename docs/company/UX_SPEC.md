@@ -46,7 +46,8 @@ Touch targets ≥ 44 px on mobile. Errors: one short sentence + one action, as a
 | Storyboard | Length, format, voice, scenes (visual text editable); one primary button **Create · N credits** | Signed out → sign-up modal; not enough credits → upgrade card, work kept | Live |
 | Rendering | Progress bar + stage (Reading · Planning · Rendering · Finishing); survives reloads | Failed → credits returned automatically, one-line notice | Live |
 | Video | Player, Download, Share | Free download with watermark → "Get Pro" (P4) | Live (watermark P4) |
-| Drag to reorder scenes, resize 9:16/1:1/16:9, variations, image grid, voice player | — | — | P4 |
+| Image / Room redesign / Voiceover | Draft: title, the words (editable), format or style, **Create · N credits**. Making: spinner. Ready: the image (opens full size) or an audio player, Download. Failed: "Credits returned" (room without photo: "Attach a photo of the room first") | Not enough credits → upgrade card | Live |
+| Drag to reorder scenes, resize 9:16/1:1/16:9, variations | — | — | P5 |
 | Canvas panel (large view on the right / full-screen sheet on mobile) | Opens from a video/storyboard for edits and versions | — | P4 |
 | Notice | Sign-up (visitor limit) · Upgrade (out of credits) · Error; one recommended button + "Not now" | The 3 money moments | Live (watermark moment P4) |
 
@@ -81,5 +82,5 @@ All: centred on desktop, bottom sheet on mobile, focus trapped, Esc and backdrop
 ## Empty state
 
 Logo mark, tagline (≤ 6 words), composer, 4 idea cards (what you paste → what you get): "Shoe store → TikTok ad",
-"Café page → Reel", "Article → Explainer", "App site → Promo video" ("Room photo → redesign" returns with the room tool). Signed out: **Log in** and **Sign up free** top right. On SEO entry
+"Café page → Reel", "Article → Explainer", "Room photo → Redesign". Signed out: **Log in** and **Sign up free** top right. On SEO entry
 URLs the first chip is the page's own example. Nothing else above the fold (≤ 12 words). Live.

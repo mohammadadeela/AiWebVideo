@@ -99,6 +99,7 @@ export const api = {
   logout: () => request('/api/auth/logout', { method: 'POST', body: '{}' }),
   health: () => request<{ commit: string; builtAt: string }>('/api/health'),
   render: (messageId: string, cardId: string, card?: unknown) => request<{ card: ChatCard; credits: number }>('/api/chat/render', { method: 'POST', body: JSON.stringify({ messageId, cardId, card }) }),
+  media: (messageId: string, cardId: string, card?: { prompt?: string; style?: string }) => request<{ card: ChatCard; credits: number }>('/api/chat/media', { method: 'POST', body: JSON.stringify({ messageId, cardId, card }) }),
   renderStatus: (messageId: string, cardId: string) => request<{ card: ChatCard; video?: ChatCard }>(`/api/chat/render/${messageId}/${cardId}`),
   linkPreview: (url: string) => request<{ host: string; title: string; image: string; kind: LinkKind }>(`/api/link-preview?url=${encodeURIComponent(url)}`),
 };

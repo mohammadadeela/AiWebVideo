@@ -33,7 +33,6 @@ Everything removed or merged, with the reason. Git keeps all of it (`backup/pre-
 - The five-minute 20% first-purchase discount with a countdown (`OFFER.welcomeOfferMinutes = 0`) → first-purchase
   bonus with no deadline. Reason: no pressure timers (section 7.4).
 - Showing a price without the payment fee and adding the fee at PayPal → the modal shows the real total.
-- The "Room photo → redesign" example chip, until the room tool is back as a chat tool (Phase 4): an example must work.
 
 ## Tests
 

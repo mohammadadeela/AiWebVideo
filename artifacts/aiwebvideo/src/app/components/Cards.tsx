@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { ChatCard, HooksCard, LinkCard, NoticeCard, ScriptCard, StoryboardCard, VideoCard } from '../../../../api-server/src/linklest/cards';
+import type { ChatCard, HooksCard, LinkCard, MediaCard, NoticeCard, ScriptCard, StoryboardCard, VideoCard } from '../../../../api-server/src/linklest/cards';
 import { IconCheck, IconCopy, IconDownload, IconExternal, IconMic, IconShare } from '../icons';
 import { t, useT, type Key } from '../i18n';
-import { checkout, createVideo, getState, openModal, send, shareChat, toast, useStore } from '../store';
+import { checkout, createMedia, createVideo, getState, openModal, send, shareChat, toast, useStore } from '../store';
 import { api, type Plans } from '../api';
 
 async function copy(text: string) {
@@ -142,6 +142,51 @@ function StoryboardView({ card, messageId, readOnly }: { card: StoryboardCard; m
   );
 }
 
+function MediaView({ card, messageId, readOnly }: { card: MediaCard; messageId: string; readOnly: boolean }) {
+  useT();
+  const me = useStore((s) => s.me);
+  const [prompt, setPrompt] = useState(card.prompt);
+  const [editing, setEditing] = useState(false);
+  const making = card.state === 'making';
+  const label = card.kind === 'voice' ? t('mediaVoice') : card.kind === 'room' ? t('mediaRoom') : t('mediaImage');
+  return (
+    <div className="card media">
+      <div className="card__head">
+        <span className="card__title" dir="auto">{card.title || label}</span>
+        <span className="card__meta">{card.kind === 'voice' ? (card.style || label) : `${card.format}${card.style ? ` · ${card.style}` : ''}`}</span>
+      </div>
+      <div className="card__body">
+        {card.state === 'ready' && card.outputs.map((output) => output.type === 'image'
+          ? <a key={output.url} href={output.url} target="_blank" rel="noreferrer" className={`media__image media__image--${card.format.replace(':', 'x')}`}><img src={output.url} alt={card.title} /></a>
+          : <audio key={output.url} className="media__audio" src={output.url} controls preload="metadata" />)}
+        {card.state !== 'ready' && (editing
+          ? <textarea className="media__prompt" dir="auto" value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label={t('edit')} rows={card.kind === 'voice' ? 5 : 3} />
+          : <div className="media__text" dir="auto">{card.kind === 'voice' ? <><IconMic size={13} /> {prompt}</> : prompt}</div>)}
+        {making && <div className="media__making" aria-live="polite"><span className="shimmer" />{t('making')}</div>}
+        {card.state === 'failed' && <div className="msg__error" style={{ marginTop: 10 }}>{t(card.error === 'photo' ? 'needPhoto' : 'failed')}</div>}
+      </div>
+      {card.state === 'ready' && (
+        <div className="card__foot">
+          {card.outputs.map((output) => (
+            <a key={output.url} className="btn btn--primary" href={`${output.url}${output.url.includes('?') ? '&' : '?'}download=1`} download><IconDownload size={17} />{t('download')}</a>
+          ))}
+        </div>
+      )}
+      {!readOnly && card.state === 'draft' && (
+        <div className="card__foot">
+          <button className="btn btn--primary" onClick={() => void createMedia(messageId, card, prompt !== card.prompt ? { prompt } : {})}>
+            {t('create', { n: card.credits.toLocaleString() })}
+          </button>
+          {editing
+            ? <button className="btn btn--ghost" onClick={() => setEditing(false)}><IconCheck size={16} />{t('save')}</button>
+            : <button className="btn btn--ghost" onClick={() => setEditing(true)}>{t('edit')}</button>}
+          {me?.user && me.credits < card.credits && <span className="card__meta">{t('credits', { n: me.credits })}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function VideoView({ card }: { card: VideoCard }) {
   useT();
   const portrait = card.format === '9:16';
@@ -219,6 +264,7 @@ export function Card({ card, messageId, readOnly = false }: { card: ChatCard; me
     case 'script': return <ScriptView card={card} />;
     case 'storyboard': return <StoryboardView card={card} messageId={messageId} readOnly={readOnly} />;
     case 'video': return <VideoView card={card} />;
+    case 'media': return <MediaView card={card} messageId={messageId} readOnly={readOnly} />;
     case 'notice': return readOnly ? null : <NoticeView card={card} />;
     default: return null;
   }

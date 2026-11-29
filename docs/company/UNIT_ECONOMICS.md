@@ -23,6 +23,8 @@ Planning value: **$0.049 per credit** (`WORST_CREDIT_VALUE_USD`), slightly under
 | Fast message that reads a link (≈9k in over 2 steps, 900 out) | 1 + 1 link | $0.098 | $0.020 | **80%** |
 | Fast message link → hooks → storyboard (≈15k in over 3 steps, 1.2k out) | 1 + 1 link | $0.098 | $0.031 | **68%** |
 | Pro message (gemini-4-argon $4/$20; ≈6k in, 1.5k out incl. high thinking) | 4 | $0.196 | $0.054 | **72%** |
+| Image or room redesign (gemini-3.1-flash-image, 2K ≈ $0.101) | 8 | $0.39 | $0.10 | **74%** |
+| Voiceover up to 60 s (Flash TTS ≈ $0.0005/s) | 2 | $0.098 | ≤ $0.03 | **≥ 69%** (typical 30 s: 85%) |
 | Video 8 s, voice, 1080p (Omni $0.153/s + planner + TTS ≈ $0.05) | 110 | $5.39 | $1.27 | **76%** |
 | Video 15 s, voice, 1080p | 180 | $8.82 | $2.35 | **73%** |
 | Video 30 s, voice, 1080p | 330 | $16.17 | $4.64 | **71%** |

@@ -19,7 +19,7 @@ import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday 
 import { runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
 import {
   claimGuestChats, createChat, deleteChat, finishMessage, getChat, getSharedChat, insertMessage, listChats, listMessages,
-  publicMessage, setChatTitle, setFeedback, shareChat, touchChat, updateChat, updateUserMessageHistory, type Owner, type MessageRow,
+  chatPhotos, publicMessage, setChatTitle, setFeedback, shareChat, touchChat, updateChat, updateUserMessageHistory, type Owner, type MessageRow,
 } from '../linklest/store.js';
 import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
@@ -360,6 +360,7 @@ router.post('/chat', tryAuth, async (req, res) => {
           userId: owner.userId,
           plan: req.user?.plan ?? 'free',
           pricing,
+          hasPhotos: attachments.some((file) => file.type.startsWith('image/')) || (await chatPhotos(chat.id, 1)).length > 0,
           allowLinkRead: async () => {
             if (!owner.userId) {
               const usage = await usageToday(guestKeys);

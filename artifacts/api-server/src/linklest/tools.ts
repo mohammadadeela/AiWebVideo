@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { videoCreditQuote } from '../lib/credits.js';
 import { UNITS_PER_INTERNAL, getVisibleCredits } from './credits.js';
 import { pageDataBlock, readPage, PageReadError } from './page-reader.js';
-import type { ChatCard, HooksCard, LinkCard, ScriptCard, StoryboardCard, StoryboardScene, VideoFormat } from './cards.js';
+import type { ChatCard, HooksCard, LinkCard, MediaCard, MediaKind, ScriptCard, StoryboardCard, StoryboardScene, VideoFormat } from './cards.js';
 import type { LinklestPricing } from './pricing.js';
 
 /**
@@ -21,6 +21,8 @@ export interface ToolContext {
    * 'upgrade' (an account cannot pay the link price).
    */
   allowLinkRead: () => Promise<'ok' | 'signup' | 'upgrade'>;
+  /** Whether photos were attached earlier in this chat (room redesigns need one). */
+  hasPhotos?: boolean;
   status: (id: string, text: string, done: boolean) => void;
 }
 
@@ -96,12 +98,52 @@ export const TOOL_DECLARATIONS = [
     },
   },
   {
+    name: 'plan_image',
+    description: 'Propose one image (product shot, ad visual, poster, thumbnail, social post) as an editable card with its fixed credit price and a Create button. Photos the user attached in this chat are used as references (e.g. the real product). The user confirms on the card; never say the image is being made before that.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        title: S('Short title'),
+        prompt: S('A precise visual description of the image to make: subject, setting, light, style, any short text to show'),
+        format: S('Aspect ratio', { enum: ['1:1', '9:16', '16:9'] }),
+      },
+      required: ['title', 'prompt'],
+    },
+  },
+  {
+    name: 'plan_room_redesign',
+    description: 'Propose a redesign of a room or space from a photo the user attached in this chat (interior, shop, cafe, office, garden). Shows an editable card with its fixed price and a Create button. If no photo is attached, ask for one instead of calling this.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        title: S('Short title'),
+        style: S('The style in a few words, e.g. warm minimal, Japandi, modern Arabic majlis'),
+        prompt: S('What to change and what to keep, concrete (furniture, colors, materials, lighting)'),
+      },
+      required: ['style', 'prompt'],
+    },
+  },
+  {
+    name: 'plan_voiceover',
+    description: 'Propose a voiceover (narration audio) as an editable card with the exact words, its fixed price and a Create button. Keep it under 60 seconds of speech. The user confirms on the card.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        title: S('Short title'),
+        script: S('The exact words to say, in the language of the audience'),
+        style: S('Delivery in a few words, e.g. warm and upbeat, calm luxury, energetic'),
+        language: S('Language code, e.g. en, ar'),
+      },
+      required: ['script'],
+    },
+  },
+  {
     name: 'estimate_cost',
     description: 'The fixed credit price of a generation before proposing it.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        kind: S('What to price', { enum: ['video', 'image', 'voice'] }),
+        kind: S('What to price', { enum: ['video', 'image', 'room', 'voice'] }),
         seconds: N('Video length', { enum: [8, 15, 30] }),
         voice: { type: 'BOOLEAN', description: 'Video with voiceover' },
       },
@@ -159,6 +201,25 @@ export function normalizeStoryboard(args: Record<string, unknown>, id: string = 
     sourceUrl,
     credits: videoPrice(seconds, voice),
     state: 'draft',
+  };
+}
+
+/** A media draft with a server-owned price; text is bounded, format and kind are from fixed lists. */
+export function normalizeMedia(kind: MediaKind, args: Record<string, unknown>, pricing: LinklestPricing, id: string = randomUUID()): MediaCard {
+  const format: VideoFormat = (['1:1', '9:16', '16:9'] as const).includes(args.format as VideoFormat) ? (args.format as VideoFormat) : kind === 'room' ? '16:9' : '1:1';
+  const prompt = kind === 'voice' ? str(args.script ?? args.prompt, 900) : str(args.prompt, 700);
+  return {
+    id,
+    type: 'media',
+    kind,
+    title: str(args.title, 80) || (kind === 'voice' ? 'Voiceover' : kind === 'room' ? 'Room redesign' : 'Image'),
+    prompt,
+    format,
+    style: str(args.style, 80),
+    language: str(args.language, 10),
+    credits: kind === 'voice' ? pricing.voice : pricing.image,
+    state: 'draft',
+    outputs: [],
   };
 }
 
@@ -245,9 +306,20 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
         card,
       };
     }
+    case 'plan_image':
+    case 'plan_room_redesign':
+    case 'plan_voiceover': {
+      const kind: MediaKind = name === 'plan_image' ? 'image' : name === 'plan_room_redesign' ? 'room' : 'voice';
+      if (kind === 'room' && !ctx.hasPhotos) {
+        return { response: { error: 'No photo of the room is attached in this chat. Ask the user to attach one (the + button), then try again.' } };
+      }
+      const card = normalizeMedia(kind, args, ctx.pricing);
+      if (!card.prompt) return { response: { error: kind === 'voice' ? 'Write the script first.' : 'Describe what to make.' } };
+      return { response: { shown: true, credits: card.credits, note: 'The card shows the price and a Create button. Say one short sentence; do not claim it is being made.' }, card };
+    }
     case 'estimate_cost': {
       const kind = str(args.kind, 10);
-      if (kind === 'image') return { response: { credits: ctx.pricing.image } };
+      if (kind === 'image' || kind === 'room') return { response: { credits: ctx.pricing.image } };
       if (kind === 'voice') return { response: { credits: ctx.pricing.voice } };
       const seconds = [8, 15, 30].includes(Number(args.seconds)) ? Number(args.seconds) : 15;
       return { response: { credits: videoPrice(seconds, args.voice !== false), seconds } };
