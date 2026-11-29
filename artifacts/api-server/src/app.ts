@@ -5,7 +5,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 import router from './routes/index.js';
 import { logger } from './lib/logger.js';
-import { getMarketingSettings } from './lib/marketing.js';
 import {
   buildAiSummary,
   buildRobotsTxt,
@@ -13,6 +12,7 @@ import {
   buildSitemapXml,
   getSeoPage,
   isKnownPage,
+  legacyRedirect,
   renderSeoDocument,
 } from './lib/seo.js';
 
@@ -89,8 +89,10 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// JSON body
-app.use(express.json({ limit: '2mb' }));
+// JSON body. A chat message may carry a few compressed photos or a PDF; everything else stays small.
+const chatJson = express.json({ limit: '16mb' });
+const defaultJson = express.json({ limit: '2mb' });
+app.use((req, res, next) => (req.path === '/api/chat' ? chatJson : defaultJson)(req, res, next));
 
 // Log incoming requests
 app.use((req, _res, next) => {
@@ -117,16 +119,15 @@ app.get(['/llms.txt', '/ai.txt'], (_req, res) => {
   res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400').type('text/plain').send(buildAiSummary(publicUrl));
 });
 
-// These legacy creation-mode URLs were listed in the sitemap but have no
-// matching client-side pages. Preserve /studio for the private project editor.
-const legacyStudioPages: Record<string, string> = {
-  '/studio/idea': '/ai-video-generator',
-  '/studio/product': '/product-photo-generator',
-  '/studio/scenario': '/talking-video-generator',
-  '/studio/interior': '/ai-interior-design-generator',
-};
-app.get(['/studio/idea', '/studio/product', '/studio/scenario', '/studio/interior'], (req, res) => {
-  res.redirect(308, legacyStudioPages[req.path]);
+// One page: every retired marketing, pricing, studio or guide URL answers 301 to the closest Linklest entry URL,
+// keeping the query string, so existing search traffic and bookmarks land in the app.
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  if (req.path.startsWith('/api/') || req.path.startsWith('/assets/')) return next();
+  const target = legacyRedirect(req.path);
+  if (!target) return next();
+  const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+  res.redirect(301, `${target}${query}`);
 });
 
 // Serve the production Vite build from the same process and origin as the API.
@@ -138,20 +139,16 @@ if (fs.existsSync(staticDir)) {
   // HTML page: handing HTML to a script request only produces a confusing MIME-type error in the browser.
   app.use('/assets', (_req, res) => res.status(404).type('text/plain').set('Cache-Control', 'no-store').send('Not found'));
   const indexHtml = fs.readFileSync(path.join(staticDir, 'index.html'), 'utf8');
-  app.get('/{*path}', async (req, res, next) => {
+  app.get('/{*path}', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     const page = getSeoPage(req.path);
     const status = isKnownPage(req.path) ? 200 : 404;
-    // Only media explicitly selected for the public showcase is placed in
-    // initial HTML. Private customer assets stay behind signed asset URLs.
-    const examples = page.path === '/examples'
-      ? ((await getMarketingSettings().catch(() => null))?.videos.showcase.filter((video) => Boolean(video.url)) ?? [])
-      : [];
+    // no-cache: every visit revalidates the page, so a new deploy shows up immediately (assets are hashed).
     res
       .status(status)
-      .set('Cache-Control', 'public, max-age=0, must-revalidate')
+      .set('Cache-Control', 'no-cache')
       .type('html')
-      .send(renderSeoDocument(indexHtml, page, publicUrl, examples));
+      .send(renderSeoDocument(indexHtml, page, publicUrl));
   });
 }
 

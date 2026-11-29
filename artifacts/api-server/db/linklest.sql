@@ -1,0 +1,114 @@
+-- Linklest AI core: chats, messages, AI usage metering, the visible-credit ledger, guest allowances and
+-- passwordless email codes. Additive only: no existing table, column or row is dropped or rewritten, so every
+-- account, balance, subscription, payment, project and file stays exactly as it was. Safe to run on every deploy.
+
+-- Visible credits = credits_balance * 5 - credit_units_pending. Small actions (a chat message is 1 credit) are
+-- charged in visible units without changing the integer internal balance that the rest of the billing system
+-- (jobs, PayPal grants, refunds, clawback triggers) is built on. 0 <= pending < 5 at all times.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS credit_units_pending SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT;
+DO $$ BEGIN
+  ALTER TABLE users ADD CONSTRAINT users_credit_units_pending_range CHECK (credit_units_pending >= 0 AND credit_units_pending < 5);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE TABLE IF NOT EXISTS chats (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        UUID REFERENCES users(id) ON DELETE CASCADE,
+  guest_id       TEXT,
+  title          TEXT NOT NULL DEFAULT '',
+  pinned         BOOLEAN NOT NULL DEFAULT FALSE,
+  thumbnail_url  TEXT,
+  share_id       TEXT UNIQUE,
+  summary        TEXT,
+  brand_kit      JSONB,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at     TIMESTAMPTZ,
+  CONSTRAINT chats_owner CHECK (user_id IS NOT NULL OR guest_id IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS chats_user_updated_idx ON chats(user_id, updated_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS chats_guest_idx ON chats(guest_id) WHERE user_id IS NULL;
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  chat_id          UUID NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  role             TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+  text             TEXT NOT NULL DEFAULT '',
+  thinking         TEXT NOT NULL DEFAULT '',
+  thinking_ms      INTEGER,
+  cards            JSONB NOT NULL DEFAULT '[]'::jsonb,
+  attachments      JSONB NOT NULL DEFAULT '[]'::jsonb,
+  -- The Gemini contents this turn added (model turns with thought signatures, function calls and responses),
+  -- replayed verbatim so a multi-step conversation keeps its context.
+  history          JSONB,
+  mode             TEXT,
+  model            TEXT,
+  credits_charged  INTEGER NOT NULL DEFAULT 0,
+  status           TEXT NOT NULL DEFAULT 'done',
+  feedback         SMALLINT,
+  feedback_reason  TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS chat_messages_chat_idx ON chat_messages(chat_id, created_at);
+
+-- Real provider usage per action (tokens incl. thinking, cost, latency) next to what the user was charged.
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id               BIGSERIAL PRIMARY KEY,
+  user_id          UUID REFERENCES users(id) ON DELETE SET NULL,
+  guest_id         TEXT,
+  chat_id          UUID REFERENCES chats(id) ON DELETE SET NULL,
+  message_id       UUID,
+  action           TEXT NOT NULL,
+  model            TEXT NOT NULL,
+  input_tokens     INTEGER NOT NULL DEFAULT 0,
+  output_tokens    INTEGER NOT NULL DEFAULT 0,
+  thinking_tokens  INTEGER NOT NULL DEFAULT 0,
+  cost_usd         NUMERIC(12, 6) NOT NULL DEFAULT 0,
+  credits_charged  INTEGER NOT NULL DEFAULT 0,
+  latency_ms       INTEGER,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ai_usage_created_idx ON ai_usage(created_at DESC);
+CREATE INDEX IF NOT EXISTS ai_usage_user_idx ON ai_usage(user_id, created_at DESC);
+
+-- Append-only ledger of visible-credit movements made by the AI core. (kind, ref) is unique, so retrying a
+-- charge or a refund for the same message can never apply twice.
+CREATE TABLE IF NOT EXISTS credit_ledger (
+  id             BIGSERIAL PRIMARY KEY,
+  user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  units          INTEGER NOT NULL,
+  kind           TEXT NOT NULL,
+  ref            TEXT,
+  balance_after  INTEGER,
+  note           TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS credit_ledger_kind_ref_idx ON credit_ledger(kind, ref) WHERE ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS credit_ledger_user_idx ON credit_ledger(user_id, created_at DESC);
+
+-- Free use before sign-up, counted per signed guest cookie and per network address (hashed), per day.
+CREATE TABLE IF NOT EXISTS guest_usage (
+  guest_key   TEXT NOT NULL,
+  day         DATE NOT NULL,
+  messages    INTEGER NOT NULL DEFAULT 0,
+  link_reads  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (guest_key, day)
+);
+
+-- Passwordless sign-in: one hashed 6-digit code per email at a time.
+CREATE TABLE IF NOT EXISTS email_login_codes (
+  email       TEXT PRIMARY KEY,
+  code_hash   TEXT NOT NULL,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO system_settings (key, value) VALUES
+  ('linklest_pricing', '{}'::jsonb),
+  ('ai_models', '{}'::jsonb),
+  ('feature_flags', '{}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+UPDATE system_settings SET value = jsonb_set(value, '{heading}', '"Made with Linklest"'::jsonb)
+WHERE key = 'marketing' AND value->>'heading' IN ('Made with Linkreel', 'Made with AiWebVideo');

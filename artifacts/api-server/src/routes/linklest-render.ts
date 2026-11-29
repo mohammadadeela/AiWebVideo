@@ -1,0 +1,314 @@
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { requireAuth, signLocalJwt, tryAuth } from '../lib/auth.js';
+import { AppError, sendError } from '../lib/errors.js';
+import { logger } from '../lib/logger.js';
+import { getAssetsByJob, getJob } from '../lib/queries.js';
+import { readAssetBuffer } from '../linklest/assets.js';
+import { getVisibleCredits } from '../linklest/credits.js';
+import { normalizeStoryboard, videoPrice } from '../linklest/tools.js';
+import { findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
+import { readPage, PageReadError } from '../linklest/page-reader.js';
+import { PRODUCTS } from './paypal.js';
+import type { StoryboardCard, VideoCard } from '../linklest/cards.js';
+
+/**
+ * Create a video from a storyboard card. The click comes from the page (never from the AI). The server then drives
+ * the existing production pipeline through its own API — read the page (or use the chat's photos, or the idea
+ * alone) → plan → render — with that pipeline's credit reservation, refunds on failure and partial-delivery
+ * protection unchanged. The card's state lives in the chat message, so the chat shows progress after a refresh,
+ * on another device, or after a server restart.
+ */
+const router = Router();
+
+const NARRATION_LANGUAGES = new Set(['en', 'ar', 'fr', 'es', 'de', 'it', 'tr', 'hi', 'ur', 'pt', 'ru', 'zh', 'ja', 'ko']);
+const active = new Set<string>();
+
+interface Caller { userId: string; sessionVersion: number; ip: string }
+
+function internalBase(): string {
+  return `http://127.0.0.1:${process.env.PORT ?? '3001'}`;
+}
+
+async function call<T>(caller: Caller, method: 'GET' | 'POST', path: string, body?: unknown, form?: FormData): Promise<T> {
+  const response = await fetch(`${internalBase()}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${signLocalJwt(caller.userId, caller.sessionVersion)}`,
+      'X-Forwarded-For': caller.ip,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: form ?? (body ? JSON.stringify(body) : undefined),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) throw new AppError(String(payload.error ?? 'Production step failed.'), response.status, String(payload.code ?? 'PRODUCTION_FAILED'));
+  return payload as T;
+}
+
+/** The storyboard as the planner's creative brief: our scenes, in order, followed exactly. */
+export function briefFor(card: StoryboardCard): string {
+  const lines = card.scenes.map((scene, index) => {
+    const parts = [`Scene ${index + 1} (${scene.seconds}s): ${scene.visual}`];
+    if (scene.onScreen) parts.push(`On-screen text: "${scene.onScreen}"`);
+    if (scene.voice) parts.push(`Voiceover: "${scene.voice}"`);
+    return parts.join(' · ');
+  });
+  return [
+    `Make "${card.title}" as a ${card.seconds}-second ${card.format} social video. Follow this storyboard in order:`,
+    ...lines,
+    card.voice ? `Voiceover language: ${card.language}.` : 'No voiceover.',
+  ].join('\n').slice(0, 7900);
+}
+
+async function save(messageId: string, card: StoryboardCard) {
+  await updateCard(messageId, card.id, card);
+}
+
+async function waitFor(caller: Caller, jobId: string, done: (job: Awaited<ReturnType<typeof getJob>>) => boolean, timeoutMs: number, onTick?: (job: NonNullable<Awaited<ReturnType<typeof getJob>>>) => Promise<void>) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const job = await getJob(jobId);
+    if (!job) throw new Error('Job disappeared.');
+    if (job.status === 'failed' || job.status === 'cancelled') throw new AppError(job.error_message || 'Production stopped.', 409, 'PRODUCTION_FAILED');
+    if (done(job)) return job;
+    await onTick?.(job);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+  }
+  void caller;
+  throw new Error('This step took too long.');
+}
+
+/** Drive one card from where it is to "rendering". Safe to call again after a restart: every step checks first. */
+async function drive(caller: Caller, messageId: string, start: StoryboardCard, files: Array<{ name: string; type: string; url: string }>) {
+  const key = `${messageId}:${start.id}`;
+  if (active.has(key)) return;
+  active.add(key);
+  let card = start;
+  try {
+    const audioMode = card.voice ? 'voice_music' : 'native_audio';
+    const mode = card.sourceUrl ? 'video' : 'custom';
+    if (!card.jobId) {
+      let jobId = '';
+      if (card.sourceUrl) {
+        const created = await call<{ jobId: string }>(caller, 'POST', '/api/capture', { url: card.sourceUrl, creativeBrief: briefFor(card) });
+        jobId = created.jobId;
+      } else {
+        const form = new FormData();
+        form.set('studioKind', 'idea');
+        form.set('mode', 'custom');
+        form.set('ideaPrompt', briefFor(card));
+        form.set('audioMode', audioMode);
+        form.set('durationSeconds', String(card.seconds));
+        for (const file of files.filter((item) => item.type.startsWith('image/')).slice(0, 3)) {
+          const buffer = await readAssetBuffer(file.url);
+          if (buffer) form.append('images', new Blob([new Uint8Array(buffer)], { type: file.type }), file.name);
+        }
+        const created = await call<{ jobId: string }>(caller, 'POST', '/api/uploads', undefined, form);
+        jobId = created.jobId;
+      }
+      card = { ...card, jobId, progress: 8, stage: 'read' };
+      await save(messageId, card);
+    }
+
+    const jobId = card.jobId!;
+    let job = await getJob(jobId);
+    if (job && ['queued', 'capturing'].includes(job.status)) {
+      job = await waitFor(caller, jobId, (current) => Boolean(current && !['queued', 'capturing'].includes(current.status)), 5 * 60_000, async (current) => {
+        const next = Math.min(28, 8 + Math.round((current.progress ?? 0) / 2));
+        if (next !== card.progress) { card = { ...card, progress: next, stage: 'read' }; await save(messageId, card); }
+      });
+    }
+
+    const planned = (current: typeof job) => Boolean(current?.storyboard) && (current?.workflow_state as { stage?: string } | null)?.stage === 'ready_to_render';
+    if (job && !planned(job) && !['rendering', 'done'].includes(job.status)) {
+      if (job.status !== 'storyboarding') {
+        card = { ...card, progress: 30, stage: 'plan' };
+        await save(messageId, card);
+        await call(caller, 'POST', `/api/jobs/${jobId}/storyboard`, {
+          mode,
+          vibeBrief: card.title.slice(0, 480) || 'Social video',
+          durationSeconds: card.seconds,
+          aspectRatio: card.format,
+          outputQuality: '1080p',
+          audioMode,
+          creativeBrief: briefFor(card),
+        });
+      }
+      job = await waitFor(caller, jobId, planned, 6 * 60_000, async () => {
+        if ((card.progress ?? 0) < 44) { card = { ...card, progress: (card.progress ?? 30) + 2, stage: 'plan' }; await save(messageId, card); }
+      });
+    }
+
+    if (job && job.status !== 'rendering' && job.status !== 'done') {
+      card = { ...card, progress: 46, stage: 'render' };
+      await save(messageId, card);
+      await call(caller, 'POST', `/api/jobs/${jobId}/render`, {
+        audioMode,
+        narrationLanguage: NARRATION_LANGUAGES.has(card.language) ? card.language : 'auto',
+      });
+    }
+  } catch (error) {
+    logger.warn({ err: error, messageId, cardId: card.id }, 'linklest render could not start');
+    card = { ...card, state: 'failed', error: error instanceof AppError && error.code === 'INSUFFICIENT_CREDITS' ? 'credits' : 'failed' };
+    await save(messageId, card).catch(() => {});
+  } finally {
+    active.delete(key);
+  }
+}
+
+/** Bring a rendering card up to date from its job (the source of truth), adding the video card when done. */
+async function refresh(messageId: string, card: StoryboardCard): Promise<{ card: StoryboardCard; video?: VideoCard }> {
+  if (card.state !== 'rendering' || !card.jobId) return { card };
+  const job = await getJob(card.jobId);
+  if (!job) return { card };
+  if (job.status === 'failed' || job.status === 'cancelled') {
+    const failed: StoryboardCard = { ...card, state: 'failed', progress: card.progress, error: 'failed' };
+    await updateCard(messageId, card.id, failed);
+    return { card: failed };
+  }
+  if (job.status === 'done') {
+    const assets = await getAssetsByJob(job.id);
+    const asset = [...assets].reverse().find((item) => item.type === 'video');
+    const ready: StoryboardCard = { ...card, state: asset ? 'ready' : 'failed', progress: 100, stage: 'finish' };
+    await updateCard(messageId, card.id, ready);
+    if (!asset) return { card: ready };
+    const video: VideoCard = {
+      id: `video-${job.id}`,
+      type: 'video',
+      jobId: job.id,
+      url: asset.storage_url,
+      downloadUrl: asset.storage_url,
+      poster: '',
+      format: card.format,
+      seconds: card.seconds,
+      title: card.title,
+    };
+    const message = await import('../lib/pool.js').then(({ query }) => query<{ cards: Array<{ id: string }>; chat_id: string }>('SELECT cards, chat_id FROM chat_messages WHERE id = $1', [messageId]));
+    const row = message.rows[0];
+    if (row && !row.cards.some((existing) => existing.id === video.id)) {
+      await appendCard(messageId, video);
+      await touchChat(row.chat_id, { thumbnailUrl: `${asset.storage_url}` });
+    }
+    return { card: ready, video };
+  }
+  const stage = job.status === 'rendering' ? 'render' : job.status === 'storyboarding' ? 'plan' : 'read';
+  const progress = job.status === 'rendering' ? Math.max(card.progress ?? 46, Math.min(99, 46 + Math.round((job.progress ?? 0) * 0.53))) : card.progress;
+  const next: StoryboardCard = { ...card, progress, stage };
+  if (next.progress !== card.progress || next.stage !== card.stage) await updateCard(messageId, card.id, next);
+  return { card: next };
+}
+
+const RenderBody = z.object({
+  messageId: z.string().uuid(),
+  cardId: z.string().min(1).max(80),
+  card: z.object({ scenes: z.array(z.object({ visual: z.string().max(400) }).passthrough()).max(8).optional() }).passthrough().optional(),
+});
+
+function callerOf(req: Request): Caller {
+  return { userId: req.user!.id, sessionVersion: req.user!.sessionVersion, ip: req.ip ?? req.socket.remoteAddress ?? '127.0.0.1' };
+}
+
+router.post('/chat/render', requireAuth, async (req, res) => {
+  try {
+    const body = RenderBody.parse(req.body);
+    const owner = { userId: req.user!.id, guestId: null };
+    const message = await findOwnedMessage(owner, body.messageId);
+    const stored = (message?.cards ?? []).find((card) => (card as { id?: string }).id === body.cardId) as StoryboardCard | undefined;
+    if (!message || !stored || stored.type !== 'storyboard') throw new AppError('This storyboard is not available.', 404, 'NOT_FOUND');
+    if (stored.state !== 'draft') {
+      res.json({ card: stored, credits: await getVisibleCredits(req.user!.id) });
+      return;
+    }
+    // Only the scene descriptions may be edited from the page; price, length and format stay server-owned.
+    const edited = body.card?.scenes?.length === stored.scenes.length
+      ? stored.scenes.map((scene, index) => ({ ...scene, visual: String(body.card!.scenes![index].visual ?? scene.visual).trim().slice(0, 300) || scene.visual }))
+      : stored.scenes;
+    const card: StoryboardCard = { ...normalizeStoryboard({ ...stored, scenes: edited }, stored.id), state: 'rendering', progress: 3, stage: 'read' };
+    card.credits = videoPrice(card.seconds, card.voice);
+    const credits = await getVisibleCredits(req.user!.id);
+    if (!req.user!.isAdmin && credits < card.credits) throw new AppError('Not enough credits.', 402, 'INSUFFICIENT_CREDITS');
+    await updateCard(message.id, card.id, card);
+
+    // Photos attached earlier in this chat become the references for a video without a link.
+    const { query } = await import('../lib/pool.js');
+    const attached = await query<{ attachments: Array<{ name: string; type: string; url: string }> }>(
+      "SELECT attachments FROM chat_messages WHERE chat_id = $1 AND role = 'user' AND jsonb_array_length(attachments) > 0 ORDER BY created_at DESC LIMIT 3",
+      [message.chat_id],
+    );
+    const files = attached.rows.flatMap((row) => row.attachments ?? []);
+    setImmediate(() => void drive(callerOf(req), message.id, card, files));
+    res.json({ card, credits });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get('/chat/render/:messageId/:cardId', requireAuth, async (req, res) => {
+  try {
+    const owner = { userId: req.user!.id, guestId: null };
+    const message = await findOwnedMessage(owner, String(req.params.messageId));
+    const card = (message?.cards ?? []).find((item) => (item as { id?: string }).id === req.params.cardId) as StoryboardCard | undefined;
+    if (!message || !card || card.type !== 'storyboard') throw new AppError('Not found.', 404, 'NOT_FOUND');
+    // After a restart a card can be waiting on a step nobody is driving: pick it up again.
+    if (card.state === 'rendering' && !active.has(`${message.id}:${card.id}`)) {
+      const job = card.jobId ? await getJob(card.jobId) : null;
+      if (!job || ['captured', 'storyboarding'].includes(job.status)) setImmediate(() => void drive(callerOf(req), message.id, card, []));
+    }
+    const { card: current, video } = await refresh(message.id, card);
+    const { signAssetTree } = await import('../lib/asset-access.js');
+    res.json(signAssetTree({ card: current, video }));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Plans shown in the Upgrade window (the existing PayPal catalog, in visible credits).
+
+router.get('/plans', tryAuth, (req, res) => {
+  const perVideo = videoPrice(15, true);
+  const pro = PRODUCTS.creator;
+  const visible = (internal: number) => internal * 5;
+  res.setHeader('Cache-Control', 'private, max-age=60');
+  res.json({
+    pro: {
+      id: 'creator',
+      price: pro.amountUsd,
+      credits: visible(pro.credits),
+      videos: Math.max(1, Math.floor(visible(pro.credits) / perVideo)),
+      current: Boolean(req.user && req.user.plan !== 'free'),
+    },
+    packs: (['topup50', 'topup100', 'topup250'] as const).map((id) => ({
+      id,
+      price: PRODUCTS[id].amountUsd,
+      credits: visible(PRODUCTS[id].credits),
+      videos: Math.floor(visible(PRODUCTS[id].credits) / perVideo),
+    })),
+    firstPurchaseBonus: 0,
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Link chip in the composer: the page title and picture, read without any AI (and without spending anything).
+
+const previews = new Map<string, number[]>();
+router.get('/link-preview', async (req, res) => {
+  try {
+    const url = typeof req.query.url === 'string' ? req.query.url.slice(0, 2000) : '';
+    if (!url) throw new AppError('Missing link.', 400, 'BAD_REQUEST');
+    const ip = req.ip ?? 'unknown';
+    const now = Date.now();
+    const recent = (previews.get(ip) ?? []).filter((at) => now - at < 60_000);
+    if (recent.length >= 20) throw new AppError('Too many links.', 429, 'RATE_LIMITED');
+    previews.set(ip, [...recent, now]);
+    if (previews.size > 5000) previews.clear();
+    const read = await readPage(url);
+    res.json({ host: read.host, title: read.title, image: read.images[0] ?? '' });
+  } catch (error) {
+    if (error instanceof PageReadError) { res.status(422).json({ error: error.message, code: error.code }); return; }
+    sendError(res, error);
+  }
+});
+
+export default router;

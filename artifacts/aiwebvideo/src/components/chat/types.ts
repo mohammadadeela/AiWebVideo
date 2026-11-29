@@ -57,7 +57,7 @@ export interface JobWorkflowState {
   savedAt: number;
   stage: WorkflowStage;
   mode: JobMode;
-  /** Public Linkreel model id. Provider model names remain server-only. */
+  /** Public Linklest model id. Provider model names remain server-only. */
   modelId?: string;
   durationSeconds: number;
   featuresText: string | null;

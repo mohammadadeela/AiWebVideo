@@ -76,34 +76,3 @@ test('generic capture webhook cannot double-grant managed renewal credits', asyn
   assert.match(index, /ensureSubscriptionReceiptGuard\(\)/);
 });
 
-test('Quick Video uses one base price everywhere before checkout fees', async () => {
-  const pricing = await source('../aiwebvideo/src/lib/pricing.ts');
-  const table = await source('../aiwebvideo/src/components/landing/PricingTable.tsx');
-  const paywall = await source('../aiwebvideo/src/components/chat/PaywallModal.tsx');
-  const paypal = await source('src/routes/paypal.ts');
-  const index = await source('src/index.ts');
-  assert.match(paypal, /single8:[^\n]*amountUsd: 5\.99/);
-  assert.match(pricing, /id: \"single8\"[^\n]*amountUsd: 5\.99/);
-  // The pricing page and the paywall read the shared list instead of keeping their own copies.
-  assert.match(table, /from \"@\/lib\/pricing\"/);
-  const options = await source('../aiwebvideo/src/lib/purchaseOptions.ts');
-  assert.match(options, /from "\.\/pricing"/);
-  assert.match(paywall, /from '@\/components\/billing\/PurchaseModal'/);
-  assert.doesNotMatch(table, /amountUsd: \d/);
-  assert.doesNotMatch(paywall, /amountUsd: \d/);
-  assert.match(paypal, /checkoutTotalUsd/);
-  assert.doesNotMatch(index, /applyTemporaryPaymentTestPricing/);
-});
-
-test('checkout UX prewarms payment SDK and keeps hosted fields readable', async () => {
-  const checkout = await source('../aiwebvideo/src/components/billing/SecureCheckoutModal.tsx');
-  assert.match(checkout, /prewarm/);
-  // 16px keeps iPhones from zooming into the field; dark text sits on the white field surface.
-  assert.match(checkout, /fontSize: '16px'/);
-  assert.match(checkout, /color: '#13161d'/);
-  assert.match(checkout, /bg-white/);
-  assert.match(checkout, /buttonColor: 'black'/);
-  assert.match(checkout, /overflow-x-hidden/);
-  assert.match(checkout, /Card details go straight to the payment processor/);
-  assert.doesNotMatch(checkout, /Card data is entered in PayPal-hosted fields/);
-});

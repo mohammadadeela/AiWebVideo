@@ -4,13 +4,28 @@ import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
 import { rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 
 // Plugins (e.g. 'esbuild-plugin-pino') may use `require` to resolve dependencies
 globalThis.require = createRequire(import.meta.url);
 
 const artifactDir = path.dirname(fileURLToPath(import.meta.url));
 
+/** The commit and time of this build, shown by /api/health so the owner can see which version is live. */
+function buildInfo() {
+  let commit = process.env.BUILD_COMMIT || "";
+  if (!commit) {
+    try {
+      commit = execFileSync("git", ["rev-parse", "--short=7", "HEAD"], { cwd: artifactDir, encoding: "utf8" }).trim();
+    } catch {
+      commit = "unknown";
+    }
+  }
+  return { commit, time: new Date().toISOString() };
+}
+
 async function buildAll() {
+  const info = buildInfo();
   const distDir = path.resolve(artifactDir, "dist");
   await rm(distDir, { recursive: true, force: true });
 
@@ -105,6 +120,10 @@ async function buildAll() {
       "electron",
     ],
     sourcemap: "linked",
+    define: {
+      __BUILD_COMMIT__: JSON.stringify(info.commit),
+      __BUILD_TIME__: JSON.stringify(info.time),
+    },
     plugins: [
       // pino relies on workers to handle logging, instead of externalizing it we use a plugin to handle it
       esbuildPluginPino({ transports: ["pino-pretty"] })

@@ -58,6 +58,19 @@ test('no user-facing "AiWebVideo" anywhere in the product', () => {
   assert.deepEqual(offending, [], `Show ${BRAND.name}, not the repository name:\n${offending.join('\n')}`);
 });
 
+test('the previous product name "Linkreel" is gone everywhere people can see', () => {
+  const offending: string[] = [];
+  for (const file of roots.flatMap(files)) {
+    if (!/\.(tsx?|css|html|txt|xml|json|webmanifest|svg)$/.test(file)) continue;
+    readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
+      if (/linkreel/i.test(line)) offending.push(`${path.relative(path.resolve(here, '../..'), file)}:${index + 1}`);
+    });
+  }
+  assert.deepEqual(offending, []);
+  assert.equal(BRAND.name, 'Linklest');
+  assert.equal(BRAND.aiName, 'Linklest');
+});
+
 test('the old domain and inbox appear only in the brand file', () => {
   const brandFile = path.resolve(here, '../src/lib/brand.ts');
   const outside: string[] = [];

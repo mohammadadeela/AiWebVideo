@@ -32,14 +32,17 @@ try {
     name: BRAND.name,
     short_name: BRAND.shortName,
     description: BRAND.tagline,
+    id: '/',
     start_url: '/',
+    scope: '/',
     display: 'standalone',
     background_color: BRAND.colors.paper,
     theme_color: BRAND.colors.paper,
     icons: [
-      { src: BRAND.logo.icon192, sizes: '192x192', type: 'image/png' },
-      { src: BRAND.logo.icon512, sizes: '512x512', type: 'image/png' },
-      { src: BRAND.logo.favicon, sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+      { src: BRAND.logo.icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: BRAND.logo.icon512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: BRAND.logo.favicon, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
     ],
   };
   writeFileSync(path.join(publicDirectory, 'site.webmanifest'), `${JSON.stringify(manifest, null, 2)}\n`);

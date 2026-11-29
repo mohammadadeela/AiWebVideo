@@ -15,6 +15,7 @@ import studioUploadRouter from './studio-upload.js';
 import architectureRouter from './architecture.js';
 import productReferenceRouter from './product-reference.js';
 import eventsRouter from './events.js';
+import linklestRouter from './linklest.js';
 import * as path from 'path';
 import * as fs from 'fs';
 import { Readable } from 'node:stream';
@@ -29,8 +30,11 @@ import { customerCreditPayload } from '../lib/customer-credits.js';
 import { BRAND } from '../lib/brand.js';
 const router = Router();
 
+// The deployed version: the owner opens /api/health after a deploy and checks the commit matches.
+const BUILD_COMMIT = process.env.BUILD_COMMIT || (typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : 'dev');
+const BUILD_TIME = process.env.BUILD_TIME || (typeof __BUILD_TIME__ === 'string' ? __BUILD_TIME__ : '');
 router.get('/health', (_req, res) => {
-  res.json({ status: 'ok', ts: new Date().toISOString() });
+  res.json({ status: 'ok', product: BRAND.name, commit: BUILD_COMMIT, builtAt: BUILD_TIME, ts: new Date().toISOString() });
 });
 
 router.get('/marketing', async (_req, res) => {
@@ -119,6 +123,9 @@ router.get('/assets/:jobId/:filename', async (req, res) => {
     if (!res.headersSent) res.status(502).json({ error: 'Asset storage is temporarily unavailable.' });
   }
 });
+
+// Linklest AI core (one-page chat). Mounted before the legacy wrapper below, which rescales credit numbers.
+router.use(linklestRouter);
 
 router.use((req, res, next) => {
   if (req.path.startsWith('/admin') || req.path.startsWith('/growth')) {

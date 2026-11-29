@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react';
+import { Modal } from './Modal';
+import { Mark } from './Logo';
+import { IconCheck } from '../icons';
+import { setLang, t, useLang, useT, type Lang } from '../i18n';
+import { api, ApiError } from '../api';
+import { closeModal, logout, openModal, toast, useStore } from '../store';
+import { legalDocs } from '../../../../api-server/src/linklest/legal';
+import { BRAND } from '../../lib/brand';
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* Upgrade: Free vs Pro, top-ups, three questions. One recommended option.                                       */
+
+interface Plans {
+  pro: { id: string; price: number; credits: number; videos: number; current: boolean };
+  packs: Array<{ id: string; price: number; credits: number; videos: number }>;
+  firstPurchaseBonus: number;
+}
+
+export function UpgradeModal() {
+  useT();
+  const me = useStore((s) => s.me);
+  const [plans, setPlans] = useState<Plans | null>(null);
+  const [busy, setBusy] = useState('');
+  useEffect(() => {
+    fetch('/api/plans', { credentials: 'same-origin' }).then((r) => r.json()).then(setPlans).catch(() => setPlans(null));
+  }, []);
+
+  const buy = async (id: string) => {
+    if (!me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
+    setBusy(id);
+    try {
+      const response = await fetch('/api/paypal/checkout', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan: id }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { checkoutUrl?: string; error?: string };
+      if (!response.ok || !body.checkoutUrl) throw new ApiError(response.status, 'CHECKOUT', body.error ?? 'error');
+      window.location.href = body.checkoutUrl;
+    } catch {
+      toast(t('errGeneric'));
+      setBusy('');
+    }
+  };
+
+  const free = [t('featStarter', { n: me?.starterCredits ?? 25 }), t('featDaily', { n: 10 }), t('featWatermark')];
+  return (
+    <Modal onClose={closeModal} wide label={t('upgrade')}>
+      <h2 className="modal__title">{t('upgrade')}</h2>
+      <div className="plans">
+        <div className="plan">
+          <div className="plan__name">{t('freePlan')} {!me?.user?.plan || me.user.plan === 'free' ? <span className="tag">{t('current')}</span> : null}</div>
+          <div className="plan__price">$0</div>
+          <ul>{free.map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}</ul>
+        </div>
+        <div className="plan plan--pro">
+          <div className="plan__name">{t('proPlan')} <span className="tag">{plans?.pro.current ? t('current') : t('recommended')}</span></div>
+          <div className="plan__price">${plans?.pro.price ?? '—'}<small>{t('perMonth')}</small></div>
+          <div className="plan__value">{plans ? `${t('credits', { n: plans.pro.credits.toLocaleString() })} · ${t('approxVideos', { n: plans.pro.videos })}` : ''}</div>
+          <ul>
+            {[t('featNoWatermark'), t('featProMode'), t('featVoices'), t('featPriority')].map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}
+          </ul>
+          <button className="btn btn--primary btn--block" disabled={!plans || busy !== '' || plans.pro.current} onClick={() => plans && buy(plans.pro.id)}>{t('getPro')}</button>
+        </div>
+      </div>
+      <div className="section-label">{t('topUps')}</div>
+      <div className="packs">
+        {(plans?.packs ?? []).map((pack) => (
+          <button key={pack.id} className="pack" disabled={busy !== ''} onClick={() => buy(pack.id)}>
+            <strong>${pack.price}</strong>
+            <span>{t('credits', { n: pack.credits.toLocaleString() })}{pack.videos >= 1 ? ` · ${pack.videos === 1 ? t('approxVideo') : t('approxVideos', { n: pack.videos })}` : ''}</span>
+          </button>
+        ))}
+      </div>
+      <div className="faq">
+        <div className="section-label">{t('faq')}</div>
+        <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? 1, video: me?.prices.video[15] ?? 180 })}</p></details>
+        <details><summary>{t('faqCancelQ')}</summary><p>{t('faqCancelA')}</p></details>
+        <details><summary>{t('faqFailQ')}</summary><p>{t('faqFailA')}</p></details>
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* Settings: language, theme, version, sign out.                                                                 */
+
+export type Theme = 'light' | 'dark' | 'system';
+export function applyTheme(theme: Theme) {
+  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#121216' : '#ffffff');
+}
+export function readTheme(): Theme {
+  try { const value = localStorage.getItem('aiwebvideo_theme'); return value === 'dark' || value === 'system' ? value : 'light'; } catch { return 'light'; }
+}
+
+export function SettingsModal() {
+  useT();
+  const lang = useLang();
+  const me = useStore((s) => s.me);
+  const [theme, setTheme] = useState<Theme>(readTheme());
+  const [version, setVersion] = useState('');
+  useEffect(() => { api.health().then((h) => setVersion(h.commit)).catch(() => setVersion('')); }, []);
+  const chooseTheme = (value: Theme) => {
+    setTheme(value);
+    try { localStorage.setItem('aiwebvideo_theme', value); } catch { /* ignore */ }
+    applyTheme(value);
+  };
+  return (
+    <Modal onClose={closeModal} label={t('settings')}>
+      <h2 className="modal__title">{t('settings')}</h2>
+      {me?.user && <div className="settings-row"><span>{t('account')}</span><span style={{ color: 'var(--ink-2)' }}>{me.user.email}</span></div>}
+      <div className="settings-row">
+        <span>{t('language')}</span>
+        <div className="seg">
+          {(['en', 'ar'] as Lang[]).map((value) => (
+            <button key={value} aria-pressed={lang === value} onClick={() => setLang(value)}>{value === 'en' ? 'English' : 'العربية'}</button>
+          ))}
+        </div>
+      </div>
+      <div className="settings-row">
+        <span>{t('theme')}</span>
+        <div className="seg">
+          {(['light', 'dark', 'system'] as Theme[]).map((value) => (
+            <button key={value} aria-pressed={theme === value} onClick={() => chooseTheme(value)}>{t(value)}</button>
+          ))}
+        </div>
+      </div>
+      <div className="settings-row">
+        <span>{t('help')}</span>
+        <a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a>
+      </div>
+      <div className="settings-row">
+        <span style={{ display: 'flex', gap: 12 }}>
+          <button className="link" onClick={() => openModal({ type: 'legal', id: 'terms' })}>{t('terms')}</button>
+          <button className="link" onClick={() => openModal({ type: 'legal', id: 'privacy' })}>{t('privacy')}</button>
+          <button className="link" onClick={() => openModal({ type: 'legal', id: 'refund' })}>{t('refund')}</button>
+        </span>
+        <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>{version ? t('version', { v: version }) : ''}</span>
+      </div>
+      {me?.user && <button className="btn btn--line btn--block" style={{ marginTop: 16 }} onClick={() => void logout()}>{t('logout')}</button>}
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* Legal: same text the server renders at /terms, /privacy and /refund.                                          */
+
+export function LegalModal({ id }: { id: 'terms' | 'privacy' | 'refund' }) {
+  useT();
+  const doc = legalDocs(BRAND.supportEmail)[id];
+  return (
+    <Modal onClose={closeModal} wide label={doc.title}>
+      <div style={{ display: 'grid', placeItems: 'center' }}><Mark size={32} tile /></div>
+      <h2 className="modal__title">{doc.title}</h2>
+      <div className="legal">
+        {doc.sections.map(([heading, body]) => (
+          <section key={heading}><h3>{heading}</h3><p>{body}</p></section>
+        ))}
+        <p style={{ marginTop: 18, color: 'var(--ink-3)', fontSize: 12 }}>{doc.updated}</p>
+      </div>
+    </Modal>
+  );
+}

@@ -35,14 +35,3 @@ test('the automatic reload happens once, then not again for two minutes, so it c
   assert.equal(mayReloadForNewVersion(blocked, t), false, 'blocked storage must never risk a loop');
 });
 
-test('the error screen styles itself, recovers a stale page without wiping drafts, and is wired in', async () => {
-  const boundary = await fe('components/system/AppErrorBoundary.tsx');
-  assert.match(boundary, /isStaleAssetError\(error\)/);
-  assert.match(boundary, /reloadForNewVersion\(\)/);
-  assert.match(boundary, /style=\{page\}/);                                        // inline styles: readable without the stylesheet
-  assert.match(boundary, /A new version is ready/);
-  assert.match(boundary, /onClick=\{\(\) => window\.location\.reload\(\)\}/);       // plain reload for a stale page (no draft wiping)
-  assert.match(await fe('main.tsx'), /installStaleAssetRecovery\(\);/);
-  const app = await readFile(path.resolve(process.cwd(), 'src/app.ts'), 'utf8');
-  assert.match(app, /app\.use\('\/assets', \(_req, res\) => res\.status\(404\)\.type\('text\/plain'\)/);
-});

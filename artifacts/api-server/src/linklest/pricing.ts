@@ -1,0 +1,78 @@
+import { query } from '../lib/pool.js';
+
+/**
+ * Every price the AI core charges, in visible credits, and the free allowances. One fixed price per action, shown
+ * on the button before anything is spent. The owner changes any number in /admin (system_settings
+ * 'linklest_pricing') without a deploy; the defaults below keep >= 70% margin at Gemini list prices
+ * (docs/company/UNIT_ECONOMICS.md), and the admin margin view alerts when real usage says otherwise.
+ */
+export interface LinklestPricing {
+  /** One message in Fast mode (Gemini Flash with light thinking). */
+  chatFast: number;
+  /** One message in Pro mode (the strongest Gemini model, deeper thinking). */
+  chatPro: number;
+  /** Free Fast messages per day for every signed-in account (habit, not a trial). */
+  freeDailyMessages: number;
+  /** Before sign-up: messages per day per visitor, and how many of them may read a link. */
+  guestMessages: number;
+  guestLinkReads: number;
+  /** Generations (Phase 4 tools). */
+  image: number;
+  voice: number;
+}
+
+export const DEFAULT_PRICING: LinklestPricing = {
+  chatFast: 1,
+  chatPro: 4,
+  freeDailyMessages: 10,
+  guestMessages: 6,
+  guestLinkReads: 2,
+  image: 7,
+  voice: 2,
+};
+
+const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
+  chatFast: [0, 50],
+  chatPro: [0, 100],
+  freeDailyMessages: [0, 200],
+  guestMessages: [0, 50],
+  guestLinkReads: [0, 20],
+  image: [0, 500],
+  voice: [0, 500],
+};
+
+/** Merge an admin override onto the defaults; anything missing, non-numeric or out of range keeps the default. */
+export function mergePricing(override: unknown): LinklestPricing {
+  const next: LinklestPricing = { ...DEFAULT_PRICING };
+  if (!override || typeof override !== 'object') return next;
+  for (const key of Object.keys(DEFAULT_PRICING) as Array<keyof LinklestPricing>) {
+    const raw = (override as Record<string, unknown>)[key];
+    const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
+    const [min, max] = LIMITS[key];
+    if (Number.isFinite(value) && value >= min && value <= max) next[key] = Math.round(value);
+  }
+  return next;
+}
+
+let cached: { value: LinklestPricing; at: number } | null = null;
+
+export async function getPricing(): Promise<LinklestPricing> {
+  if (cached && Date.now() - cached.at < 30_000) return cached.value;
+  try {
+    const { rows } = await query<{ value: unknown }>("SELECT value FROM system_settings WHERE key='linklest_pricing' LIMIT 1");
+    cached = { value: mergePricing(rows[0]?.value), at: Date.now() };
+  } catch {
+    cached = { value: { ...DEFAULT_PRICING }, at: Date.now() };
+  }
+  return cached.value;
+}
+
+export function clearPricingCache(): void {
+  cached = null;
+}
+
+export type ChatMode = 'fast' | 'pro';
+
+export function messagePrice(pricing: LinklestPricing, mode: ChatMode): number {
+  return mode === 'pro' ? pricing.chatPro : pricing.chatFast;
+}

@@ -1,0 +1,196 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  LEGACY_REDIRECTS, SITEMAP_PATHS, buildAiSummary, buildRobotsTxt, buildSitemapXml, getSeoPage, isKnownPage, legacyRedirect, renderSeoDocument,
+} from '../src/lib/seo.js';
+import { historyFromMessages } from '../src/routes/linklest.js';
+import { briefFor } from '../src/routes/linklest-render.js';
+import { normalizeStoryboard } from '../src/linklest/tools.js';
+import { parseEvent } from '../../aiwebvideo/src/app/api.js';
+import { safeHref } from '../../aiwebvideo/src/app/markdown.js';
+import { parseRoute } from '../../aiwebvideo/src/app/store.js';
+import { findLink } from '../../aiwebvideo/src/app/components/Composer.js';
+import { groupOf } from '../../aiwebvideo/src/app/components/Sidebar.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const web = path.resolve(here, '../../aiwebvideo');
+const read = (file: string) => readFileSync(path.join(web, file), 'utf8');
+
+// ---------------------------------------------------------------- one page
+
+test('there is one user-facing page: no separate pricing, dashboard, studio, profile or marketing pages', () => {
+  assert.deepEqual(readdirSync(path.join(web, 'src/pages')).sort(), ['AdminPage.tsx'], 'only the internal owner console remains');
+  const main = read('src/main.tsx');
+  assert.match(main, /<App \/>/);
+  assert.match(main, /legacy-admin/);
+  assert.ok(!existsSync(path.join(web, 'src/App.tsx')), 'the old router is gone');
+});
+
+test('the app routes are the chat, a shared result and legal overlays only', () => {
+  assert.deepEqual(parseRoute('/'), { name: 'home' });
+  assert.deepEqual(parseRoute('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), { name: 'chat', id: '0b6f3c1e-1d2a-4f5b-9c7d-112233445566' });
+  assert.deepEqual(parseRoute('/share/AbCdEf123_'), { name: 'share', id: 'AbCdEf123_' });
+  assert.deepEqual(parseRoute('/terms'), { name: 'legal', id: 'terms' });
+  assert.deepEqual(parseRoute('/product-video-generator'), { name: 'home' }, 'SEO entry pages render the same app');
+});
+
+test('every retired page answers with a permanent redirect into the app', () => {
+  for (const old of ['/pricing', '/dashboard', '/profile', '/features', '/how-it-works', '/examples', '/studio', '/studio/project/abc', '/guides/whatever', '/website-video-generator', '/ai-interior-design-generator', '/refund-policy']) {
+    const target = legacyRedirect(old);
+    assert.ok(target, old);
+    assert.ok(isKnownPage(target!), `${old} -> ${target} must be a live page`);
+  }
+  assert.equal(legacyRedirect('/'), null);
+  assert.equal(legacyRedirect('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), null);
+  for (const target of Object.values(LEGACY_REDIRECTS)) assert.ok(isKnownPage(target), target);
+});
+
+test('the app server sends 301s and serves the page with no-cache so a deploy shows at once', () => {
+  const app = readFileSync(path.resolve(here, '../src/app.ts'), 'utf8');
+  assert.match(app, /res\.redirect\(301/);
+  assert.match(app, /'Cache-Control', 'no-cache'/);
+});
+
+// ---------------------------------------------------------------- SEO / GEO
+
+test('entry pages have their own title, description, example and FAQ schema; private routes are noindex', () => {
+  const titles = new Set<string>();
+  for (const pagePath of SITEMAP_PATHS) {
+    const page = getSeoPage(pagePath);
+    assert.ok(page.index, pagePath);
+    assert.ok(page.title.includes('Linklest'), pagePath);
+    assert.ok(page.description.length >= 50 && page.description.length <= 200, `${pagePath} description length`);
+    titles.add(page.title);
+  }
+  assert.equal(titles.size, SITEMAP_PATHS.length, 'titles are unique');
+  assert.equal(getSeoPage('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566').index, false);
+  assert.equal(getSeoPage('/admin').index, false);
+  assert.equal(isKnownPage('/no-such-page'), false);
+});
+
+test('the rendered page carries canonical, schema, the example chip and a collapsed About below the app', () => {
+  const html = '<html lang="en"><head><title>x</title><meta name="description" content="x" /><meta name="robots" content="x" /><link rel="canonical" href="x" /><script id="site-structured-data" type="application/ld+json">{}</script></head><body><div id="root"></div><div id="seo"></div></body></html>';
+  const out = renderSeoDocument(html, getSeoPage('/product-video-generator'), 'https://linklest.com');
+  assert.match(out, /<link rel="canonical" href="https:\/\/linklest\.com\/product-video-generator" \/>/);
+  assert.match(out, /"@type":"FAQPage"/);
+  assert.match(out, /"@type":"SoftwareApplication"/);
+  assert.match(out, /id="page-data"/);
+  assert.match(out, /<details class="about"/);
+  assert.match(out, /<div id="root"><\/div>/, 'the app itself is not replaced');
+  const ar = renderSeoDocument(html, getSeoPage('/ar'), 'https://linklest.com');
+  assert.match(ar, /<html lang="ar" dir="rtl"/);
+  const priv = renderSeoDocument(html, getSeoPage('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), 'https://linklest.com');
+  assert.match(priv, /noindex/);
+  assert.doesNotMatch(priv, /site-structured-data/);
+});
+
+test('robots, sitemap and llms.txt describe the one-page product', () => {
+  const robots = buildRobotsTxt('https://linklest.com');
+  assert.match(robots, /User-agent: OAI-SearchBot/);
+  assert.match(robots, /Disallow: \/c\//);
+  assert.match(robots, /Sitemap: https:\/\/linklest\.com\/sitemap\.xml/);
+  const sitemap = buildSitemapXml('https://linklest.com');
+  assert.match(sitemap, /hreflang="ar"/);
+  assert.doesNotMatch(sitemap, /pricing|dashboard|studio/);
+  const summary = buildAiSummary('https://linklest.com');
+  assert.match(summary, /^# Linklest/);
+  assert.doesNotMatch(summary, /Linkreel|AiWebVideo/i);
+});
+
+// ---------------------------------------------------------------- chat plumbing
+
+test('server-sent events are parsed exactly as sent', () => {
+  assert.deepEqual(parseEvent('event: text_delta\ndata: {"text":"Hi"}'), { event: 'text_delta', data: { text: 'Hi' } });
+  assert.equal(parseEvent('event: x'), null);
+  assert.equal(parseEvent('data: not json'), null);
+});
+
+test('history replays stored provider turns, and starts with the user', () => {
+  const history = historyFromMessages([
+    { role: 'assistant', text: 'orphan', history: null, status: 'done' },
+    { role: 'user', text: 'hi', history: [{ role: 'user', parts: [{ text: 'hi' }] }], status: 'done' },
+    { role: 'assistant', text: 'ok', history: [{ role: 'model', parts: [{ functionCall: { name: 'read_link', args: { url: 'a' } } }] }, { role: 'user', parts: [{ functionResponse: { name: 'read_link', response: {} } }] }, { role: 'model', parts: [{ text: 'ok' }] }], status: 'done' },
+    { role: 'user', text: 'again', history: null, status: 'done' },
+  ]);
+  assert.equal(history[0].role, 'user');
+  assert.equal(history.length, 5);
+  assert.ok(history[1].parts[0].functionCall);
+  assert.ok(history[2].parts[0].functionResponse);
+  assert.equal(history[4].role, 'user');
+  // a failed turn left nothing: the two user messages around it are joined into one turn
+  const joined = historyFromMessages([
+    { role: 'user', text: 'a', history: null, status: 'done' },
+    { role: 'assistant', text: '', history: [], status: 'error' },
+    { role: 'user', text: 'b', history: null, status: 'done' },
+  ]);
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].parts.length, 2);
+});
+
+test('the storyboard becomes the planner brief, scene by scene', () => {
+  const card = normalizeStoryboard({ title: 'Runner', seconds: 15, format: '9:16', voice: true, language: 'ar', scenes: [{ seconds: 5, visual: 'Feet in shoes', onScreen: 'Light', voice: 'خفيف' }] });
+  const brief = briefFor(card);
+  assert.match(brief, /15-second 9:16/);
+  assert.match(brief, /Scene 1 \(5s\): Feet in shoes/);
+  assert.match(brief, /Voiceover language: ar/);
+});
+
+test('links are found with or without https', () => {
+  assert.equal(findLink('make an ad for allbirds.com/products/x please'), 'https://allbirds.com/products/x');
+  assert.equal(findLink('see https://shop.example.com/p?id=1.'), 'https://shop.example.com/p?id=1');
+  assert.equal(findLink('no link here'), null);
+});
+
+test('only http(s) links are clickable in AI answers', () => {
+  assert.equal(safeHref('javascript:alert(1)'), null);
+  assert.equal(safeHref('data:text/html,x'), null);
+  assert.ok(safeHref('https://linklest.com/x'));
+});
+
+test('chats are grouped like ChatGPT: pinned, today, yesterday, previous 7 days, older', () => {
+  const now = new Date('2026-11-29T12:00:00');
+  const at = (iso: string, pinned = false) => ({ id: 'x', title: '', pinned, thumbnail_url: null, updated_at: iso });
+  assert.equal(groupOf(at('2026-11-29T08:00:00'), now), 'today');
+  assert.equal(groupOf(at('2026-11-28T20:00:00'), now), 'yesterday');
+  assert.equal(groupOf(at('2026-11-24T20:00:00'), now), 'week');
+  assert.equal(groupOf(at('2026-10-01T20:00:00'), now), 'older');
+  assert.equal(groupOf(at('2026-10-01T20:00:00', true), now), 'pinned');
+});
+
+// ---------------------------------------------------------------- simplicity and safety in the UI code
+
+test('the UI never injects HTML and keeps one accent colour', () => {
+  const files = readdirSync(path.join(web, 'src/app'), { recursive: true }) as string[];
+  for (const file of files.filter((name) => /\.(tsx?)$/.test(name))) {
+    assert.doesNotMatch(read(path.join('src/app', file)), /dangerouslySetInnerHTML/, file);
+  }
+  const css = read('src/app/styles.css');
+  const accentDefs = css.match(/--accent:\s*#[0-9a-f]{6}/gi) ?? [];
+  assert.equal(accentDefs.length, 2, 'one accent, defined for light and dark');
+});
+
+test('every on-screen word exists in English and Arabic, and labels stay short', async () => {
+  const source = read('src/app/i18n.ts');
+  const en = source.slice(source.indexOf('const en = {'), source.indexOf('export type Key'));
+  const ar = source.slice(source.indexOf('const ar: Record<Key, string> = {'), source.indexOf('const dictionaries'));
+  const keys = (block: string) => [...block.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(keys(ar), keys(en));
+  for (const label of ['newChat', 'login', 'signup', 'upgrade', 'send', 'stop', 'attach', 'share', 'copy']) {
+    const value = en.match(new RegExp(`\\n\\s{2}${label}: '([^']*)'`))?.[1] ?? '';
+    assert.ok(value.split(' ').length <= 3, `${label} label is 1-3 words`);
+  }
+  const tagline = en.match(/tagline: '([^']*)'/)?.[1] ?? '';
+  assert.ok(tagline.split(' ').length <= 6, 'tagline <= 6 words');
+});
+
+test('the composer offers attach, model, mic and one send/stop button; New chat exists once', () => {
+  const composer = read('src/app/components/Composer.tsx');
+  assert.match(composer, /aria-label=\{t\('attach'\)\}/);
+  assert.match(composer, /ModelPicker/);
+  assert.match(composer, /t\('stop'\)/);
+  // New chat lives in the sidebar; the top bar shows its shortcut only while the sidebar is closed (never both).
+  assert.match(read('src/app/App.tsx'), /!sidebar && \(/);
+});

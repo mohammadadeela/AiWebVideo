@@ -4,7 +4,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fetchPhotoForDesign, findNearbyPhotos, isMapillaryId, mapillaryEnabled, rankPhotos, searchBox } from '../src/lib/mapillary.js';
 import { describeTarget } from '../src/lib/studio-direction.js';
-import { EMPTY_SELECTION, selectionToRequest } from '@/lib/siteTarget';
 
 const PLOT = { latitude: 31.9062891, longitude: 35.2067296 };
 const NOW = Date.UTC(2026, 9, 4);
@@ -99,17 +98,6 @@ test('the chosen photo is downloaded at 2048 px by the server; wrong ids, plain 
   assert.equal(await fetchPhotoForDesign('100000000000001', { env, fetcher: notImage }), null);
 });
 
-test('what the page sends: a picked nearby photo is a reference even before a tap, and a tap names its picture', () => {
-  assert.equal(selectionToRequest(EMPTY_SELECTION).nearbyPhotoId, undefined);
-  const picked = { ...EMPTY_SELECTION, source: 'nearby' as const, nearbyId: '100000000000001' };
-  assert.equal(selectionToRequest(picked).nearbyPhotoId, '100000000000001');
-  assert.equal(selectionToRequest(picked).targetSource, undefined);            // nothing tapped yet
-  const tapped = selectionToRequest({ ...picked, kind: 'unit', x: 0.4, y: 0.6 });
-  assert.equal(tapped.targetSource, 'nearby');
-  assert.equal(tapped.streetViewFov, undefined);                              // Street View camera settings do not apply to a photo
-  assert.equal(selectionToRequest({ ...EMPTY_SELECTION, source: 'photo', nearbyId: '100000000000001' }).nearbyPhotoId, undefined);
-});
-
 test('the design brief says the tap was on the nearby street photo, not on Street View', () => {
   const text = describeTarget({ targetKind: 'unit', targetSource: 'nearby', targetX: 0.5, targetY: 0.5, targetMarked: true }).join('\n');
   assert.match(text, /nearby street photo/);
@@ -128,21 +116,3 @@ test('server wiring: the id is validated, the photo is downloaded only by the se
   assert.match(route, /MAPILLARY_ACCESS_TOKEN is not set' \} : \{\}/);            // only the owner is told what is missing
 });
 
-test('the page: ranked grid with a best match, tap on the chosen photo, credit and licence shown, and the token never in page code', async () => {
-  const fe = (file: string) => readFile(path.resolve(process.cwd(), '../aiwebvideo/src', file), 'utf8');
-  const card = await fe('components/chat/SiteStreetView.tsx');
-  assert.match(card, /data-testid="nearby-photos"/);
-  assert.match(card, /Best match/);
-  assert.match(card, /Tap the exact place on the street photo/);
-  assert.match(card, /CC BY-SA 4\.0/);
-  assert.match(card, /Photo\{chosen\.credit \? ` by \$\{chosen\.credit\}` : ""\}/);       // the photographer is credited
-  assert.match(card, /Choose another photo/);
-  assert.match(card, /getNearbyPhotos\(latitude, longitude, controller\.signal\)/);
-  assert.match(card, /if \(!found\.available\) loadNearby\(\)/);                           // only when Google Street View cannot be shown
-  const walk = async (dir: string): Promise<string[]> => (await Promise.all((await readdir(dir, { withFileTypes: true })).map(async (e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]))).flat();
-  for (const file of (await walk(path.resolve(process.cwd(), '../aiwebvideo/src'))).filter((f) => /\.(tsx?|css)$/.test(f))) {
-    const text = await readFile(file, 'utf8');
-    assert.doesNotMatch(text, /graph\.mapillary\.com|access_token=|MLY\|/, file);
-    if (!file.endsWith('SiteStreetView.tsx')) assert.doesNotMatch(text, /MAPILLARY_ACCESS_TOKEN/, file);   // the name appears once, in the owner-only hint
-  }
-});

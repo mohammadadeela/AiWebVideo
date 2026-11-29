@@ -97,14 +97,3 @@ test('studio AI edits reserve credits atomically before the provider runs', asyn
   assert.match(studio, /code === 'INSUFFICIENT_CREDITS' \? 402/);
 });
 
-test('after a plan exists, a signed-in person is never asked to press Generate a second time', async () => {
-  const widget = await fe('components/chat/ChatWidgetBase.tsx');
-  assert.doesNotMatch(widget, /Review the plan once, then start the final generation when you are ready/);
-  assert.match(widget, /a signed-in plan always continues straight into the final generation/);
-});
-
-test('after a finished production the chat checks credits in the browser and the server refuses without them', async () => {
-  const widget = await fe('components/chat/ChatWidgetBase.tsx');
-  assert.match(widget, /const canStartPaidPlanning = await ensureCreditsBeforePaidPlanning\(/);
-  assert.match(widget, /if \(!canStartPaidPlanning\) return;/);
-});

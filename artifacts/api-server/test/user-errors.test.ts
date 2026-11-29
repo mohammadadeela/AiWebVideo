@@ -58,30 +58,6 @@ test('whatever is caught, a customer never reads browser or developer wording', 
   assert.equal(userMessage(new Error('Add at least one photo.')), 'Add at least one photo.');
 });
 
-test('every API call goes through the friendly wrapper and no call can show raw "Failed to fetch"', async () => {
-  const client = await fe('lib/api-client.ts');
-  assert.equal((client.match(/await fetch\(/g) ?? []).length, 1, 'only safeFetch itself calls fetch');
-  assert.match(client, /export async function safeFetch/);
-  assert.match(client, /classifyNetworkError\(error\)/);
-  assert.equal((client.match(/new ApiError\(data\.error \|\|/g) ?? []).length, 0, 'no reply is shown with a blank or generic message');
-  assert.ok((client.match(/failureText\(data, res\.status/g) ?? []).length >= 13);
-  const studio = await fe('lib/studio-api.ts');
-  assert.doesNotMatch(studio, /await fetch\(/);
-  assert.match(studio, /failureText\(data, response\.status, fallback\)/);
-  const widget = await fe('components/chat/ChatWidgetBase.tsx');
-  assert.match(widget, /err\.code\?\.startsWith\("NETWORK_"\)/);
-});
-
-test('the offline banner is mounted once at the app root and reports both directions', async () => {
-  const app = await fe('App.tsx');
-  assert.match(app, /<ConnectionBanner \/>/);
-  const banner = await fe('components/system/ConnectionBanner.tsx');
-  assert.match(banner, /addEventListener\("offline"/);
-  assert.match(banner, /addEventListener\("online"/);
-  assert.match(banner, /role="status"/);
-  assert.match(banner, /Back online/);
-});
-
 test('the real API client turns a dropped connection and empty server replies into plain sentences', async () => {
   // the browser-only settings object does not exist under Node; the client only reads optional keys from it
   (import.meta as unknown as { env?: Record<string, string> }).env ??= {};

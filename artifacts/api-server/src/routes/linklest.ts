@@ -1,0 +1,499 @@
+import { Router, type Request, type Response } from 'express';
+import { randomInt, randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import { setSessionCookie, tryAuth, requireAuth } from '../lib/auth.js';
+import { AppError, sendError } from '../lib/errors.js';
+import { logger } from '../lib/logger.js';
+import { query } from '../lib/pool.js';
+import { saveImageFile } from '../lib/capture.js';
+import { getOperationsSettings } from '../lib/provider-config.js';
+import { createLocalUser, getUserByLocalAuth, recordUserSignIn } from '../lib/queries.js';
+import { sendVerificationCodeEmail, sendWelcomeEmail } from '../lib/mailer.js';
+import { STARTER_CREDITS_DISPLAY } from '../lib/growth-offers.js';
+import { settleGrowthCredits } from './growth.js';
+import { BRAND } from '../lib/brand.js';
+import { chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
+import { getPricing, messagePrice, type ChatMode } from '../linklest/pricing.js';
+import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday } from '../linklest/guest.js';
+import { runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
+import {
+  claimGuestChats, createChat, deleteChat, finishMessage, getChat, getSharedChat, insertMessage, listChats, listMessages,
+  publicMessage, setChatTitle, setFeedback, shareChat, touchChat, updateChat, updateUserMessageHistory, type Owner, type MessageRow,
+} from '../linklest/store.js';
+import type { ChatCard } from '../linklest/cards.js';
+import { videoPrice } from '../linklest/tools.js';
+import renderRouter from './linklest-render.js';
+
+/**
+ * The Linklest API: one conversation endpoint that streams a turn (POST /api/chat), the chat history, the account
+ * state the page needs (GET /api/me) and passwordless sign-in by email code. Mounted before the legacy JSON wrapper
+ * so credit numbers are never rescaled here.
+ */
+const router = Router();
+router.use(renderRouter);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Small in-memory burst limiter (per account or address). Daily allowances live in the database.
+const bursts = new Map<string, number[]>();
+function allowBurst(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const recent = (bursts.get(key) ?? []).filter((at) => now - at < windowMs);
+  if (recent.length >= limit) { bursts.set(key, recent); return false; }
+  recent.push(now);
+  bursts.set(key, recent);
+  if (bursts.size > 5000) for (const [k, v] of bursts) if (!v.some((at) => now - at < windowMs)) bursts.delete(k);
+  return true;
+}
+
+function clientIp(req: Request): string {
+  return req.ip ?? req.socket.remoteAddress ?? 'unknown';
+}
+
+function ownerOf(req: Request, res: Response): Owner {
+  if (req.user) return { userId: req.user.id, guestId: null };
+  return { userId: null, guestId: ensureGuest(req, res) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// GET /api/me — who is here, how many credits, what things cost, the free allowance left.
+
+router.get('/me', tryAuth, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const pricing = await getPricing();
+    const prices = {
+      fast: pricing.chatFast,
+      pro: pricing.chatPro,
+      image: pricing.image,
+      voice: pricing.voice,
+      video: { 8: videoPrice(8, true), 15: videoPrice(15, true), 30: videoPrice(30, true) },
+    };
+    if (req.user) {
+      setSessionCookie(res, req.user.id, req.user.sessionVersion);
+      await settleGrowthCredits(req.user.id).catch((error) => logger.warn({ error }, 'starter credits not settled'));
+      const guestId = readGuest(req);
+      if (guestId) await claimGuestChats(guestId, req.user.id).catch(() => 0);
+      const [credits, usage] = await Promise.all([getVisibleCredits(req.user.id), usageToday([accountKey(req.user.id)])]);
+      res.json({
+        user: { id: req.user.id, email: req.user.email, plan: req.user.plan, isAdmin: req.user.isAdmin },
+        credits,
+        freeMessagesLeft: Math.max(0, pricing.freeDailyMessages - usage.messages),
+        prices,
+      });
+      return;
+    }
+    const guestId = ensureGuest(req, res);
+    const usage = await usageToday([guestId, addressKey(clientIp(req))]);
+    res.json({
+      user: null,
+      credits: 0,
+      guest: {
+        messagesLeft: Math.max(0, pricing.guestMessages - usage.messages),
+        linkReadsLeft: Math.max(0, pricing.guestLinkReads - usage.linkReads),
+      },
+      starterCredits: STARTER_CREDITS_DISPLAY,
+      prices,
+    });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Chats
+
+router.get('/chats', tryAuth, async (req, res) => {
+  try {
+    const owner = req.user ? { userId: req.user.id, guestId: null } : { userId: null, guestId: readGuest(req) };
+    if (!owner.userId && !owner.guestId) { res.json({ chats: [] }); return; }
+    const search = typeof req.query.q === 'string' ? req.query.q : '';
+    res.json({ chats: await listChats(owner, search) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get('/chats/:id', tryAuth, async (req, res) => {
+  try {
+    const owner = req.user ? { userId: req.user.id, guestId: null } : { userId: null, guestId: readGuest(req) };
+    const chat = await getChat(owner, String(req.params.id));
+    if (!chat) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
+    const messages = await listMessages(chat.id);
+    res.json({ chat: { id: chat.id, title: chat.title, pinned: chat.pinned, shareId: chat.share_id }, messages: messages.map(publicMessage) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.patch('/chats/:id', tryAuth, async (req, res) => {
+  try {
+    const body = z.object({ title: z.string().trim().min(1).max(120).optional(), pinned: z.boolean().optional() }).parse(req.body);
+    const owner = req.user ? { userId: req.user.id, guestId: null } : { userId: null, guestId: readGuest(req) };
+    if (!(await updateChat(owner, String(req.params.id), body))) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
+    res.json({ ok: true });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.delete('/chats/:id', tryAuth, async (req, res) => {
+  try {
+    const owner = req.user ? { userId: req.user.id, guestId: null } : { userId: null, guestId: readGuest(req) };
+    if (!(await deleteChat(owner, String(req.params.id)))) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
+    res.json({ ok: true });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post('/chats/:id/share', requireAuth, async (req, res) => {
+  try {
+    const shareId = await shareChat({ userId: req.user!.id, guestId: null }, String(req.params.id));
+    if (!shareId) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
+    res.json({ shareId, url: `/share/${shareId}` });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get('/share/:id', async (req, res) => {
+  try {
+    const shared = await getSharedChat(String(req.params.id));
+    if (!shared) throw new AppError('This link is not available.', 404, 'NOT_FOUND');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.removeHeader('Pragma');
+    res.json({ chat: { title: shared.chat.title }, messages: shared.messages.map(publicMessage) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post('/messages/:id/feedback', tryAuth, async (req, res) => {
+  try {
+    const body = z.object({ value: z.union([z.literal(1), z.literal(-1), z.literal(0)]), reason: z.string().max(500).optional() }).parse(req.body);
+    const owner = req.user ? { userId: req.user.id, guestId: null } : { userId: null, guestId: readGuest(req) };
+    if (!(await setFeedback(owner, String(req.params.id), body.value, body.reason))) throw new AppError('Message not found.', 404, 'NOT_FOUND');
+    res.json({ ok: true });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// POST /api/chat — one streamed turn (Server-Sent Events).
+
+const Attachment = z.object({
+  name: z.string().max(200).default('file'),
+  type: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']),
+  data: z.string().max(14_000_000),
+});
+const ChatBody = z.object({
+  chatId: z.string().uuid().optional(),
+  text: z.string().max(8000).default(''),
+  mode: z.enum(['fast', 'pro']).default('fast'),
+  attachments: z.array(Attachment).max(4).default([]),
+});
+
+function openStream(res: Response) {
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.removeHeader('Pragma');
+  res.flushHeaders?.();
+  return (event: string, data: unknown) => {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+}
+
+/** Rebuild the Gemini conversation from stored messages (last 24, provider history preferred). */
+export function historyFromMessages(messages: Array<Pick<MessageRow, 'role' | 'text' | 'history' | 'status'>>): Content[] {
+  const out: Content[] = [];
+  for (const message of messages.slice(-24)) {
+    const stored = Array.isArray(message.history) ? (message.history as Content[]) : null;
+    if (stored?.length) {
+      out.push(...stored.filter((content) => content && (content.role === 'user' || content.role === 'model') && Array.isArray(content.parts) && content.parts.length));
+    } else if (message.text) {
+      out.push({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.text }] });
+    }
+  }
+  // Gemini needs the conversation to start with the user; neighbouring turns of the same role are joined.
+  while (out.length && out[0].role !== 'user') out.shift();
+  const merged: Content[] = [];
+  for (const content of out) {
+    const last = merged[merged.length - 1];
+    if (last && last.role === content.role) last.parts = [...last.parts, ...content.parts];
+    else merged.push({ role: content.role, parts: [...content.parts] });
+  }
+  return merged;
+}
+
+router.post('/chat', tryAuth, async (req, res) => {
+  let send: ReturnType<typeof openStream> | null = null;
+  try {
+    const body = ChatBody.parse(req.body);
+    const text = body.text.trim();
+    if (!text && !body.attachments.length) throw new AppError('Write a message first.', 400, 'EMPTY');
+    const operations = await getOperationsSettings();
+    if (operations.maintenanceMode && !req.user?.isAdmin) throw new AppError(`${BRAND.name} is being updated. Try again in a few minutes.`, 503, 'MAINTENANCE_MODE');
+    if (process.env.LINKLEST_AI_ENABLED === 'false') throw new AppError('The AI is paused for a moment. Try again shortly.', 503, 'AI_PAUSED');
+
+    const owner = ownerOf(req, res);
+    const ip = clientIp(req);
+    const burstKey = owner.userId ? `u:${owner.userId}` : `ip:${ip}`;
+    if (!allowBurst(burstKey, owner.userId ? 20 : 8, 60_000)) throw new AppError('You are sending messages very quickly. Give it a few seconds.', 429, 'RATE_LIMITED');
+
+    const pricing = await getPricing();
+    const mode: ChatMode = owner.userId ? body.mode : 'fast';
+    const guestKeys = owner.guestId ? [owner.guestId, addressKey(ip)] : [];
+
+    // Chat and the two message rows come first so the page can show them immediately.
+    let chat = body.chatId ? await getChat(owner, body.chatId) : null;
+    if (body.chatId && !chat) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
+    const isNewChat = !chat;
+    chat ??= await createChat(owner, text.slice(0, 60) || 'New chat');
+
+    // Allowance and price. Visitors: a few free messages, then a sign-up card. Accounts: a daily free allowance in
+    // Fast mode, then the fixed price per message, charged once per message and refunded if nothing is produced.
+    let charged = 0;
+    let free = false;
+    let blockedNotice: ChatCard | null = null;
+    if (!owner.userId) {
+      const usage = await usageToday(guestKeys);
+      if (usage.messages >= pricing.guestMessages) blockedNotice = { id: randomUUID(), type: 'notice', kind: 'signup', code: 'guest_messages' };
+    } else if (mode === 'fast') {
+      const usage = await usageToday([accountKey(owner.userId)]);
+      free = usage.messages < pricing.freeDailyMessages;
+    }
+
+    const attachments = await storeAttachments(chat.id, body.attachments);
+    const userMessage = await insertMessage({ chatId: chat.id, role: 'user', text, attachments: attachments.map(({ name, type, url }) => ({ name, type, url })), mode });
+    const assistant = await insertMessage({ chatId: chat.id, role: 'assistant', mode, status: 'streaming' });
+
+    if (owner.userId && !free && !blockedNotice) {
+      const price = messagePrice(pricing, mode);
+      const result = await chargeCredits(owner.userId, price, 'chat', userMessage.id, mode);
+      if (!result.ok) blockedNotice = { id: randomUUID(), type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: result.credits, needed: price };
+      else charged = price;
+    }
+
+    send = openStream(res);
+    send('chat', { chatId: chat.id, title: chat.title, userMessageId: userMessage.id, messageId: assistant.id, isNew: isNewChat });
+
+    if (blockedNotice) {
+      send('card', blockedNotice);
+      await finishMessage(assistant.id, { text: '', thinking: '', thinkingMs: null, cards: [blockedNotice], history: [], model: '', creditsCharged: 0, status: 'done' });
+      await touchChat(chat.id);
+      send('done', { messageId: assistant.id, status: 'done' });
+      res.end();
+      return;
+    }
+
+    const controller = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+
+    // History, and the new message as Gemini sees it (state line + text + files).
+    const previous = (await listMessages(chat.id, 60)).filter((message) => message.id !== userMessage.id && message.id !== assistant.id);
+    const history = historyFromMessages(previous);
+    const credits = owner.userId ? await getVisibleCredits(owner.userId) : 0;
+    const state = owner.userId
+      ? `[context: signed in · ${credits} credits · plan ${req.user!.plan} · ${mode} mode]`
+      : `[context: visitor, not signed in · free account gives ${STARTER_CREDITS_DISPLAY} credits]`;
+    const userParts: Part[] = [{ text: `${state}\n\n${text || '(see attached files)'}` }];
+    for (const file of attachments) userParts.push({ inlineData: { mimeType: file.type, data: file.data } });
+    const storedUser: Content = { role: 'user', parts: [{ text: text || '(see attached files)' }, ...attachments.map((file) => ({ text: `[attached ${file.type.startsWith('image/') ? 'image' : 'file'}: ${file.name}]` }))] };
+    await updateUserMessageHistory(userMessage.id, [storedUser]);
+
+    if (!owner.userId) await countUsage(guestKeys, 'messages');
+    else if (free) await countUsage([accountKey(owner.userId)], 'messages');
+
+    const started = Date.now();
+    let streamedText = '';
+    let result: Awaited<ReturnType<typeof runAgentTurn>> | null = null;
+    let failure: unknown = null;
+    try {
+      result = await runAgentTurn({
+        history,
+        user: { role: 'user', parts: userParts },
+        mode,
+        signal: controller.signal,
+        tools: {
+          signedIn: Boolean(owner.userId),
+          userId: owner.userId,
+          plan: req.user?.plan ?? 'free',
+          pricing,
+          allowLinkRead: async () => {
+            if (owner.userId) return true;
+            const usage = await usageToday(guestKeys);
+            if (usage.linkReads >= pricing.guestLinkReads) return false;
+            await countUsage(guestKeys, 'link_reads');
+            return true;
+          },
+          status: (id, line, done) => send?.('status_step', { id, text: line, done }),
+        },
+        on: {
+          thinking: (delta) => send?.('thinking_delta', { text: delta }),
+          thinkingDone: (ms) => send?.('thinking_done', { ms }),
+          text: (delta) => { streamedText += delta; send?.('text_delta', { text: delta }); },
+          status: (id, line, done) => send?.('status_step', { id, text: line, done }),
+          card: (card) => send?.('card', card),
+          notice: (code) => send?.('status_step', { id: code, text: code, done: true }),
+        },
+      });
+    } catch (error) {
+      failure = error;
+    }
+
+    const stopped = controller.signal.aborted || Boolean(result?.stopped);
+    const produced = Boolean(result?.producedOutput) || Boolean(streamedText);
+    // Charged only for what was produced: nothing shown (error or an immediate Stop) gives the credits back.
+    if (owner.userId && charged && !produced) {
+      await refundCredits(owner.userId, charged, 'chat_refund', userMessage.id, failure ? 'no answer' : 'stopped').catch((error) => logger.error({ error }, 'chat refund failed'));
+      charged = 0;
+    }
+    const status = failure && !produced ? 'error' : stopped ? 'stopped' : 'done';
+    const cards = result?.cards ?? [];
+    await finishMessage(assistant.id, {
+      text: result?.text ?? streamedText,
+      thinking: result?.thinking ?? '',
+      thinkingMs: result?.thinkingMs ?? null,
+      cards,
+      history: result?.contents ?? (streamedText ? [{ role: 'model', parts: [{ text: streamedText }] }] : []),
+      model: result?.model ?? '',
+      creditsCharged: charged,
+      status,
+    });
+    if (result) {
+      await query(
+        `INSERT INTO ai_usage (user_id, guest_id, chat_id, message_id, action, model, input_tokens, output_tokens, thinking_tokens, cost_usd, credits_charged, latency_ms)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [owner.userId, owner.guestId, chat.id, assistant.id, `chat_${mode}`, result.model, result.usage.input, result.usage.output, result.usage.thinking, result.usage.costUsd, charged, Date.now() - started],
+      ).catch((error) => logger.warn({ error }, 'ai_usage insert failed'));
+    }
+
+    if (failure && !produced) {
+      const code = failure instanceof AgentError ? failure.code : 'AI_ERROR';
+      logger.error({ err: failure, chatId: chat.id }, 'chat turn failed');
+      send('error', { code, message: 'ai_failed' });
+    }
+    send('cost', { charged, free, credits: owner.userId ? await getVisibleCredits(owner.userId) : null });
+
+    if (status === 'done' && result) {
+      const extra = await titleAndSuggestions(text, result.text || cards.map((card) => card.type).join(', '), isNewChat);
+      if (extra.title && isNewChat) {
+        await setChatTitle(chat.id, extra.title);
+        send('title', { chatId: chat.id, title: extra.title });
+      }
+      if (extra.suggestions.length) send('suggestions', { items: extra.suggestions });
+      if (extra.usage.costUsd) {
+        await query('INSERT INTO ai_usage (user_id, guest_id, chat_id, message_id, action, model, input_tokens, output_tokens, thinking_tokens, cost_usd) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+          [owner.userId, owner.guestId, chat.id, assistant.id, 'chat_extras', extra.model, extra.usage.input, extra.usage.output, extra.usage.thinking, extra.usage.costUsd]).catch(() => {});
+      }
+    }
+    await touchChat(chat.id);
+    send('done', { messageId: assistant.id, status });
+    res.end();
+  } catch (error) {
+    if (send) {
+      logger.error({ err: error }, 'chat stream error');
+      send('error', { code: error instanceof AppError ? error.code : 'ERROR', message: 'ai_failed' });
+      send('done', { messageId: '', status: 'error' });
+      res.end();
+      return;
+    }
+    sendError(res, error);
+  }
+});
+
+interface StoredAttachment { name: string; type: string; data: string; url: string }
+
+async function storeAttachments(chatId: string, files: Array<z.infer<typeof Attachment>>): Promise<StoredAttachment[]> {
+  const stored: StoredAttachment[] = [];
+  for (const file of files) {
+    const base64 = file.data.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(base64, 'base64');
+    if (!buffer.length || buffer.length > 10 * 1024 * 1024) throw new AppError('A file is too large (10 MB max).', 400, 'FILE_TOO_LARGE');
+    const magic = buffer.subarray(0, 4).toString('hex');
+    const looksRight = file.type === 'application/pdf' ? buffer.subarray(0, 4).toString('ascii') === '%PDF'
+      : file.type === 'image/png' ? magic === '89504e47'
+        : file.type === 'image/jpeg' ? magic.startsWith('ffd8')
+          : file.type === 'image/gif' ? magic === '47494638'
+            : buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+    if (!looksRight) throw new AppError('That file type is not supported.', 400, 'FILE_TYPE');
+    const extension = file.type === 'application/pdf' ? 'pdf' : file.type.split('/')[1].replace('jpeg', 'jpg');
+    const name = `upload-${randomUUID().slice(0, 8)}.${extension}`;
+    const url = await saveImageFile(chatId, name, buffer);
+    stored.push({ name: file.name.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) || name, type: file.type, data: base64, url });
+  }
+  return stored;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Passwordless sign-in: email a 6-digit code, then verify it. Creates the account on first use.
+
+const CODE_TTL_MS = 10 * 60 * 1000;
+
+router.post('/auth/code/request', async (req, res) => {
+  try {
+    const { email } = z.object({ email: z.string().trim().email().max(254) }).parse(req.body);
+    const normalized = email.toLowerCase();
+    if (!allowBurst(`code-ip:${clientIp(req)}`, 8, 10 * 60 * 1000) || !allowBurst(`code-email:${normalized}`, 3, 10 * 60 * 1000)) {
+      throw new AppError('Please wait a minute before asking for another code.', 429, 'RATE_LIMITED');
+    }
+    const existing = await getUserByLocalAuth(normalized);
+    if (!existing) {
+      const operations = await getOperationsSettings();
+      if (!operations.registrationsEnabled) throw new AppError('New sign-ups are paused for a moment.', 503, 'REGISTRATIONS_PAUSED');
+    }
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const codeHash = await bcrypt.hash(code, 10);
+    await query(
+      `INSERT INTO email_login_codes (email, code_hash, expires_at, attempts) VALUES ($1, $2, $3, 0)
+       ON CONFLICT (email) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, created_at = NOW()`,
+      [normalized, codeHash, new Date(Date.now() + CODE_TTL_MS)],
+    );
+    const delivered = await sendVerificationCodeEmail(normalized, code);
+    if (!delivered) throw new AppError('We could not send the email. Try again, or continue with Google.', 503, 'EMAIL_DELIVERY_FAILED');
+    res.json({ sent: true, expiresInSeconds: CODE_TTL_MS / 1000 });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post('/auth/code/verify', async (req, res) => {
+  try {
+    const { email, code } = z.object({ email: z.string().trim().email().max(254), code: z.string().trim().regex(/^\d{6}$/) }).parse(req.body);
+    const normalized = email.toLowerCase();
+    if (!allowBurst(`verify-ip:${clientIp(req)}`, 30, 10 * 60 * 1000)) throw new AppError('Too many tries. Wait a few minutes.', 429, 'RATE_LIMITED');
+    const { rows } = await query<{ code_hash: string; expires_at: Date; attempts: number }>('SELECT code_hash, expires_at, attempts FROM email_login_codes WHERE email = $1', [normalized]);
+    const pending = rows[0];
+    if (!pending || new Date(pending.expires_at).getTime() < Date.now()) throw new AppError('That code expired. Ask for a new one.', 400, 'CODE_EXPIRED');
+    if (pending.attempts >= 5) throw new AppError('Too many wrong codes. Ask for a new one.', 429, 'CODE_LOCKED');
+    if (!(await bcrypt.compare(code, pending.code_hash))) {
+      await query('UPDATE email_login_codes SET attempts = attempts + 1 WHERE email = $1', [normalized]);
+      throw new AppError('That code is not right.', 400, 'CODE_INVALID');
+    }
+    await query('DELETE FROM email_login_codes WHERE email = $1', [normalized]);
+
+    let user = await getUserByLocalAuth(normalized);
+    let created = false;
+    if (!user) {
+      // A passwordless account: the email itself is the proof. A random hash keeps password sign-in closed.
+      user = await createLocalUser(normalized, await bcrypt.hash(randomUUID(), 10), process.env.ADMIN_EMAIL, true);
+      created = true;
+    }
+    if (user.account_status !== 'active') throw new AppError('This account is not available. Contact support.', 403, 'ACCOUNT_SUSPENDED');
+    await recordUserSignIn(user.id, 'email', true);
+    if (created) void sendWelcomeEmail({ to: user.email });
+    setSessionCookie(res, user.id, user.session_version);
+    const guestId = readGuest(req);
+    if (guestId) await claimGuestChats(guestId, user.id).catch(() => 0);
+    res.json({ ok: true, created });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+export default router;

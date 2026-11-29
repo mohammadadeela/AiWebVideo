@@ -1,0 +1,150 @@
+import type { ChatCard } from '../../../api-server/src/linklest/cards';
+
+/** The browser side of the Linklest API. Same-origin, cookie session; nothing secret ever lives in the page. */
+
+export interface Prices {
+  fast: number;
+  pro: number;
+  image: number;
+  voice: number;
+  video: Record<string, number>;
+}
+
+export interface Me {
+  user: { id: string; email: string; plan: string; isAdmin: boolean } | null;
+  credits: number;
+  freeMessagesLeft?: number;
+  guest?: { messagesLeft: number; linkReadsLeft: number };
+  starterCredits?: number;
+  prices: Prices;
+}
+
+export interface ChatSummary { id: string; title: string; pinned: boolean; thumbnail_url: string | null; updated_at: string }
+
+export interface Attachment { name: string; type: string; url?: string; data?: string; preview?: string }
+
+export interface Message {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  thinking: string;
+  thinkingMs: number | null;
+  cards: ChatCard[];
+  attachments: Attachment[];
+  mode?: string | null;
+  credits?: number;
+  status: string;
+  feedback?: number | null;
+  /** Client-only while streaming. */
+  steps?: Array<{ id: string; text: string; done: boolean }>;
+  suggestions?: string[];
+  thinkingLive?: boolean;
+  error?: string;
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...init,
+      headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) },
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'network');
+  }
+  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) throw new ApiError(response.status, String(body.code ?? 'ERROR'), String(body.error ?? 'error'));
+  return body as T;
+}
+
+export const api = {
+  me: () => request<Me>('/api/me'),
+  chats: (q = '') => request<{ chats: ChatSummary[] }>(`/api/chats${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  chat: (id: string) => request<{ chat: { id: string; title: string; pinned: boolean; shareId: string | null }; messages: Message[] }>(`/api/chats/${id}`),
+  updateChat: (id: string, patch: { title?: string; pinned?: boolean }) => request(`/api/chats/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteChat: (id: string) => request(`/api/chats/${id}`, { method: 'DELETE' }),
+  share: (id: string) => request<{ shareId: string; url: string }>(`/api/chats/${id}/share`, { method: 'POST', body: '{}' }),
+  shared: (id: string) => request<{ chat: { title: string }; messages: Message[] }>(`/api/share/${id}`),
+  feedback: (id: string, value: 1 | -1 | 0, reason?: string) => request(`/api/messages/${id}/feedback`, { method: 'POST', body: JSON.stringify({ value, reason }) }),
+  requestCode: (email: string) => request<{ sent: boolean }>('/api/auth/code/request', { method: 'POST', body: JSON.stringify({ email }) }),
+  verifyCode: (email: string, code: string) => request<{ ok: boolean; created: boolean }>('/api/auth/code/verify', { method: 'POST', body: JSON.stringify({ email, code }) }),
+  firebase: (idToken: string) => request('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken }) }),
+  logout: () => request('/api/auth/logout', { method: 'POST', body: '{}' }),
+  health: () => request<{ commit: string; builtAt: string }>('/api/health'),
+  render: (messageId: string, cardId: string, card?: unknown) => request<{ card: ChatCard; credits: number }>('/api/chat/render', { method: 'POST', body: JSON.stringify({ messageId, cardId, card }) }),
+  renderStatus: (messageId: string, cardId: string) => request<{ card: ChatCard; video?: ChatCard }>(`/api/chat/render/${messageId}/${cardId}`),
+  linkPreview: (url: string) => request<{ host: string; title: string; image: string }>(`/api/link-preview?url=${encodeURIComponent(url)}`),
+};
+
+export type StreamEvent = { event: string; data: Record<string, unknown> };
+
+/**
+ * POST /api/chat and read the Server-Sent Events as they arrive. Abort the signal to stop: the server keeps what
+ * was produced and charges only for that.
+ */
+export async function streamChat(
+  body: { chatId?: string; text: string; mode: 'fast' | 'pro'; attachments: Array<{ name: string; type: string; data: string }> },
+  onEvent: (event: StreamEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch('/api/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') return;
+    throw new ApiError(0, 'NETWORK', 'network');
+  }
+  if (!response.ok || !response.body) {
+    const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(response.status, String(payload.code ?? 'ERROR'), String(payload.error ?? 'error'));
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let boundary = buffer.indexOf('\n\n');
+      while (boundary !== -1) {
+        const chunk = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const parsed = parseEvent(chunk);
+        if (parsed) onEvent(parsed);
+        boundary = buffer.indexOf('\n\n');
+      }
+    }
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') throw new ApiError(0, 'NETWORK', 'network');
+  }
+}
+
+export function parseEvent(chunk: string): StreamEvent | null {
+  let event = 'message';
+  const data: string[] = [];
+  for (const line of chunk.split('\n')) {
+    if (line.startsWith('event:')) event = line.slice(6).trim();
+    else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+  }
+  if (!data.length) return null;
+  try {
+    return { event, data: JSON.parse(data.join('\n')) as Record<string, unknown> };
+  } catch {
+    return null;
+  }
+}

@@ -1,17 +1,19 @@
-import './lib/safeStorage';   // first: a blocked localStorage must never be able to crash the page
+import './lib/safeStorage'; // first: a blocked localStorage must never be able to crash the page
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-
-import App from './App';
-import { installDragScroll } from './lib/dragScroll';
 import { installStaleAssetRecovery } from './lib/staleAssets';
+import { App } from './app/App';
+import './app/styles.css';
 
-import './index.css';
-import './finished-chat-compact.css';
-import './generation-canvas-overrides.css';
-import './app.css';
-
-installDragScroll();
 // After a new deploy an old tab cannot find its renamed files: load the new version once instead of failing.
 installStaleAssetRecovery();
 
-createRoot(document.getElementById('root')!).render(<App />);
+// The owner's admin console keeps its own screen and styles (loaded only at /admin).
+const LegacyAdmin = lazy(() => import('./legacy-admin'));
+const isAdmin = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    {isAdmin ? <Suspense fallback={null}><LegacyAdmin /></Suspense> : <App />}
+  </StrictMode>,
+);

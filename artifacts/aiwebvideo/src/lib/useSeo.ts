@@ -115,7 +115,7 @@ export function useSeo(options: {
   faq?: ReadonlyArray<readonly [string, string]>;
 }) {
   useEffect(() => {
-    // A title that already carries the brand (the homepage starts with it) is used as it is: never "... | Linkreel | Linkreel".
+    // A title that already carries the brand (the homepage starts with it) is used as it is: never "... | Linklest | Linklest".
     const fullTitle = options.title.includes(SITE_NAME) ? options.title : `${options.title} | ${SITE_NAME}`;
     document.title = fullTitle;
     setMeta('name', 'description', options.description);

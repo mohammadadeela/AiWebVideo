@@ -19,11 +19,3 @@ test('the assistant streams server-written status lines, then the checked turn',
   assert.doesNotMatch(route, /thoughtSignature|includeThoughts|thinkingConfig/);
 });
 
-test('the composer shows the live lines and falls back to plain JSON from an older server', async () => {
-  const client = await read('../aiwebvideo/src/lib/api-client.ts');
-  assert.match(client, /\/api\/assistant\/chat\?stream=1/);
-  assert.match(client, /Accept: 'text\/event-stream'/);
-  assert.match(client, /if \(!res\.ok \|\| !type\.includes\('text\/event-stream'\) \|\| !res\.body\)/);
-  const form = await read('../aiwebvideo/src/components/chat/WebsiteBriefForm.tsx');
-  assert.match(form, /\(step\) => setThread\(/);
-});

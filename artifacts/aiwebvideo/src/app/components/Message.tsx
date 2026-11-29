@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'react';
+import type { Message } from '../api';
+import { Markdown } from '../markdown';
+import { Mark } from './Logo';
+import { Card } from './Cards';
+import { IconCheck, IconChevron, IconCopy, IconFile, IconRetry, IconThumbDown, IconThumbUp } from '../icons';
+import { t, useT, type Key } from '../i18n';
+import { rate, regenerate, send, toast, useStore } from '../store';
+
+/** Status lines arrive as codes from the server (read:host, unreadable:host, fallback) and are worded here. */
+function stepText(code: string, done: boolean): string {
+  const [kind, ...rest] = code.split(':');
+  const host = rest.join(':');
+  if (kind === 'read') return t(done ? 'read' : 'reading', { host });
+  if (kind === 'unreadable') return t('unreadable', { host });
+  if (kind === 'fallback') return t('fallback');
+  return code;
+}
+
+function Thinking({ message }: { message: Message }) {
+  useT();
+  const live = Boolean(message.thinkingLive) && message.status === 'streaming';
+  const [open, setOpen] = useState(false);
+  const hasText = Boolean(message.thinking);
+  if (!live && !hasText) return null;
+  const seconds = message.thinkingMs ? Math.max(1, Math.round(message.thinkingMs / 1000)) : null;
+  return (
+    <div className="think">
+      <button className="think__head" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!hasText}>
+        <Mark size={18} thinking={live} />
+        <span className={live ? 'think__live' : ''}>{live ? t('thinking') : seconds ? t('thoughtFor', { n: seconds }) : t('thinking').replace('…', '')}</span>
+        {hasText && <IconChevron size={16} className="chev" />}
+      </button>
+      {open && hasText && <div className="think__body" dir="auto">{message.thinking}</div>}
+    </div>
+  );
+}
+
+function Steps({ message }: { message: Message }) {
+  useT();
+  if (!message.steps?.length) return null;
+  return (
+    <ul className="steps" aria-live="polite">
+      {message.steps.map((step) => (
+        <li key={step.id} className={`step ${step.done ? 'step--done' : ''}`}>
+          <span className="step__dot">{step.done ? <IconCheck size={15} /> : <i />}</span>
+          <span dir="auto">{stepText(step.text, step.done)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function UserMessage({ message }: { message: Message }) {
+  return (
+    <div className="msg msg--user">
+      {message.attachments?.length > 0 && (
+        <div className="msg__files">
+          {message.attachments.map((file, index) => {
+            const src = file.preview || file.url;
+            return file.type.startsWith('image/') && src
+              ? <img key={index} src={src} alt={file.name} loading="lazy" />
+              : <span key={index} className="file-pill"><IconFile size={16} />{file.name}</span>;
+          })}
+        </div>
+      )}
+      {message.text && <div className="bubble" dir="auto">{message.text}</div>}
+    </div>
+  );
+}
+
+export function AssistantMessage({ message, last, readOnly = false }: { message: Message; last: boolean; readOnly?: boolean }) {
+  useT();
+  const streaming = message.status === 'streaming';
+  const anyStreaming = useStore((s) => s.streaming);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer); }, [copied]);
+  const waiting = streaming && !message.text && !message.cards.length && !message.thinking && !message.steps?.length;
+
+  return (
+    <div className={`msg msg--assistant ${last ? 'msg--last' : ''}`} aria-busy={streaming}>
+      {waiting ? (
+        <div className="think"><span className="think__head"><Mark size={18} thinking /><span className="think__live">{t('thinking')}</span></span></div>
+      ) : <Thinking message={message} />}
+      <Steps message={message} />
+      {message.cards.filter((card) => card.type === 'link').map((card) => <Card key={card.id} card={card} messageId={message.id} readOnly={readOnly} />)}
+      {message.text && (
+        <div className={streaming && !message.cards.length ? 'cursor-wrap' : ''} dir="auto">
+          <Markdown text={message.text} />
+        </div>
+      )}
+      {message.cards.filter((card) => card.type !== 'link').map((card) => <Card key={card.id} card={card} messageId={message.id} readOnly={readOnly} />)}
+      {message.error && (
+        <div className="msg__error" role="alert">
+          {t(message.error as Key)}
+          {!readOnly && <button className="btn btn--line btn--sm" onClick={() => regenerate(message.id)} disabled={anyStreaming}>{t('retry')}</button>}
+        </div>
+      )}
+      {!readOnly && !streaming && (message.text || message.cards.length > 0) && (
+        <div className="msg__actions">
+          {message.text && (
+            <button className="icon-btn icon-btn--sm" aria-label={t('copy')} title={copied ? t('copied') : t('copy')}
+              onClick={async () => { try { await navigator.clipboard.writeText(message.text); setCopied(true); } catch { toast(t('errGeneric')); } }}>
+              {copied ? <IconCheck size={17} /> : <IconCopy size={17} />}
+            </button>
+          )}
+          {last && <button className="icon-btn icon-btn--sm" aria-label={t('regenerate')} title={t('regenerate')} disabled={anyStreaming} onClick={() => regenerate(message.id)}><IconRetry size={17} /></button>}
+          <button className="icon-btn icon-btn--sm" aria-label={t('good')} title={t('good')} aria-pressed={message.feedback === 1} onClick={() => void rate(message.id, 1)}>
+            <IconThumbUp size={17} fill={message.feedback === 1 ? 'currentColor' : 'none'} />
+          </button>
+          <button className="icon-btn icon-btn--sm" aria-label={t('bad')} title={t('bad')} aria-pressed={message.feedback === -1} onClick={() => void rate(message.id, -1)}>
+            <IconThumbDown size={17} fill={message.feedback === -1 ? 'currentColor' : 'none'} />
+          </button>
+        </div>
+      )}
+      {!readOnly && last && !streaming && message.suggestions && message.suggestions.length > 0 && (
+        <div className="chips">
+          {message.suggestions.map((item) => <button key={item} className="chip" dir="auto" onClick={() => void send(item)}>{item}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}

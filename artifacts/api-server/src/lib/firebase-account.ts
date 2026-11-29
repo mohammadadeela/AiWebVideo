@@ -1,6 +1,6 @@
 import { BRAND } from './brand.js';
 /**
- * Decides which Linkreel account a verified Google/GitHub/Facebook sign-in belongs to.
+ * Decides which account a verified Google/GitHub/Facebook sign-in belongs to.
  *
  * The users table has TWO unique keys (firebase_uid and email). Matching on only one of them made a
  * returning person crash into the other: a customer who first signed up with email + password and later

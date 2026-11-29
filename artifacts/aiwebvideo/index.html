@@ -2,25 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>%BRAND_NAME%: turn any link into a video with AI</title>
-    <meta
-      name="description"
-      content="Paste a website, product page or map link and %BRAND_NAME% turns it into a finished AI video or image set. Free to try, no card needed."
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>%BRAND_NAME%: paste a link, get a video</title>
+    <meta name="description" content="%BRAND_DESCRIPTION%" />
     <meta name="robots" content="index, follow" />
-    <meta
-      name="googlebot"
-      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
-    />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="application-name" content="%BRAND_NAME%" />
     <meta name="apple-mobile-web-app-title" content="%BRAND_NAME%" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="canonical" href="%SITE_URL%/" />
-    <meta property="og:title" content="%BRAND_NAME%: turn any link into a video with AI" />
-    <meta
-      property="og:description"
-      content="Paste a website, product page or map link and get a finished AI video or image set."
-    />
+    <link rel="alternate" hreflang="en" href="%SITE_URL%/" />
+    <link rel="alternate" hreflang="ar" href="%SITE_URL%/ar" />
+    <meta property="og:title" content="%BRAND_NAME%: paste a link, get a video" />
+    <meta property="og:description" content="%BRAND_DESCRIPTION%" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="%BRAND_NAME%" />
     <meta property="og:url" content="%SITE_URL%/" />
@@ -28,56 +22,42 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="%BRAND_NAME%: turn any link into a video with AI" />
-    <meta
-      name="twitter:description"
-      content="Paste a website, product page or map link and get a finished AI video or image set."
-    />
+    <meta name="twitter:title" content="%BRAND_NAME%: paste a link, get a video" />
+    <meta name="twitter:description" content="%BRAND_DESCRIPTION%" />
     <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
-    <meta name="theme-color" content="#FFFFFF" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="color-scheme" content="light dark" />
     <script>
-      try { if (localStorage.getItem("aiwebvideo_theme") === "dark") document.documentElement.setAttribute("data-theme", "dark"); } catch (e) {}
+      try {
+        var theme = localStorage.getItem("aiwebvideo_theme");
+        if (theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.setAttribute("data-theme", "dark");
+        var lang = localStorage.getItem("aiwebvideo_lang");
+        if (lang === "ar") { document.documentElement.lang = "ar"; document.documentElement.dir = "rtl"; }
+      } catch (e) {}
     </script>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="/fonts/inter-regular.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/fonts/inter-semibold.woff" as="font" type="font/woff" crossorigin />
     <script id="site-structured-data" type="application/ld+json">
       {"@context":"https://schema.org","@graph":[
-        {"@type":"WebSite","@id":"%SITE_URL%/#website","url":"%SITE_URL%/","name":"%BRAND_NAME%","publisher":{"@id":"%SITE_URL%/#organization"}},
         {"@type":"Organization","@id":"%SITE_URL%/#organization","name":"%BRAND_NAME%","url":"%SITE_URL%/","logo":{"@type":"ImageObject","url":"%SITE_URL%/icon-512.png","width":512,"height":512}},
-        {"@type":"SoftwareApplication","@id":"%SITE_URL%/#application","name":"%BRAND_NAME%","applicationCategory":"MultimediaApplication","operatingSystem":"Web","url":"%SITE_URL%/","description":"%BRAND_DESCRIPTION%","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free starter credits, no card needed"},"publisher":{"@id":"%SITE_URL%/#organization"}}
+        {"@type":"WebSite","@id":"%SITE_URL%/#website","url":"%SITE_URL%/","name":"%BRAND_NAME%","publisher":{"@id":"%SITE_URL%/#organization"}},
+        {"@type":"SoftwareApplication","@id":"%SITE_URL%/#application","name":"%BRAND_NAME%","applicationCategory":"MultimediaApplication","operatingSystem":"Web","url":"%SITE_URL%/","description":"%BRAND_DESCRIPTION%","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"%SITE_URL%/#organization"}}
       ]}
     </script>
-
-    <style id="seo-initial-style">
-      html{background:#fff}
-      html[data-theme=dark]{background:#0f1218}
-      .seo-initial{min-height:100vh;background:#fff;color:#0d0d0d;font-family:Geist,system-ui,sans-serif;padding:72px 20px}
-      .seo-initial__inner{max-width:920px;margin:0 auto}
-      .seo-initial__eyebrow{font-size:14px;color:#74747e;margin:0 0 18px}
-      .seo-initial h1{font-family:Geist,system-ui,sans-serif;font-size:clamp(2.4rem,7vw,4.75rem);line-height:1;letter-spacing:-.045em;margin:0 0 22px}
-      .seo-initial__intro{max-width:760px;color:#55555e;font-size:17px;line-height:1.7;margin-bottom:44px}
-      .seo-initial section,.seo-initial nav{border-top:1px solid rgba(13,13,13,.1);padding:26px 0}
-      .seo-initial h2{font-size:22px;margin:0 0 10px}
-      .seo-initial h3{font-size:15px;margin:18px 0 6px}
-      .seo-initial p{color:#55555e;line-height:1.7}
-      .seo-initial ul{display:flex;flex-wrap:wrap;gap:10px;padding:0;list-style:none}
-      .seo-initial a{color:#3d6bf0;text-decoration:none}
-      .seo-initial__cta a{display:inline-block;margin-top:12px;padding:12px 18px;border-radius:999px;color:#fff;background:#0d0d0d;font-weight:600}
+    <style>
+      html,body{background:#fff;margin:0}
+      html[data-theme=dark],html[data-theme=dark] body{background:#121216}
+      #root:empty{height:100vh}
     </style>
   </head>
   <body>
     <div id="root"></div>
-    <noscript>%BRAND_NAME% turns website links, product pages, map locations and photos into AI videos and images. Enable JavaScript to create yours.</noscript>
+    <div id="seo"></div>
+    <noscript>%BRAND_NAME%: %BRAND_DESCRIPTION% Enable JavaScript to start.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

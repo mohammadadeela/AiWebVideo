@@ -1,6 +1,6 @@
 import { BRAND } from './brand.js';
 /**
- * The Linkreel assistant: turns what a person writes ("a 15 second vertical ad for mystore.com with an Arabic
+ * The legacy assistant: turns what a person writes ("a 15 second vertical ad for mystore.com with an Arabic
  * voice") into a production plan the site can start. Everything here is pure, so it is tested without a model.
  *
  * The model only PROPOSES. Every value is checked and clamped here before it reaches the browser, and the

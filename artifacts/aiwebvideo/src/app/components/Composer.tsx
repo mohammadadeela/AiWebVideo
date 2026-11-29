@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from 'react';
+import { IconCheck, IconChevron, IconClose, IconFile, IconMic, IconPlus, IconSend, IconStop } from '../icons';
+import { t, useLang, useT } from '../i18n';
+import { Menu, useMenu } from './Menu';
+import { api } from '../api';
+import { send, setMode, stop, toast, useStore, type OutgoingFile } from '../store';
+
+/** The first web address in a text (with or without https://). */
+export function findLink(text: string): string | null {
+  const match = text.match(/\bhttps?:\/\/[^\s<>"']+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|ai|app|shop|store|me|sa|ae|eg|ps|jo|uk|de|fr|es|it|tr|in|us|ca|au|qa|kw|bh|om|ma|tn|dz|iq|lb|sy|ly|sd|ye)(?:\/[^\s<>"']*)?/i);
+  if (!match) return null;
+  const raw = match[0].replace(/[.,;:!?)]+$/, '');
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+}
+
+const MAX_FILES = 4;
+
+/** Photos are resized in the browser (max 1600 px, JPEG) so they upload fast on phones; PDFs are sent as-is. */
+async function prepareFile(file: File): Promise<OutgoingFile> {
+  const isImage = /^image\/(jpeg|png|webp|gif)$/.test(file.type);
+  if (!isImage && file.type !== 'application/pdf') throw new Error('type');
+  if (file.size > 20 * 1024 * 1024) throw new Error('size');
+  if (!isImage || file.type === 'image/gif') {
+    if (file.size > 9 * 1024 * 1024) throw new Error('size');
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+    return { name: file.name, type: file.type, data, preview: isImage ? `data:${file.type};base64,${data}` : '' };
+  }
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const url = canvas.toDataURL('image/jpeg', 0.86);
+  return { name: file.name.replace(/\.\w+$/, '.jpg'), type: 'image/jpeg', data: url.split(',')[1] ?? '', preview: url };
+}
+
+type SpeechCtor = new () => { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+const Speech: SpeechCtor | undefined = typeof window !== 'undefined'
+  ? ((window as unknown as { SpeechRecognition?: SpeechCtor; webkitSpeechRecognition?: SpeechCtor }).SpeechRecognition
+    ?? (window as unknown as { webkitSpeechRecognition?: SpeechCtor }).webkitSpeechRecognition)
+  : undefined;
+
+function ModelPicker() {
+  useT();
+  const mode = useStore((s) => s.mode);
+  const prices = useStore((s) => s.me?.prices);
+  const menu = useMenu();
+  const options = [
+    { id: 'fast' as const, name: t('fast'), desc: t('modelFastDesc'), cost: prices?.fast ?? 1 },
+    { id: 'pro' as const, name: t('pro'), desc: t('modelProDesc'), cost: prices?.pro ?? 4 },
+  ];
+  return (
+    <div className="model" ref={menu.ref}>
+      <button className="model__btn" aria-haspopup="menu" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}>
+        Linklest {mode === 'pro' ? t('pro') : t('fast')} <IconChevron size={16} />
+      </button>
+      {menu.open && (
+        <Menu style={{ bottom: 40, insetInlineStart: 0, minWidth: 300 }}>
+          {options.map((option) => (
+            <button key={option.id} role="menuitemradio" aria-checked={mode === option.id} className="model__item menu__item" style={{ height: 'auto' }}
+              onClick={() => { menu.setOpen(false); setMode(option.id); }}>
+              <span className="model__name">Linklest {option.name}{mode === option.id && <IconCheck size={15} className="model__check" />}</span>
+              <span className="model__desc">{option.desc}</span>
+              <span className="model__cost">{option.cost === 1 ? t('modeCost', { n: 1 }) : t('modeCostMany', { n: option.cost })}</span>
+            </button>
+          ))}
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
+  useT();
+  const lang = useLang();
+  const streaming = useStore((s) => s.streaming);
+  const draft = useStore((s) => s.draft);
+  const draftVersion = useStore((s) => s.draftVersion);
+  const [text, setText] = useState('');
+  const [files, setFiles] = useState<OutgoingFile[]>([]);
+  const [drag, setDrag] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [preview, setPreview] = useState<{ url: string; host: string; title: string; image: string } | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const recognition = useRef<InstanceType<SpeechCtor> | null>(null);
+
+  // A suggestion chip or an entry page fills the box.
+  useEffect(() => {
+    if (draftVersion === 0) return;
+    setText(draft);
+    requestAnimationFrame(() => {
+      area.current?.focus();
+      const length = area.current?.value.length ?? 0;
+      area.current?.setSelectionRange(length, length);
+    });
+  }, [draft, draftVersion]);
+
+  // Grow with the text.
+  useEffect(() => {
+    const node = area.current;
+    if (!node) return;
+    node.style.height = 'auto';
+    node.style.height = `${Math.min(node.scrollHeight, 220)}px`;
+  }, [text]);
+
+  // "/" focuses the box from anywhere.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (event.key === '/' && !/INPUT|TEXTAREA/.test(target.tagName) && !target.isContentEditable) { event.preventDefault(); area.current?.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Link chip: host at once, then the page title when the server has read it.
+  const link = findLink(text);
+  useEffect(() => {
+    if (!link) { setPreview(null); return; }
+    let host = '';
+    try { host = new URL(link).hostname.replace(/^www\./, ''); } catch { setPreview(null); return; }
+    setPreview((current) => (current?.url === link ? current : { url: link, host, title: '', image: '' }));
+    const timer = setTimeout(() => {
+      api.linkPreview(link).then((data) => setPreview((current) => (current?.url === link ? { url: link, host: data.host || host, title: data.title, image: data.image } : current))).catch(() => null);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [link]);
+
+  const addFiles = async (list: FileList | File[]) => {
+    const incoming = Array.from(list).slice(0, MAX_FILES - files.length);
+    for (const file of incoming) {
+      try {
+        const prepared = await prepareFile(file);
+        setFiles((current) => (current.length >= MAX_FILES ? current : [...current, prepared]));
+      } catch (error) {
+        toast(t((error as Error).message === 'size' ? 'errFileSize' : 'errFileType'));
+      }
+    }
+  };
+
+  const submit = () => {
+    if (streaming || (!text.trim() && !files.length)) return;
+    recognition.current?.stop();
+    void send(text, files);
+    setText('');
+    setFiles([]);
+    setPreview(null);
+  };
+
+  const toggleMic = () => {
+    if (!Speech) return;
+    if (listening) { recognition.current?.stop(); return; }
+    const rec = new Speech();
+    rec.lang = lang === 'ar' ? 'ar' : 'en-US';
+    rec.interimResults = true;
+    rec.continuous = false;
+    const base = text ? `${text.trimEnd()} ` : '';
+    rec.onresult = (event) => {
+      const said = Array.from(event.results).map((result) => result[0]?.transcript ?? '').join('');
+      setText(base + said);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recognition.current = rec;
+    setListening(true);
+    rec.start();
+  };
+
+  const canSend = Boolean(text.trim() || files.length);
+
+  return (
+    <div className="composer-wrap">
+      <div className={`composer ${drag ? 'composer--drag' : ''}`}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDrag(false);
+          if (e.dataTransfer.files.length) { void addFiles(e.dataTransfer.files); return; }
+          const dropped = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+          if (dropped) setText((current) => `${current ? `${current.trimEnd()} ` : ''}${dropped.trim()}`);
+        }}>
+        {preview && (
+          <div className="link-chip" title={preview.url}>
+            {preview.image ? <img src={preview.image} alt="" referrerPolicy="no-referrer" /> : <span className="fav">{preview.host.slice(0, 1).toUpperCase()}</span>}
+            <span>{preview.title || preview.host}</span>
+          </div>
+        )}
+        {files.length > 0 && (
+          <div className="composer__files">
+            {files.map((file, index) => (
+              <div key={index} className="composer__file">
+                {file.preview ? <img src={file.preview} alt={file.name} /> : <span className="file-pill"><IconFile size={16} />{file.name}</span>}
+                <button className="x" aria-label={t('delete')} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}><IconClose size={12} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+        <textarea ref={area} rows={1} value={text} autoFocus={autoFocus} dir="auto"
+          placeholder={t('placeholder')} aria-label={t('placeholder')} maxLength={8000}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void addFiles(e.clipboardData.files); } }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }} />
+        <div className="composer__bar">
+          <button className="icon-btn" onClick={() => fileInput.current?.click()} aria-label={t('attach')} title={t('attach')} disabled={files.length >= MAX_FILES}><IconPlus /></button>
+          <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+            onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ''; }} />
+          <ModelPicker />
+          <span className="composer__spacer" />
+          {Speech && !streaming && (
+            <button className={`icon-btn ${listening ? 'mic--live' : ''}`} onClick={toggleMic} aria-label={t('mic')} title={t('mic')} aria-pressed={listening}><IconMic /></button>
+          )}
+          {streaming ? (
+            <button className="send send--stop" onClick={stop} aria-label={t('stop')} title={t('stop')}><IconStop size={18} /></button>
+          ) : (
+            <button className="send" onClick={submit} disabled={!canSend} aria-label={t('send')} title={t('send')}><IconSend size={18} /></button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

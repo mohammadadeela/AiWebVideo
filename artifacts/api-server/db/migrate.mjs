@@ -22,6 +22,10 @@ const studioSql = await readFile(
   fileURLToPath(new URL('./studio.sql', import.meta.url)),
   'utf8',
 );
+const linklestSql = await readFile(
+  fileURLToPath(new URL('./linklest.sql', import.meta.url)),
+  'utf8',
+);
 
 const client = new pg.Client({
   connectionString: process.env.DATABASE_URL,
@@ -49,6 +53,14 @@ try {
   await client.query(sql);
   await client.query(managedSubscriptionsSql);
   await client.query(studioSql);
+  // Count accounts and credits before and after the Linklest tables are added: the migration must not change them.
+  const before = (await client.query('SELECT COUNT(*)::int users, COALESCE(SUM(credits_balance),0)::bigint credits FROM users')).rows[0];
+  await client.query(linklestSql);
+  const after = (await client.query('SELECT COUNT(*)::int users, COALESCE(SUM(credits_balance),0)::bigint credits FROM users')).rows[0];
+  console.log(`Accounts: ${before.users} -> ${after.users}; internal credits: ${before.credits} -> ${after.credits}`);
+  if (before.users !== after.users || String(before.credits) !== String(after.credits)) {
+    throw new Error('Safety stop: the Linklest migration changed account or credit totals.');
+  }
 
   // Fail deployment before restarting the application if a legacy database
   // still cannot satisfy the exact columns used by account/billing queries.

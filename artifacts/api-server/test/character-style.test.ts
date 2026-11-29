@@ -125,23 +125,3 @@ test('the video model gets the same rules, and the customer\'s words, in the fin
   assert.ok(!prompt.includes('CINEMATIC BRAND FILM — FULLY AI-GENERATED'));
 });
 
-test('the style is offered everywhere it must be, and accepted everywhere it is validated', async () => {
-  const root = path.resolve(process.cwd(), '..');
-  const read = (file: string) => readFile(path.join(root, file), 'utf8');
-  const types = await read('api-server/src/types.ts');
-  assert.match(types, /\| "character"/);
-  const jobs = await read('api-server/src/routes/jobs.ts');
-  assert.equal((jobs.match(/"character",/g) ?? []).length, 3, 'planning, rendering and saved-workflow validation');
-  const gemini = await read('api-server/src/lib/gemini.ts');
-  assert.match(gemini, /'linkedin',\n  'character',/);                                            // generative video modes
-  const ui = await read('aiwebvideo/src/components/chat/WebsiteBriefForm.tsx');
-  assert.match(ui, /"linkedin" \| "demo" \| "character"/);
-  assert.match(ui, /\{ mode: "character", label: "Character story", helper: "Someone uses your site", icon: UserRound/);
-  const shared = await read('aiwebvideo/src/components/chat/types.ts');
-  assert.match(shared, /\| "character"/);
-  assert.match(shared, /\{ label: "Character Story", mode: "character" \}/);
-  assert.match(await read('aiwebvideo/src/lib/publicCreatorHandoff.ts'), /"demo" \| "character"/);          // survives signing in
-  assert.match(await read('aiwebvideo/src/lib/jobWorkflowDraft.ts'), /"linkedin",\n  "character",/);          // survives a reload
-  assert.match(await read('aiwebvideo/src/components/chat/ChatWidgetBase.tsx'), /mode === "demo" \|\| mode === "character"/);
-  assert.match(await read('aiwebvideo/src/pages/ContentPages.tsx'), /\["Character story", /);
-});

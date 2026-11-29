@@ -135,3 +135,20 @@ export function modelFor(role: AiRole, env: Record<string, string | undefined> =
 export function currentModelMap(env: Record<string, string | undefined> = process.env): Record<AiRole, string> {
   return Object.fromEntries(AI_ROLES.map((role) => [role, modelFor(role, env)])) as Record<AiRole, string>;
 }
+
+/**
+ * List prices per 1M tokens (USD) used to meter real cost per message. Thinking tokens are billed as output.
+ * Conservative: the 3.8 Flash figure is the standard rate that applies from 2027-01-01 (the introductory rate is half).
+ * Unknown models fall back to the most expensive Flash row so margins are never overstated.
+ */
+export const MODEL_TOKEN_PRICES: Array<{ match: RegExp; input: number; output: number }> = [
+  { match: /^gemini-4-/, input: 4, output: 20 },
+  { match: /-pro\b|-pro-/, input: 2.5, output: 15 },
+  { match: /flash-lite/, input: 0.25, output: 1.5 },
+  { match: /flash/, input: 1.5, output: 7.5 },
+];
+
+export function tokenCostUsd(model: string, inputTokens: number, outputTokens: number, thinkingTokens = 0): number {
+  const row = MODEL_TOKEN_PRICES.find((entry) => entry.match.test(model)) ?? { input: 1.5, output: 7.5 };
+  return (Math.max(0, inputTokens) * row.input + Math.max(0, outputTokens + thinkingTokens) * row.output) / 1_000_000;
+}

@@ -75,13 +75,3 @@ test('storage protection is the very first thing the app loads', async () => {
   assert.ok(main.indexOf("import './lib/safeStorage'") === 0, 'safeStorage must be the first import');
 });
 
-test('sign-in: the server login is verified, in-app browsers are explained, and both Sign in and Create account are one tap away', async () => {
-  const modal = await fe('components/auth/AuthModal.tsx');
-  assert.match(modal, /if \(!\(await verifyServerSession\(\)\)\) throw new SessionBlockedError\(\);/);
-  assert.match(modal, /blocked the login cookie/);
-  assert.equal((modal.match(/isSessionBlocked\(err\)/g) ?? []).length >= 3, true);       // provider, email and code paths
-  assert.match(modal, /role="tablist" aria-label="Sign in or create an account"/);
-  assert.match(modal, /initialMode = 'signin'/);
-  assert.match(modal, /<div role="note"/);
-  assert.match(modal, /Copy link to open in a browser/);
-});

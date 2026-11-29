@@ -92,7 +92,7 @@ test('turns are limited per person and the limit resets after its window', () =>
   assert.equal(allow('a', 1001), true);                   // a new window
 });
 
-test('the assistant speaks as Linkreel, never quotes prices, and stays on its job', () => {
+test('the legacy assistant speaks as the brand, never quotes prices, and stays on its job', () => {
   assert.match(ASSISTANT_SYSTEM, /never mention Google, Gemini, Veo/);
   assert.match(ASSISTANT_SYSTEM, /Never state prices or credit amounts/);
   assert.match(ASSISTANT_SYSTEM, /Do not answer the unrelated question/);
