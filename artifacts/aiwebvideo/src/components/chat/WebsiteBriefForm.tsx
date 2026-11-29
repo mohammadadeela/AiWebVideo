@@ -72,7 +72,7 @@ import { FormatIcon } from "./FormatIcon";
 import { ModelPicker } from "./ModelPicker";
 import { QualityGlyph } from "./QualityGlyph";
 import { fileKey, rememberFiles } from "@/lib/recentFiles";
-import { ApiError, askAssistant, assistantEnabled, extractProductReference, resolveArchitectureLocation, type AssistantPlan, type ProductReference } from "@/lib/api-client";
+import { ApiError, askAssistant, assistantEnabled, extractProductReference, resolveArchitectureLocation, type AssistantPlan, type ProductReference, type AssistantTurn } from "@/lib/api-client";
 import { AssistantThread, type ThreadMessage } from "./AssistantThread";
 import { looksLikeCoordinates, mapPreviewUrl } from "@/lib/mapPreview";
 import type { AudioMode, JobMode } from "./types";
@@ -391,6 +391,15 @@ function MasterIdeas({
       })}
     </div>
   );
+}
+
+/** A quiet line when the free messages for today are almost used up; nothing otherwise. */
+function withAllowanceNote(turn: AssistantTurn): string {
+  const left = turn.chat?.freeLeftToday;
+  if (typeof left !== "number" || left > 3 || (left === 0 && (turn.chat?.messageCredits ?? 0) > 0)) return turn.reply;
+  return left === 0
+    ? `${turn.reply}\n\nThat was your last free message today. Next messages use credits.`
+    : `${turn.reply}\n\n${left} free message${left === 1 ? "" : "s"} left today.`;
 }
 
 export function WebsiteBriefForm({
@@ -1193,7 +1202,7 @@ export function WebsiteBriefForm({
       planToStartRef.current = turn.start ? turn.plan : null;
       const seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
       setThread((current) => current.map((message) => message.id === answerId
-        ? { ...message, pending: false, animate: true, text: turn.reply, thinking: turn.thinking, suggestions: turn.suggestions, seconds }
+        ? { ...message, pending: false, animate: true, text: withAllowanceNote(turn), thinking: turn.thinking, suggestions: turn.suggestions, seconds }
         : message));
     } catch (error) {
       // Out of free messages: say so in the conversation, keep the words, and open the right window.

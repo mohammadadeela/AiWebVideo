@@ -774,6 +774,8 @@ export interface AssistantTurn {
   suggestions: string[];
   /** What the server read from the link before answering. */
   page?: { host: string; title: string; price: string; photos: number } | null;
+  /** Metering for signed-in people: free messages left today, credits this message used, balance after. */
+  chat?: { freeLeftToday: number; messageCredits: number; balanceDisplay: number | null } | null;
 }
 
 /** One live line from the server while it works on a turn ("Reading mystore.com…"). `done` lines are finished steps. */

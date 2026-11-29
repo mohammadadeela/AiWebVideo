@@ -16,7 +16,7 @@ interface Me {
   isAdmin: boolean;
 }
 
-const linkClass = "inline-flex h-10 items-center rounded-full px-3.5 text-[14px] font-medium text-text-muted transition hover:bg-white/[.06] hover:text-white";
+const linkClass = "inline-flex h-10 items-center whitespace-nowrap rounded-full px-3 text-[14px] font-medium text-text-muted transition hover:bg-white/[.06] hover:text-white sm:px-3.5";
 
 /** The public header: the mark, two links, and the way in. Nothing else competes with the composer. */
 export function Nav() {
@@ -61,14 +61,14 @@ export function Nav() {
 
           <div className="flex items-center gap-0.5 sm:gap-1">
             <Link href="/examples" className={`${linkClass} max-sm:hidden`}>Examples</Link>
-            <Link href="/pricing" className={`${linkClass} max-[359px]:hidden`}>Pricing</Link>
+            <Link href="/pricing" className={`${linkClass} max-sm:hidden`}>Pricing</Link>
 
             {!authChecked && !waited ? (
               <span className="ml-1 h-10 w-24 animate-pulse rounded-full bg-white/[.06]" aria-label="Checking account" />
             ) : authChecked && isSignedIn ? (
               <>
                 {me && <CreditPill balance={me.creditsBalance} className="max-sm:hidden" />}
-                <Link href="/dashboard" className="ml-1 inline-flex h-10 items-center rounded-full bg-white px-4 text-[14px] font-semibold text-bg transition hover:bg-white/90">
+                <Link href="/dashboard" className="ml-1 inline-flex h-10 items-center whitespace-nowrap rounded-full bg-white px-4 text-[14px] font-semibold text-bg transition hover:bg-white/90">
                   Open app
                 </Link>
                 {me && <UserMenu email={me.email} plan={me.plan} creditsBalance={me.creditsBalance} isAdmin={me.isAdmin} />}
@@ -79,9 +79,9 @@ export function Nav() {
                 <button
                   type="button"
                   onClick={() => openAuth("signup")}
-                  className="ml-1 inline-flex h-10 items-center rounded-full bg-white px-4 text-[14px] font-semibold text-bg transition hover:bg-white/90"
+                  className="ml-1 inline-flex h-10 items-center whitespace-nowrap rounded-full bg-white px-4 text-[14px] font-semibold text-bg transition hover:bg-white/90"
                 >
-                  Start free
+                  Sign up
                 </button>
               </>
             )}

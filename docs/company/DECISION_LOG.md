@@ -2,6 +2,28 @@
 
 Newest first. What was decided, why, and what was rejected.
 
+### 2026-11-29 (round 2) · One page, like a chat app
+- **Decided (founder request, team design):** `/` is the app: sidebar (new chat, history once signed in, credits,
+  account) + one centred composer. No marketing sections. Visitors see the same page with Log in / Sign up in the
+  header and a short card in the sidebar; sign-in opens over the page. After sign-in the same page continues at
+  `/dashboard` (where every saved-chat link and resume path already points, so nothing in the proven production
+  flow changes).
+- **Kept:** the feature, guide, pricing and legal URLs stay online for Google and AI search, linked from the
+  server-rendered page text, but nothing in the app sends people to them. Removing them would throw away the
+  search traffic the founder also asked for.
+- **Rejected:** moving the signed-in app to `/` (it would change how live productions resume and redirect, a risk
+  not worth taking without a browser test); deleting the search pages.
+
+### 2026-11-29 (round 2) · The assistant is metered in credits
+- **Decided:** 10 free messages a day per account, then 1 customer credit per message (1 internal credit per 5
+  messages, journalled). Visitors: 5 messages a day, then sign up. All three numbers in `offer-config.ts`.
+- **Why:** the founder asked that chatting uses credits. A message costs the site about $0.003; one customer credit
+  sells for about $0.05, so chat is profitable from the first paid message. A small daily free allowance keeps the
+  "talk to it" experience alive for new people whose 25 starter credits are meant for their first creation.
+- **Rejected:** charging from the first message (a new account's starter credits would be gone after a short
+  conversation, before any video); charging one internal credit (5 customer credits) per message (too expensive
+  per message, about 50× the cost).
+
 ### 2026-11-29 · Work on a branch, then fast-forward `main`
 - **Decided:** all overhaul commits go to `overhaul` first; CI (typecheck, tests, production build) must pass on
   every push; `main` is fast-forwarded to `overhaul` only when green.

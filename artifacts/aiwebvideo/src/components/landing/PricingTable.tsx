@@ -8,6 +8,7 @@ import { fetchMe, type CheckoutId } from "@/lib/api-client";
 import { watchAuthState } from "@/lib/firebase/client";
 import { clearPendingPurchase, savePendingPurchase, takePendingPurchase, type PendingPurchase } from "@/lib/pendingPurchase";
 import { displayCredits, estimateRenderCredits } from "@/lib/credits";
+import { OFFER } from "@/lib/pricing";
 import { discountedPrice, fetchWelcomeGrowthOffer, formatUsd, formatWelcomeCountdown, type WelcomeGrowthOffer } from "@/lib/growth";
 import {
   CREDIT_PACKS,
@@ -295,6 +296,10 @@ export function PricingTable() {
                 <tr className="border-t border-border">
                   <td className="px-4 py-2.5 text-text-primary">Product photos + 8s video</td>
                   <td colSpan={2} className="font-utility px-4 py-2.5 text-mint">{estimateRenderCredits("both", true, 8).toLocaleString()}</td>
+                </tr>
+                <tr className="border-t border-border">
+                  <td className="px-4 py-2.5 text-text-primary">Message to the assistant</td>
+                  <td colSpan={2} className="font-utility px-4 py-2.5 text-mint">{OFFER.chatCreditsPerMessage} · first {OFFER.chatFreeMessagesPerDay} each day free</td>
                 </tr>
               </tbody>
             </table>

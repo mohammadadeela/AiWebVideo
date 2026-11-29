@@ -1,6 +1,9 @@
 import { displayCredits, estimateInternalRenderCredits } from "@/lib/credits";
 import { PUBLIC_MODELS } from "@/lib/generationModels";
 import { OFFER } from "../../../api-server/src/lib/offer-config";
+
+/** The new-customer offer and chat metering, shared with the server. */
+export { OFFER };
 import { withoutBrandPrefix } from "@/lib/brand";
 
 /**

@@ -5,6 +5,7 @@ import type { CreationIntent } from "@/components/chat/WebsiteBriefForm";
 import { AuthModal } from "@/components/auth/AuthModal";
 import { Button } from "@/components/ui/app-button";
 import { Wordmark } from "@/components/ui/Wordmark";
+import { BRAND } from "@/lib/brand";
 import { UserMenu, formatCredits } from "@/components/account/UserMenu";
 import { CreditUpgradeNotice } from "@/components/account/CreditUpgradeNotice";
 import { CreditPill, isLowBalance } from "@/components/account/CreditPill";
@@ -524,7 +525,11 @@ export function DashboardClient() {
             >
               <SquarePen size={18} />
             </button>
-            {openJob && <p className="min-w-0 truncate pl-1 text-[15px] font-medium text-text-primary">{openJob.title}</p>}
+            {openJob ? (
+              <p className="min-w-0 truncate pl-1 text-[15px] font-medium text-text-primary">{openJob.title}</p>
+            ) : (
+              <Link href="/" aria-label={`${BRAND.name} home`} className={`pl-1 ${sidebarCollapsed ? "" : "lg:hidden"}`}><Wordmark compact={guest} /></Link>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {showAuthButtons && (
