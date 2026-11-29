@@ -310,3 +310,12 @@ test('content security policy: inline code only by exact hash, data scripts igno
   assert.match(app, /microphone=\(self\)/, 'the composer mic must be allowed on our own page');
   assert.match(app, /Content-Security-Policy-Report-Only/);
 });
+
+test('DNS pinning: the page reader can never open a socket to a private address, even after a valid lookup', async () => {
+  const { publicOnlyLookup, pinnedFetch } = await import('../src/lib/pinned-fetch.js');
+  const blocked = await new Promise<string>((resolve) => publicOnlyLookup('localhost', {}, (error) => resolve((error as { code?: string } | null)?.code ?? 'none')));
+  assert.equal(blocked, 'EBLOCKED');
+  await assert.rejects(pinnedFetch('http://localhost:9/'), /Blocked address|EBLOCKED/);
+  const reader = source('../src/lib/external-reference.ts');
+  assert.match(reader, /globalThis\.fetch === nativeFetch \? pinnedFetch : globalThis\.fetch/);
+});

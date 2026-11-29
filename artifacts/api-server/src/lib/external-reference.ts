@@ -1,5 +1,8 @@
 import { AppError } from './errors.js';
 import { validateUrl } from './ssrf.js';
+import { pinnedFetch } from './pinned-fetch.js';
+
+const nativeFetch = globalThis.fetch;
 
 /**
  * A current desktop Chrome identity. Shops answer a plain "node" or tool-named client with a different (often empty or
@@ -101,7 +104,9 @@ export async function readPublicUrl(raw: string, maxBytes: number, allowedMime: 
     if (jar.size) headers.Cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
     let response: Response;
     try {
-      response = await fetch(safe, { redirect: 'manual', signal: AbortSignal.timeout(Math.min(HOP_TIMEOUT_MS, remaining)), headers });
+      // In production the socket itself refuses non-public addresses (DNS pinning); tests may replace fetch.
+      const fetchImpl = globalThis.fetch === nativeFetch ? pinnedFetch : globalThis.fetch;
+      response = await fetchImpl(safe, { redirect: 'manual', signal: AbortSignal.timeout(Math.min(HOP_TIMEOUT_MS, remaining)), headers });
     } catch (error) {
       const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
       options.trace?.push(`${hostAndPath(safe)}: ${timedOut ? 'no answer in time' : 'connection failed'}`);
