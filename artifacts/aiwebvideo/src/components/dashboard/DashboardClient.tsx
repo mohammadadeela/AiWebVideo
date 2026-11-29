@@ -6,6 +6,7 @@ import { AuthModal } from "@/components/auth/AuthModal";
 import { Button } from "@/components/ui/app-button";
 import { Wordmark } from "@/components/ui/Wordmark";
 import { BRAND } from "@/lib/brand";
+import { requestPaywall } from "@/lib/accountPrompts";
 import { UserMenu, formatCredits } from "@/components/account/UserMenu";
 import { CreditUpgradeNotice } from "@/components/account/CreditUpgradeNotice";
 import { CreditPill, isLowBalance } from "@/components/account/CreditPill";
@@ -473,12 +474,14 @@ export function DashboardClient() {
                 <span style={{ width: `${Math.max(3, 100 - monthlyUsagePercent)}%` }} />
               </div>
               <p className="mt-2 text-[12px] leading-4 text-text-dim">{buys ? `Enough for ${buys.split(" · ")[0]}` : "Not enough for a new creation"}</p>
-              <Link
-                href="/pricing#buy-credits"
-                className={`mt-3 flex h-10 items-center justify-center rounded-full text-[14px] font-semibold transition ${low ? "bg-white text-bg hover:bg-white/90" : "bg-white/10 text-white hover:bg-white/15"}`}
+              {/* Buying credits opens over the page (one page, like a chat app), not a separate pricing page. */}
+              <button
+                type="button"
+                onClick={() => { setSidebarOpen(false); requestPaywall(); }}
+                className={`mt-3 flex h-10 w-full items-center justify-center rounded-full text-[14px] font-semibold transition ${low ? "bg-white text-bg hover:bg-white/90" : "bg-white/10 text-white hover:bg-white/15"}`}
               >
                 Add credits
-              </Link>
+              </button>
             </div>
             {me.isAdmin && (
               <Link href="/admin" className="flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-[14px] text-text-muted transition hover:bg-white/[.06] hover:text-white">
