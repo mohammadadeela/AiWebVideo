@@ -1,4 +1,5 @@
 import { linkKind } from '../linklest/links.js';
+import { refreshOwnerSettings } from '../linklest/settings.js';
 import { firstPurchaseBonusCredits, firstPurchaseBonusFor } from '../linklest/offers.js';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -213,6 +214,7 @@ function callerOf(req: Request): Caller {
 
 router.post('/chat/render', requireAuth, async (req, res) => {
   try {
+    await refreshOwnerSettings(); // the video model chosen in /admin applies to this render
     const body = RenderBody.parse(req.body);
     const owner = { userId: req.user!.id, guestId: null };
     const message = await findOwnedMessage(owner, body.messageId);

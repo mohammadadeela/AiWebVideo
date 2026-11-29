@@ -26,7 +26,8 @@ test('the upgrade modal shows exactly what PayPal charges (fee included) and the
 
 test('the browser has no copy of prices: amounts come from /api/plans and /api/me', async () => {
   const dialogs = await web('components/Dialogs.tsx');
-  assert.match(dialogs, /\/api\/plans/);
+  assert.match(dialogs, /api\.plans\(\)/);
+  assert.match(await web('api.ts'), /request<Plans>\('\/api\/plans'\)/);
   assert.doesNotMatch(dialogs, /\$\s?[1-9]|\d+\.99|\?\? \d+ *\}/, 'no hard-coded price or credit fallback');
   assert.equal(STARTER_CREDITS_DISPLAY, OFFER.starterCredits, 'the offer must be a multiple of 5 so nothing is lost in rounding');
   const i18n = await web('i18n.ts');

@@ -25,6 +25,7 @@ import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
 import renderRouter from './linklest-render.js';
 import { compactHistory } from '../linklest/history.js';
+import { refreshOwnerSettings } from '../linklest/settings.js';
 import { claimReferral, ensureReferralCode, firstPurchaseBonusFor, referralSummary, settleFirstPurchaseBonus, settleReferralRewards } from '../linklest/offers.js';
 
 /**
@@ -270,7 +271,8 @@ router.post('/chat', tryAuth, async (req, res) => {
     if (!text && !body.attachments.length) throw new AppError('Write a message first.', 400, 'EMPTY');
     const operations = await getOperationsSettings();
     if (operations.maintenanceMode && !req.user?.isAdmin) throw new AppError(`${BRAND.name} is being updated. Try again in a few minutes.`, 503, 'MAINTENANCE_MODE');
-    if (process.env.LINKLEST_AI_ENABLED === 'false') throw new AppError('The AI is paused for a moment. Try again shortly.', 503, 'AI_PAUSED');
+    const ownerFlags = await refreshOwnerSettings();
+    if ((process.env.LINKLEST_AI_ENABLED === 'false' || !ownerFlags.aiEnabled) && !req.user?.isAdmin) throw new AppError('The AI is paused for a moment. Try again shortly.', 503, 'AI_PAUSED');
 
     const owner = ownerOf(req, res);
     const ip = clientIp(req);

@@ -212,3 +212,28 @@ test('every shared result carries an invite, and the app remembers it until sign
   const store = source('../../aiwebvideo/src/app/store.ts');
   assert.match(store, /if \(me\.user\) void claimStoredReferral\(\)/);
 });
+
+// ---------------------------------------------------------------- cockpit
+
+test('the cockpit flags any action under the 70% margin target, and only admins reach it', async () => {
+  const { actionMargin, TARGET_MARGIN } = await import('../src/routes/linklest-admin.js');
+  assert.equal(TARGET_MARGIN, 0.7);
+  assert.ok(Math.abs((actionMargin(100, 1.47) ?? 0) - 0.7) < 0.001);
+  assert.equal(actionMargin(0, 1), null);
+  assert.ok((actionMargin(1, 0.03) ?? 1) < TARGET_MARGIN);
+  const admin = source('../src/routes/linklest-admin.ts');
+  assert.match(admin, /router\.use\(requireAdmin\)/);
+  assert.match(admin, /isRetiredModel\(id\)/, 'a retired model (Veo previews) can never be chosen');
+  assert.match(admin, /Out of range/);
+  const index = source('../src/routes/index.ts');
+  assert.ok(index.indexOf("router.use('/admin/cockpit', linklestAdminRouter)") < index.indexOf("router.use('/admin', adminRouter)"));
+});
+
+test('owner switches: the AI pause and model choices apply without a deploy', async () => {
+  const { mergeFlags } = await import('../src/linklest/settings.js');
+  assert.deepEqual(mergeFlags(null), { aiEnabled: true, campaign: '' });
+  assert.equal(mergeFlags({ aiEnabled: false }).aiEnabled, false);
+  assert.equal(mergeFlags({ aiEnabled: 'no' }).aiEnabled, true, 'only an explicit false pauses');
+  assert.match(source('../src/routes/linklest.ts'), /!ownerFlags\.aiEnabled\) && !req\.user\?\.isAdmin/);
+  assert.match(source('../src/index.ts'), /await refreshOwnerSettings\(true\)/);
+});

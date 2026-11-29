@@ -228,3 +228,12 @@ test('sharing a video gives a public read-only link, never the private chat addr
   assert.doesNotMatch(cards, /url: window\.location\.href/);
   assert.match(cards, /await shareChat\(chatId\)/);
 });
+
+test('/admin opens the owner cockpit; the classic admin pages stay reachable', () => {
+  const main = read('src/main.tsx');
+  assert.match(main, /path === '\/admin' \? 'cockpit'/);
+  assert.match(main, /path\.startsWith\('\/admin\/'\) \? 'classic'/);
+  const cockpit = read('src/app/admin/Cockpit.tsx');
+  for (const word of ['revenue', 'spend', 'margin', 'perAction', 'funnel', 'prices', 'models', 'aiOn']) assert.match(cockpit, new RegExp(`${word}:`), word);
+  assert.match(cockpit, /\/api\/admin\/cockpit/);
+});

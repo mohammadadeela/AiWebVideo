@@ -5,6 +5,7 @@ import uploadsRouter from './uploads.js';
 import jobsRouter from './jobs.js';
 import userRouter from './user.js';
 import paypalRouter from './paypal.js';
+import linklestAdminRouter from './linklest-admin.js';
 import paypalCardSettlementRouter from './paypal-card-settlement.js';
 import paypalCardRouter from './paypal-card.js';
 import { paypalCardSubscriptionRouter, paypalManagedSubscriptionRouter } from './paypal-card-subscriptions.js';
@@ -165,6 +166,7 @@ router.use('/paypal-card', paypalCardRouter);
 router.use('/growth', growthRouter);
 router.use('/assistant', assistantRouter);
 router.use('/events', eventsRouter);
+router.use('/admin/cockpit', linklestAdminRouter);
 router.use('/admin', adminRouter);
 
 export default router;

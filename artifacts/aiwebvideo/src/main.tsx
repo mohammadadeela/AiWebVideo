@@ -8,12 +8,17 @@ import './app/styles.css';
 // After a new deploy an old tab cannot find its renamed files: load the new version once instead of failing.
 installStaleAssetRecovery();
 
-// The owner's admin console keeps its own screen and styles (loaded only at /admin).
+// The owner's cockpit is /admin (new design); the classic admin pages stay at /admin/users, /admin/productions, …
+const Cockpit = lazy(() => import('./app/admin/Cockpit'));
 const LegacyAdmin = lazy(() => import('./legacy-admin'));
-const isAdmin = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
+const path = window.location.pathname.replace(/\/+$/, '');
+const screen = path === '/admin' ? 'cockpit' : path.startsWith('/admin/') ? 'classic' : 'app';
+if (screen === 'cockpit') document.documentElement.classList.add('cockpit-page');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isAdmin ? <Suspense fallback={null}><LegacyAdmin /></Suspense> : <App />}
+    {screen === 'cockpit' ? <Suspense fallback={null}><Cockpit /></Suspense>
+      : screen === 'classic' ? <Suspense fallback={null}><LegacyAdmin /></Suspense>
+      : <App />}
   </StrictMode>,
 );

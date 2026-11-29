@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { recoverInterruptedJobs } from './lib/queries.js';
 import { verifyEmailConnection } from './lib/mailer.js';
 import { ensurePaymentClawbackProtection } from './lib/billing.js';
+import { refreshOwnerSettings } from './linklest/settings.js';
 import { ensureSubscriptionReceiptGuard } from './lib/subscription-billing-guards.js';
 import { startManagedSubscriptionReconciliation } from './lib/managed-subscription-reconciliation.js';
 import { startManagedSubscriptionRenewals } from './routes/paypal-card-subscriptions.js';
@@ -27,6 +28,8 @@ async function start() {
   // (and tied welcome bonus) atomically at the database layer.
   await ensurePaymentClawbackProtection();
   await ensureSubscriptionReceiptGuard();
+  // Model choices and switches set in /admin apply from the first request.
+  await refreshOwnerSettings(true);
 
   // Embedded card subscriptions use PayPal-vaulted tokens only. The renewal
   // worker is idempotent, database-locked and starts only after its additive
