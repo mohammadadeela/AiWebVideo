@@ -250,3 +250,14 @@ test('editing the last message replaces its answer, but never one that holds som
   assert.match(app, /send\(text, \[\], \{ replaces: userMessageId \}\)/);
   assert.match(read('src/app/components/Message.tsx'), /t\('continuePrompt'\)/);
 });
+
+test('no translation key is defined twice', () => {
+  const source = read('src/app/i18n.ts');
+  for (const name of ['const en = {', 'const ar: Record<Key, string> = {']) {
+    const start = source.indexOf(name);
+    const block = source.slice(start, source.indexOf('\n};', start));
+    const keys = [...block.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]);
+    const dupes = keys.filter((key, index) => keys.indexOf(key) !== index);
+    assert.deepEqual(dupes, [], name);
+  }
+});

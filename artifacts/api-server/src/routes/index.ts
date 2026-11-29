@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { logger } from '../lib/logger.js';
 import captureRouter from './capture.js';
 import assistantRouter from './assistant.js';
 import uploadsRouter from './uploads.js';
@@ -123,6 +124,18 @@ router.get('/assets/:jobId/:filename', async (req, res) => {
     console.error(`[r2] asset read error job=${jobId} file=${filename}: ${(error as Error).message}`);
     if (!res.headersSent) res.status(502).json({ error: 'Asset storage is temporarily unavailable.' });
   }
+});
+
+// Content-Security-Policy violation reports (the browser sends them while the full policy is report-only).
+let cspWindow = { start: Date.now(), count: 0 };
+router.post('/csp-report', express.json({ type: ['application/csp-report', 'application/json', 'application/reports+json'], limit: '16kb' }), (req, res) => {
+  const now = Date.now();
+  if (now - cspWindow.start > 60_000) cspWindow = { start: now, count: 0 };
+  if (++cspWindow.count <= 30) {
+    const report = (req.body?.['csp-report'] ?? req.body ?? {}) as Record<string, unknown>;
+    logger.warn({ directive: report['violated-directive'] ?? report['effective-directive'], blocked: report['blocked-uri'], page: report['document-uri'] }, 'csp violation');
+  }
+  res.status(204).end();
 });
 
 // Linklest AI core (one-page chat). Mounted before the legacy wrapper below, which rescales credit numbers.

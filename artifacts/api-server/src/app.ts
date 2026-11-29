@@ -5,6 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import router from './routes/index.js';
 import { logger } from './lib/logger.js';
+import { BASELINE_CSP, buildCsp } from './lib/csp.js';
 import {
   buildAiSummary,
   buildRobotsTxt,
@@ -35,12 +36,13 @@ app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
+  // The composer's voice input needs the microphone on our own page; nothing else may use camera or location.
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=(self)');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-  // Directives that cannot break the page's own scripts, styles, PayPal or Firebase: no framing by other sites
-  // (clickjacking), no <base> hijacking, no plugins. A full script/style allowlist needs a browser pass over the
-  // checkout and sign-in flows first; see docs/company/SECURITY.md.
-  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+  // Always enforced (cannot break the page): no framing by other sites, no <base> hijacking, no plugins. The full
+  // policy (lib/csp.ts) is sent with the page: report-only until CSP_ENFORCE=true, after a browser pass over
+  // Google sign-in and PayPal; violations are logged by /api/csp-report.
+  res.setHeader('Content-Security-Policy', BASELINE_CSP);
   if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 });
@@ -139,10 +141,14 @@ if (fs.existsSync(staticDir)) {
   // HTML page: handing HTML to a script request only produces a confusing MIME-type error in the browser.
   app.use('/assets', (_req, res) => res.status(404).type('text/plain').set('Cache-Control', 'no-store').send('Not found'));
   const indexHtml = fs.readFileSync(path.join(staticDir, 'index.html'), 'utf8');
+  const fullCsp = buildCsp(indexHtml, { production: process.env.NODE_ENV === 'production' });
+  const enforceCsp = process.env.CSP_ENFORCE === 'true';
   app.get('/{*path}', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     const page = getSeoPage(req.path);
     const status = isKnownPage(req.path) ? 200 : 404;
+    if (enforceCsp) res.setHeader('Content-Security-Policy', fullCsp);
+    else res.setHeader('Content-Security-Policy-Report-Only', fullCsp);
     // no-cache: every visit revalidates the page, so a new deploy shows up immediately (assets are hashed).
     res
       .status(status)

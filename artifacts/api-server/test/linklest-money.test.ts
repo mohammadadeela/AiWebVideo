@@ -289,3 +289,24 @@ test('a product photo from a link uses the page pictures, fetched through the SS
   assert.match(route, /for \(const url of await chatLinkImages\(message\.chat_id\)\)/);
   assert.match(route, /readPublicUrl\(url, 8 \* 1024 \* 1024, \/\^image\\\/\(jpeg\|png\|webp\)\//);
 });
+
+// ---------------------------------------------------------------- security headers
+
+test('content security policy: inline code only by exact hash, data scripts ignored, framing never allowed', async () => {
+  const { buildCsp, inlineScriptHashes, BASELINE_CSP } = await import('../src/lib/csp.js');
+  const html = '<script>boot()</script><script type="application/ld+json">{"a":1}</script><script id="page-data" type="application/json">{}</script><script type="module" src="/assets/app.js"></script>';
+  const hashes = inlineScriptHashes(html);
+  assert.equal(hashes.length, 1, 'only the executable inline script is allowed');
+  assert.match(hashes[0], /^'sha256-[A-Za-z0-9+/=]+'$/);
+  const csp = buildCsp(html, { production: true });
+  assert.match(csp, /script-src 'self' 'sha256-/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.doesNotMatch(csp, /unsafe-eval/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /report-uri \/api\/csp-report/);
+  assert.match(BASELINE_CSP, /frame-ancestors 'none'/);
+  const app = source('../src/app.ts');
+  assert.match(app, /microphone=\(self\)/, 'the composer mic must be allowed on our own page');
+  assert.match(app, /Content-Security-Policy-Report-Only/);
+});

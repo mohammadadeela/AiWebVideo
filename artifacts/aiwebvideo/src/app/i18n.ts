@@ -241,7 +241,6 @@ const en = {
   needPhoto: 'Attach a photo of the room first. Credits returned.',
   editMessage: 'Edit message',
   editRefused: 'That answer has results you made, so it stays. Send a new message instead.',
-  continue: 'Continue',
   continuePrompt: 'Continue from where you stopped.',
 };
 
@@ -477,7 +476,6 @@ const ar: Record<Key, string> = {
   needPhoto: 'أرفق صورة للغرفة أولاً. تم إرجاع الرصيد.',
   editMessage: 'تعديل الرسالة',
   editRefused: 'هذه الإجابة فيها نتائج صنعتها، لذلك تبقى. أرسل رسالة جديدة بدلاً من ذلك.',
-  continue: 'أكمل',
   continuePrompt: 'أكمل من حيث توقفت.',
 };
 
