@@ -1,4 +1,5 @@
 import type { ChatCard } from '../../../api-server/src/linklest/cards';
+import type { LinkKind } from '../../../api-server/src/linklest/links';
 
 /** The browser side of the Linklest API. Same-origin, cookie session; nothing secret ever lives in the page. */
 
@@ -7,6 +8,7 @@ export interface Prices {
   pro: number;
   image: number;
   voice: number;
+  linkRead: number;
   freeDaily: number;
   video: Record<string, number>;
 }
@@ -82,7 +84,7 @@ export const api = {
   health: () => request<{ commit: string; builtAt: string }>('/api/health'),
   render: (messageId: string, cardId: string, card?: unknown) => request<{ card: ChatCard; credits: number }>('/api/chat/render', { method: 'POST', body: JSON.stringify({ messageId, cardId, card }) }),
   renderStatus: (messageId: string, cardId: string) => request<{ card: ChatCard; video?: ChatCard }>(`/api/chat/render/${messageId}/${cardId}`),
-  linkPreview: (url: string) => request<{ host: string; title: string; image: string }>(`/api/link-preview?url=${encodeURIComponent(url)}`),
+  linkPreview: (url: string) => request<{ host: string; title: string; image: string; kind: LinkKind }>(`/api/link-preview?url=${encodeURIComponent(url)}`),
 };
 
 export type StreamEvent = { event: string; data: Record<string, unknown> };

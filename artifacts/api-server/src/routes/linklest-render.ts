@@ -1,3 +1,4 @@
+import { linkKind } from '../linklest/links.js';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireAuth, signLocalJwt, tryAuth } from '../lib/auth.js';
@@ -309,7 +310,7 @@ router.get('/link-preview', async (req, res) => {
     previews.set(ip, [...recent, now]);
     if (previews.size > 5000) previews.clear();
     const read = await readPage(url);
-    res.json({ host: read.host, title: read.title, image: read.images[0] ?? '' });
+    res.json({ host: read.host, title: read.title, image: read.images[0] ?? '', kind: linkKind(read.url, { kind: read.kind, price: read.price }) });
   } catch (error) {
     if (error instanceof PageReadError) { res.status(422).json({ error: error.message, code: error.code }); return; }
     sendError(res, error);

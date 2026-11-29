@@ -74,6 +74,8 @@ export function AssistantMessage({ message, last, readOnly = false }: { message:
   const streaming = message.status === 'streaming';
   const anyStreaming = useStore((s) => s.streaming);
   const [copied, setCopied] = useState(false);
+  const [askWhy, setAskWhy] = useState(false);
+  const price = useStore((s) => (s.me?.user ? (message.mode === 'pro' ? s.me.prices.pro : s.me.prices.fast) : 0));
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer); }, [copied]);
   const waiting = streaming && !message.text && !message.cards.length && !message.thinking && !message.steps?.length;
 
@@ -104,13 +106,26 @@ export function AssistantMessage({ message, last, readOnly = false }: { message:
               {copied ? <IconCheck size={17} /> : <IconCopy size={17} />}
             </button>
           )}
-          {last && <button className="icon-btn icon-btn--sm" aria-label={t('regenerate')} title={t('regenerate')} disabled={anyStreaming} onClick={() => regenerate(message.id)}><IconRetry size={17} /></button>}
+          {last && (
+            <button className="icon-btn icon-btn--sm" aria-label={t('regenerate')} disabled={anyStreaming} onClick={() => regenerate(message.id)}
+              title={price ? t('regenerateCost', { n: price === 1 ? t('oneCredit') : t('credits', { n: price }) }) : t('regenerate')}>
+              <IconRetry size={17} />
+            </button>
+          )}
           <button className="icon-btn icon-btn--sm" aria-label={t('good')} title={t('good')} aria-pressed={message.feedback === 1} onClick={() => void rate(message.id, 1)}>
             <IconThumbUp size={17} fill={message.feedback === 1 ? 'currentColor' : 'none'} />
           </button>
-          <button className="icon-btn icon-btn--sm" aria-label={t('bad')} title={t('bad')} aria-pressed={message.feedback === -1} onClick={() => void rate(message.id, -1)}>
+          <button className="icon-btn icon-btn--sm" aria-label={t('bad')} title={t('bad')} aria-pressed={message.feedback === -1}
+            onClick={() => { setAskWhy(message.feedback !== -1); void rate(message.id, -1); }}>
             <IconThumbDown size={17} fill={message.feedback === -1 ? 'currentColor' : 'none'} />
           </button>
+        </div>
+      )}
+      {askWhy && (
+        <div className="chips chips--why">
+          {(['reasonWrong', 'reasonUnhelpful', 'reasonLong'] as const).map((key) => (
+            <button key={key} className="chip" onClick={() => { setAskWhy(false); void rate(message.id, -1, key); toast(t('thanks')); }}>{t(key)}</button>
+          ))}
         </div>
       )}
       {!readOnly && last && !streaming && message.suggestions && message.suggestions.length > 0 && (

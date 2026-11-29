@@ -11,7 +11,9 @@ export interface LinklestPricing {
   chatFast: number;
   /** One message in Pro mode (the strongest Gemini model, deeper thinking). */
   chatPro: number;
-  /** Free Fast messages per day for every signed-in account (habit, not a trial). */
+  /** Reading a web page for a message (fetch + the extra AI work on it), once per message, never free for accounts. */
+  linkRead: number;
+  /** Free Fast messages per day for every signed-in account (habit, not a trial). Never covers the link price. */
   freeDailyMessages: number;
   /** Before sign-up: messages per day per visitor, and how many of them may read a link. */
   guestMessages: number;
@@ -24,6 +26,7 @@ export interface LinklestPricing {
 export const DEFAULT_PRICING: LinklestPricing = {
   chatFast: 1,
   chatPro: 4,
+  linkRead: 1,
   freeDailyMessages: 10,
   guestMessages: 6,
   guestLinkReads: 2,
@@ -34,6 +37,7 @@ export const DEFAULT_PRICING: LinklestPricing = {
 const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
   chatFast: [0, 50],
   chatPro: [0, 100],
+  linkRead: [0, 50],
   freeDailyMessages: [0, 200],
   guestMessages: [0, 50],
   guestLinkReads: [0, 20],

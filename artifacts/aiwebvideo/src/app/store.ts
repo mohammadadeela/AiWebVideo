@@ -351,11 +351,12 @@ export function regenerate(assistantId: string) {
   if (previousUser) void send(previousUser.text);
 }
 
-export async function rate(messageId: string, value: 1 | -1) {
+/** 👍/👎 toggles; a reason (from the chips after 👎) keeps the 👎 and is saved for the admin. */
+export async function rate(messageId: string, value: 1 | -1, reason?: string) {
   const current = state.messages.find((message) => message.id === messageId)?.feedback;
-  const next = current === value ? 0 : value;
+  const next = reason ? value : current === value ? 0 : value;
   updateMessage(messageId, { feedback: next });
-  await api.feedback(messageId, next).catch(() => null);
+  await api.feedback(messageId, next, reason).catch(() => null);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

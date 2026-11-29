@@ -16,8 +16,11 @@ export interface ToolContext {
   userId: string | null;
   plan: string;
   pricing: LinklestPricing;
-  /** Called before a link is read; returns false when a visitor has used their free link reads. */
-  allowLinkRead: () => Promise<boolean>;
+  /**
+   * Called before a link is read. 'ok' (charged or free), 'signup' (a visitor used their free link reads) or
+   * 'upgrade' (an account cannot pay the link price).
+   */
+  allowLinkRead: () => Promise<'ok' | 'signup' | 'upgrade'>;
   status: (id: string, text: string, done: boolean) => void;
 }
 
@@ -165,10 +168,17 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
     case 'read_link': {
       const url = str(args.url, 2000);
       if (!url) return { response: { error: 'No address given.' } };
-      if (!(await ctx.allowLinkRead())) {
+      const gate = await ctx.allowLinkRead();
+      if (gate === 'signup') {
         return {
           response: { error: 'The visitor has used their free link reads for today. Ask them to create a free account to continue; do not guess the page.' },
           card: { id: randomUUID(), type: 'notice', kind: 'signup', code: 'guest_links' },
+        };
+      }
+      if (gate === 'upgrade') {
+        return {
+          response: { error: 'Not enough credits to read this page. Say so in one short sentence; the card offers credits. Do not guess the page.' },
+          card: { id: randomUUID(), type: 'notice', kind: 'upgrade', code: 'out_of_credits', needed: ctx.pricing.linkRead },
         };
       }
       let host = url;

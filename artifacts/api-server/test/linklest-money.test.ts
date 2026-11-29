@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findLink, findLinks, ideasFor, linkKind, withoutLink, LINK_IDEAS } from '../src/linklest/links.js';
+import { compactHistory, KEEP_RECENT } from '../src/linklest/history.js';
+import type { Content } from '../src/linklest/agent.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const source = (file: string) => readFileSync(path.resolve(here, file), 'utf8');
+
+// ---------------------------------------------------------------- links
+
+test('links are found as people type them; e-mails, file names and versions are not links', () => {
+  assert.equal(findLink('my shop is allbirds.com/products/tree-runners!'), 'https://allbirds.com/products/tree-runners');
+  assert.equal(findLink('متجري www.noon.com/saudi-ar/ شوف'), 'https://www.noon.com/saudi-ar/');
+  assert.equal(findLink('(see https://shop.example.com/p?id=1)'), 'https://shop.example.com/p?id=1');
+  assert.equal(findLink('write me at sara@example.com'), null);
+  assert.equal(findLink('open report.pdf and index.html with Node.js v1.2'), null);
+  assert.deepEqual(findLinks('a.com and b.io and a.com'), ['https://a.com', 'https://b.io']);
+});
+
+test('the link is taken out of the text exactly as it was typed', () => {
+  assert.equal(withoutLink('arabic voice please allbirds.com/p/1', 'https://allbirds.com/p/1'), 'arabic voice please');
+  assert.equal(withoutLink('see https://x.com/a?b=1 now', 'https://x.com/a?b=1'), 'see now');
+  assert.equal(withoutLink('nothing here', 'https://x.com'), 'nothing here');
+});
+
+test('each kind of page gets its own ideas, best first, four at most', () => {
+  assert.equal(linkKind('https://www.amazon.com/dp/B0'), 'product');
+  assert.equal(linkKind('https://myshop.com/x', { price: '$20' }), 'product');
+  assert.equal(linkKind('https://www.bayut.com/property/details-1.html'), 'property');
+  assert.equal(linkKind('https://bluebottlecoffee.com'), 'food');
+  assert.equal(linkKind('https://medium.com/@a/post'), 'article');
+  assert.equal(linkKind('https://youtu.be/abc'), 'video');
+  assert.equal(linkKind('https://apps.apple.com/app/x'), 'app');
+  assert.equal(linkKind('https://example.com'), 'site');
+  assert.equal(ideasFor('https://www.amazon.com/dp/B0')[0], 'tiktok_ad');
+  assert.equal(ideasFor('https://www.bayut.com/property/1')[0], 'property_tour');
+  for (const ideas of Object.values(LINK_IDEAS)) {
+    assert.ok(ideas.length >= 3 && ideas.length <= 4);
+    assert.equal(new Set(ideas).size, ideas.length);
+  }
+});
+
+test('every idea has a label and a prompt with the link, in English and Arabic', () => {
+  const i18n = source('../../aiwebvideo/src/app/i18n.ts');
+  const en = i18n.slice(i18n.indexOf('const en = {'), i18n.indexOf('export type Key'));
+  const ar = i18n.slice(i18n.indexOf('const ar: Record<Key, string> = {'), i18n.indexOf('const dictionaries'));
+  for (const idea of new Set(Object.values(LINK_IDEAS).flat())) {
+    for (const dict of [en, ar]) {
+      assert.match(dict, new RegExp(`\\n  idea_${idea}: '`), idea);
+      assert.match(dict, new RegExp(`\\n  ideaP_${idea}: '[^']*\\{url\\}`), `${idea} prompt carries the link`);
+    }
+  }
+});
+
+test('the composer shows the link, its price before sending, a remove button and the ideas', () => {
+  const composer = source('../../aiwebvideo/src/app/components/Composer.tsx');
+  assert.match(composer, /link-chip__cost/);
+  assert.match(composer, /me\.prices\.linkRead/);
+  assert.match(composer, /t\('removeLink'\)/);
+  assert.match(composer, /className=\{`idea \$\{index === 0 \? 'idea--best'/);
+  assert.match(composer, /from '..\/..\/..\/..\/api-server\/src\/linklest\/links'/, 'the browser and the server find links the same way');
+});
+
+// ---------------------------------------------------------------- money
+
+test('reading a link costs its price once per message and comes back when the message produced nothing', () => {
+  const route = source('../src/routes/linklest.ts');
+  assert.match(route, /chargeCredits\(owner\.userId, pricing\.linkRead, 'link_read', userMessage\.id, 'link'\)/);
+  assert.match(route, /if \(linkCharged \|\| pricing\.linkRead === 0\) return 'ok'/);
+  assert.match(route, /refundCredits\(owner\.userId, linkCharged, 'link_refund', userMessage\.id/);
+  assert.match(route, /charged \+= linkCharged/, 'the message records everything it cost');
+  assert.match(route, /chargeCredits\(owner\.userId, price, 'chat', userMessage\.id, mode\)/);
+  assert.match(route, /free = usage\.messages < pricing\.freeDailyMessages/);
+  assert.match(route, /\} else if \(mode === 'fast'\) \{/, 'the free daily allowance is Fast only');
+});
+
+test('Pro mode needs an account; the model never gets a spending tool', () => {
+  const route = source('../src/routes/linklest.ts');
+  assert.match(route, /const mode: ChatMode = owner\.userId \? body\.mode : 'fast'/, 'visitors are always on Fast');
+  const tools = source('../src/linklest/tools.ts');
+  assert.doesNotMatch(tools, /chargeCredits|refundCredits/);
+});
+
+// ---------------------------------------------------------------- long chats stay cheap
+
+const big = 'x'.repeat(5000);
+function turn(index: number): Content[] {
+  return [
+    { role: 'user', parts: [{ text: `message ${index}` }] },
+    { role: 'model', parts: [{ functionCall: { name: 'read_link', args: { url: `https://a.com/${index}` } }, thoughtSignature: `sig${index}` }] },
+    { role: 'user', parts: [{ functionResponse: { name: 'read_link', response: { ok: true, data: `<<<DATA\n${big}\nDATA>>>` } } }] },
+    { role: 'model', parts: [{ text: `answer ${index}` }] },
+  ];
+}
+
+test('a long chat is compacted: newest turns intact, old tool results shortened, oldest dropped at a clean turn', () => {
+  const history = Array.from({ length: 30 }, (_, index) => turn(index)).flat();
+  const compact = compactHistory(history);
+  const size = JSON.stringify(compact).length;
+  assert.ok(size <= 40_000 + 12_000, `stays near the budget (${size})`);
+  assert.equal(compact[0].role, 'user');
+  assert.ok(typeof compact[0].parts[0].text === 'string' && !compact[0].parts.some((part) => part.functionResponse), 'starts at a plain user message');
+  assert.deepEqual(compact.slice(-KEEP_RECENT), history.slice(-KEEP_RECENT), 'the newest turns are untouched');
+  // every function call still has its response right after it
+  compact.forEach((content, index) => {
+    if (content.parts.some((part) => part.functionCall)) assert.ok(compact[index + 1]?.parts.some((part) => part.functionResponse));
+  });
+  const shortened = compact.slice(0, -KEEP_RECENT).find((content) => content.parts.some((part) => part.functionResponse));
+  const response = JSON.stringify(shortened?.parts[0].functionResponse?.response);
+  assert.ok(response.length < 700);
+  assert.match(response, /<<<DATA/, 'a shortened page is still marked as untrusted data');
+});
+
+test('a short chat is sent as it is', () => {
+  const history = turn(1);
+  assert.deepEqual(compactHistory(history), history);
+});

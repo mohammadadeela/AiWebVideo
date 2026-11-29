@@ -31,9 +31,15 @@ function Empty() {
       </div>
       <Composer autoFocus={window.matchMedia('(min-width: 900px)').matches} />
       <div className="empty__chips">
-        {(example ? [{ label: example, prompt: example }, ...chips.slice(0, 3)] : chips).map((chip) => (
-          <button key={chip.label} className="chip" dir="auto" onClick={() => setDraft(chip.prompt)}>{chip.label}</button>
-        ))}
+        {(example ? [{ label: example, prompt: example }, ...chips.slice(0, 3)] : chips).map((chip) => {
+          // "Shoe store → TikTok ad": what you paste, and what you get (the part that sells the idea).
+          const [from, to] = chip.label.split(/\s[→←]\s/);
+          return (
+            <button key={chip.label} className="chip chip--idea" dir="auto" onClick={() => setDraft(chip.prompt)}>
+              {to ? <><span className="chip__from">{from}</span><span className="chip__to">{to}</span></> : <span className="chip__to">{chip.label}</span>}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

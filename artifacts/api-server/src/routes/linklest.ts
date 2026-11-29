@@ -24,6 +24,7 @@ import {
 import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
 import renderRouter from './linklest-render.js';
+import { compactHistory } from '../linklest/history.js';
 
 /**
  * The Linklest API: one conversation endpoint that streams a turn (POST /api/chat), the chat history, the account
@@ -67,6 +68,7 @@ router.get('/me', tryAuth, async (req, res) => {
       pro: pricing.chatPro,
       image: pricing.image,
       voice: pricing.voice,
+      linkRead: pricing.linkRead,
       freeDaily: pricing.freeDailyMessages,
       video: { 8: videoPrice(8, true), 15: videoPrice(15, true), 30: videoPrice(30, true) },
     };
@@ -298,7 +300,7 @@ router.post('/chat', tryAuth, async (req, res) => {
 
     // History, and the new message as Gemini sees it (state line + text + files).
     const previous = (await listMessages(chat.id, 60)).filter((message) => message.id !== userMessage.id && message.id !== assistant.id);
-    const history = historyFromMessages(previous);
+    const history = compactHistory(historyFromMessages(previous));
     const credits = owner.userId ? await getVisibleCredits(owner.userId) : 0;
     const state = owner.userId
       ? `[context: signed in · ${credits} credits · plan ${req.user!.plan} · ${mode} mode]`
@@ -312,6 +314,7 @@ router.post('/chat', tryAuth, async (req, res) => {
     else if (free) await countUsage([accountKey(owner.userId)], 'messages');
 
     const started = Date.now();
+    let linkCharged = 0;
     let streamedText = '';
     let result: Awaited<ReturnType<typeof runAgentTurn>> | null = null;
     let failure: unknown = null;
@@ -327,11 +330,18 @@ router.post('/chat', tryAuth, async (req, res) => {
           plan: req.user?.plan ?? 'free',
           pricing,
           allowLinkRead: async () => {
-            if (owner.userId) return true;
-            const usage = await usageToday(guestKeys);
-            if (usage.linkReads >= pricing.guestLinkReads) return false;
-            await countUsage(guestKeys, 'link_reads');
-            return true;
+            if (!owner.userId) {
+              const usage = await usageToday(guestKeys);
+              if (usage.linkReads >= pricing.guestLinkReads) return 'signup';
+              await countUsage(guestKeys, 'link_reads');
+              return 'ok';
+            }
+            // One link price per message, whatever the number of pages it reads; the ledger ref makes it at most once.
+            if (linkCharged || pricing.linkRead === 0) return 'ok';
+            const paid = await chargeCredits(owner.userId, pricing.linkRead, 'link_read', userMessage.id, 'link');
+            if (!paid.ok) return 'upgrade';
+            linkCharged = pricing.linkRead;
+            return 'ok';
           },
           status: (id, line, done) => send?.('status_step', { id, text: line, done }),
         },
@@ -355,6 +365,12 @@ router.post('/chat', tryAuth, async (req, res) => {
       await refundCredits(owner.userId, charged, 'chat_refund', userMessage.id, failure ? 'no answer' : 'stopped').catch((error) => logger.error({ error }, 'chat refund failed'));
       charged = 0;
     }
+    // A page read with no answer at all (an error, or Stop before anything showed) is given back too.
+    if (owner.userId && linkCharged && !produced && !result?.cards.some((card) => card.type === 'link')) {
+      await refundCredits(owner.userId, linkCharged, 'link_refund', userMessage.id, 'no answer').catch((error) => logger.error({ error }, 'link refund failed'));
+      linkCharged = 0;
+    }
+    charged += linkCharged;
     const status = failure && !produced ? 'error' : stopped ? 'stopped' : 'done';
     const cards = result?.cards ?? [];
     await finishMessage(assistant.id, {

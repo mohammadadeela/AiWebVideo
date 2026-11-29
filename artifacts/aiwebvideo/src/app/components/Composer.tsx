@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconCheck, IconChevron, IconClose, IconFile, IconMic, IconPlus, IconSend, IconStop } from '../icons';
-import { t, useLang, useT } from '../i18n';
+import { t, useLang, useT, type Key } from '../i18n';
 import { Menu, useMenu } from './Menu';
 import { api } from '../api';
 import { send, setMode, stop, toast, useStore, type OutgoingFile } from '../store';
+import { findLink, ideasFor, withoutLink, LINK_IDEAS, type LinkKind } from '../../../../api-server/src/linklest/links';
 
-/** The first web address in a text (with or without https://). */
-export function findLink(text: string): string | null {
-  const match = text.match(/\bhttps?:\/\/[^\s<>"']+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|ai|app|shop|store|me|sa|ae|eg|ps|jo|uk|de|fr|es|it|tr|in|us|ca|au|qa|kw|bh|om|ma|tn|dz|iq|lb|sy|ly|sd|ye)(?:\/[^\s<>"']*)?/i);
-  if (!match) return null;
-  const raw = match[0].replace(/[.,;:!?)]+$/, '');
-  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-}
+export { findLink };
 
 const MAX_FILES = 4;
 
@@ -86,7 +81,9 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [drag, setDrag] = useState(false);
   const [listening, setListening] = useState(false);
-  const [preview, setPreview] = useState<{ url: string; host: string; title: string; image: string } | null>(null);
+  const [preview, setPreview] = useState<{ url: string; host: string; title: string; image: string; kind?: LinkKind } | null>(null);
+  const me = useStore((s) => s.me);
+  const mode = useStore((s) => s.mode);
   const area = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const recognition = useRef<InstanceType<SpeechCtor> | null>(null);
@@ -128,7 +125,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
     try { host = new URL(link).hostname.replace(/^www\./, ''); } catch { setPreview(null); return; }
     setPreview((current) => (current?.url === link ? current : { url: link, host, title: '', image: '' }));
     const timer = setTimeout(() => {
-      api.linkPreview(link).then((data) => setPreview((current) => (current?.url === link ? { url: link, host: data.host || host, title: data.title, image: data.image } : current))).catch(() => null);
+      api.linkPreview(link).then((data) => setPreview((current) => (current?.url === link ? { url: link, host: data.host || host, title: data.title, image: data.image, kind: data.kind } : current))).catch(() => null);
     }, 500);
     return () => clearTimeout(timer);
   }, [link]);
@@ -175,6 +172,31 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
 
   const canSend = Boolean(text.trim() || files.length);
 
+  // What this message will cost, shown on the link chip before anything is spent (the server charges the same).
+  const linkCost = (() => {
+    if (!me || !preview) return '';
+    if (!me.user) return me.guest && me.guest.linkReadsLeft > 0 ? t('freeRead') : t('signupToRead');
+    const base = mode === 'fast' && (me.freeMessagesLeft ?? 0) > 0 ? 0 : me.prices[mode];
+    const total = base + (me.prices.linkRead ?? 0);
+    return total === 1 ? t('oneCredit') : t('credits', { n: total });
+  })();
+  const ideas = preview ? (preview.kind ? LINK_IDEAS[preview.kind] : ideasFor(preview.url)) : [];
+  const pickIdea = (idea: string) => {
+    if (!preview || streaming) return;
+    const rest = withoutLink(text, preview.url);
+    const prompt = t(`ideaP_${idea}` as Key, { url: preview.url });
+    void send(rest ? `${prompt}\n${rest}` : prompt, files);
+    setText('');
+    setFiles([]);
+    setPreview(null);
+  };
+  const removeLink = () => {
+    if (!preview) return;
+    setText((current) => withoutLink(current, preview.url));
+    setPreview(null);
+    area.current?.focus();
+  };
+
   return (
     <div className="composer-wrap">
       <div className={`composer ${drag ? 'composer--drag' : ''}`}
@@ -188,9 +210,18 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
           if (dropped) setText((current) => `${current ? `${current.trimEnd()} ` : ''}${dropped.trim()}`);
         }}>
         {preview && (
-          <div className="link-chip" title={preview.url}>
-            {preview.image ? <img src={preview.image} alt="" referrerPolicy="no-referrer" /> : <span className="fav">{preview.host.slice(0, 1).toUpperCase()}</span>}
-            <span>{preview.title || preview.host}</span>
+          <div className="link-row">
+            <div className="link-chip" title={preview.url}>
+              {preview.image ? <img src={preview.image} alt="" referrerPolicy="no-referrer" /> : <span className="fav">{preview.host.slice(0, 1).toUpperCase()}</span>}
+              <span className="link-chip__title">{preview.title || preview.host}</span>
+              {linkCost && <span className="link-chip__cost">{linkCost}</span>}
+              <button className="link-chip__x" onClick={removeLink} aria-label={t('removeLink')} title={t('removeLink')}><IconClose size={12} /></button>
+            </div>
+            <div className="ideas" role="group" aria-label={t('linkIdeas')}>
+              {ideas.map((idea, index) => (
+                <button key={idea} className={`idea ${index === 0 ? 'idea--best' : ''}`} disabled={streaming} onClick={() => pickIdea(idea)}>{t(`idea_${idea}` as Key)}</button>
+              ))}
+            </div>
           </div>
         )}
         {files.length > 0 && (
