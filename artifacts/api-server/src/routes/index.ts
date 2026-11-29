@@ -14,6 +14,7 @@ import studioRouter from './studio.js';
 import studioUploadRouter from './studio-upload.js';
 import architectureRouter from './architecture.js';
 import productReferenceRouter from './product-reference.js';
+import eventsRouter from './events.js';
 import * as path from 'path';
 import * as fs from 'fs';
 import { Readable } from 'node:stream';
@@ -156,6 +157,7 @@ router.use('/paypal-card', paypalCardSettlementRouter);
 router.use('/paypal-card', paypalCardRouter);
 router.use('/growth', growthRouter);
 router.use('/assistant', assistantRouter);
+router.use('/events', eventsRouter);
 router.use('/admin', adminRouter);
 
 export default router;

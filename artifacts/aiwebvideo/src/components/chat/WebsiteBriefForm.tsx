@@ -50,6 +50,7 @@ import {
 import { trackStudioEvent } from "@/lib/studio-api";
 import { withHiddenDirection } from "@/lib/hiddenDirection";
 import { clearPromptDraft, loadPromptDraft, savePromptDraft } from "@/lib/promptDraft";
+import { track } from "@/lib/track";
 import { useAutoGrow } from "@/lib/useAutoGrow";
 import { looksLikeLink, withScheme } from "@/lib/linkStatus";
 import { classifyLink, findLinkInText, linkHost } from "@/lib/smartLink";
@@ -1158,6 +1159,7 @@ export function WebsiteBriefForm({
   async function send(spoken?: string) {
     if (disabled || assistantBusy) return;
     const text = (spoken ?? brief).trim();
+    track("composer_send");
     if (!assistantOn || !text) { void submit(); return; }
     setOpenSettingMenu(null);
     setCompactPanel(null);

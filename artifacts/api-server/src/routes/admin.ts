@@ -21,6 +21,7 @@ import { getProviderQueueSnapshot } from '../lib/provider-queue.js';
 import { ensureLocalAsset, isR2Configured, uploadBufferToR2 } from '../lib/r2-storage.js';
 import { classifyAdminProduction } from '../lib/admin-production.js';
 import { isPhoneReady, optimizeShowcaseVideo } from '../lib/media-optimize.js';
+import { funnelReport } from '../lib/funnel.js';
 
 const router = Router();
 router.use(requireAdmin);
@@ -44,7 +45,7 @@ async function audit(adminId: string, action: string, targetType?: string, targe
 
 router.get('/overview', async (req, res) => {
   try {
-    const [users, jobs, spend, operations, recentJobs, marketing, costBreakdown, recentCosts] = await Promise.all([
+    const [users, jobs, spend, operations, recentJobs, marketing, costBreakdown, recentCosts, funnel] = await Promise.all([
       query<{ total: number; active: number; paid: number; admins: number }>(`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE account_status='active')::int active, COUNT(*) FILTER (WHERE plan<>'free')::int paid, COUNT(*) FILTER (WHERE is_admin)::int admins FROM users`),
       query<{ total: number; running: number; done: number; failed: number }>(`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE status IN ('queued','capturing','storyboarding','rendering'))::int running, COUNT(*) FILTER (WHERE status='done')::int done, COUNT(*) FILTER (WHERE status='failed')::int failed FROM jobs WHERE deleted_at IS NULL`),
       query<{ credits: number; cost: number }>(`SELECT
@@ -56,6 +57,7 @@ router.get('/overview', async (req, res) => {
       getMarketingSettings(),
       query(`SELECT provider,model,operation,unit,COALESCE(SUM(quantity),0)::float quantity,COALESCE(SUM(total_cost_usd),0)::float cost,COUNT(*)::int events FROM generation_cost_events WHERE created_at >= date_trunc('month',NOW()) GROUP BY provider,model,operation,unit ORDER BY cost DESC`),
       query(`SELECT c.id,c.job_id,c.provider,c.model,c.operation,c.quantity,c.unit,c.unit_cost_usd,c.total_cost_usd,c.created_at,j.title FROM generation_cost_events c LEFT JOIN jobs j ON j.id=c.job_id ORDER BY c.created_at DESC LIMIT 30`),
+      funnelReport(30).catch(() => []),
     ]);
     const videoCostMatrix = Array.from({ length: MAX_VIDEO_SECONDS - MIN_VIDEO_SECONDS + 1 }, (_, index) => {
       const seconds = MIN_VIDEO_SECONDS + index;
@@ -86,6 +88,7 @@ router.get('/overview', async (req, res) => {
       costBreakdown: costBreakdown.rows,
       recentCosts: recentCosts.rows,
       videoCostMatrix,
+      funnel,
     });
   } catch (error) { sendError(res, error); }
 });

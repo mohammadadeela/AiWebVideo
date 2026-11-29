@@ -856,8 +856,12 @@ export function CookiePolicyPage() {
           "When you pay, PayPal sets the cookies it needs to process the payment securely. Those are covered by PayPal's own privacy and cookie notices.",
         ],
         [
+          "Counting visits without cookies",
+          "To learn where people get stuck, the site counts a few steps (a visit to the home page, sending a request, opening pricing). Nothing is stored on your device for this: the server turns your connection and browser into a code that changes every day and cannot be traced back to you or followed from one day to the next.",
+        ],
+        [
           "No tracking for ads",
-          "We do not use advertising cookies and do not sell information about you. If we add privacy-friendly usage measurement later, this page will say so first.",
+          "We do not use advertising cookies and do not sell information about you.",
         ],
         [
           "Your choices",

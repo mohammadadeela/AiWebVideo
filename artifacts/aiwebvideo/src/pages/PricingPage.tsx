@@ -7,6 +7,7 @@ import { fetchWelcomeGrowthOffer, formatWelcomeCountdown, type WelcomeGrowthOffe
 import { displayCredits } from "@/lib/credits";
 import { PUBLIC_MODELS } from "@/lib/generationModels";
 import { useSeo } from "@/lib/useSeo";
+import { track } from "@/lib/track";
 
 const VIDEO_MODELS = PUBLIC_MODELS.filter((model) => model.family === "video");
 const IMAGE_MODELS = PUBLIC_MODELS.filter((model) => model.family !== "video");
@@ -18,6 +19,7 @@ const imageRate = { min: Math.min(...imageCosts), max: Math.max(...imageCosts) }
 export function PricingPage() {
   const [welcomeOffer, setWelcomeOffer] = useState<WelcomeGrowthOffer | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { track("pricing_view"); }, []);
 
   useSeo({
     title: "AI Video, Product Media & Interior Design Pricing",

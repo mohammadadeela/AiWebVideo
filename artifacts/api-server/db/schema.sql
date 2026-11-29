@@ -340,3 +340,15 @@ CREATE INDEX IF NOT EXISTS billing_notifications_user_idx ON billing_notificatio
 
 ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS last_payment_failed_at TIMESTAMPTZ;
 ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS provider_status TEXT;
+
+-- Funnel measurement without cookies or third parties. `visitor` is a hash of the address and browser with a salt that
+-- changes every day and is never stored, so a visitor cannot be followed from one day to the next or identified.
+CREATE TABLE IF NOT EXISTS funnel_events (
+  id          BIGSERIAL PRIMARY KEY,
+  event       TEXT NOT NULL,
+  visitor     TEXT NOT NULL,
+  user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+  path        TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS funnel_events_event_created_idx ON funnel_events(event, created_at DESC);

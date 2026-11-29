@@ -5,6 +5,7 @@ import { AppError, sendError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { firstLinkIn, pageFactsBlock, quickPageFacts, readingStep } from '../lib/page-facts.js';
 import { customerCreditPayload } from '../lib/customer-credits.js';
+import { recordFunnelEvent, visitorId } from '../lib/funnel.js';
 
 /**
  * Server-sent events for one assistant turn: product-level status lines while the server works ("Reading
@@ -131,6 +132,7 @@ router.post('/chat', tryAuth, async (req, res) => {
     const step = readable && (facts || explicit) ? readingStep(facts, link) : '';
     if (step) turn.thinking = [step, ...turn.thinking.filter((line) => line !== step)].slice(0, 4);
     turn.page = facts ? { host: facts.host, title: facts.title, price: facts.price, photos: facts.photos } : null;
+    void recordFunnelEvent('assistant_answered', visitorId(address, req.get('user-agent') ?? ''), req.user?.id ?? null, null);
     if (emit) {
       emit('turn', turn);
       emit('done', {});

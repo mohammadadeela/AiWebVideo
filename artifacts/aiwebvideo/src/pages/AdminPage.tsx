@@ -350,6 +350,7 @@ export function AdminPage() {
   const jobStats = (overview?.jobs ?? {}) as Row;
   const usage = (overview?.usage ?? {}) as Row;
   const recentJobs = (overview?.recentJobs ?? []) as Row[];
+  const funnel = (Array.isArray(overview?.funnel) ? overview!.funnel : []) as Array<{ step: string; label: string; count: number }>;
   const costBreakdown = (overview?.costBreakdown ?? []) as Row[];
   const videoCostMatrix = (overview?.videoCostMatrix ?? []) as Row[];
   const userFiltersActive = Boolean(userSearch || userSearchBy !== 'all' || planFilter !== 'all' || roleFilter !== 'all' || statusFilter !== 'all' || authFilter !== 'all' || verifiedFilter !== 'all' || billingFilter !== 'all' || joinedFilter !== 'all' || userSort !== 'newest');
@@ -560,6 +561,24 @@ export function AdminPage() {
           <StatCard label="Completed" value={number(jobStats.done)} tone="mint" />
           <StatCard label="AI cost this month" value={`$${number(usage.cost).toFixed(2)}`} hint={`${number(usage.credits).toFixed(0)} credits used by customers`} tone="pink" />
         </section>
+        {funnel.length > 0 && <section className="rounded-3xl border border-border bg-panel p-5" aria-labelledby="funnel-heading">
+          <h2 id="funnel-heading" className="font-semibold text-text-primary">Funnel · last 30 days</h2>
+          <p className="mt-1 text-xs text-text-dim">From a visit to a payment. Each step counts different people; the percentage is of the step before it.</p>
+          <ol className="mt-4 space-y-2">
+            {funnel.map((step, index) => {
+              const previous = index > 0 ? funnel[index - 1].count : 0;
+              const share = index > 0 && previous > 0 ? Math.round((step.count / previous) * 100) : null;
+              const width = funnel[0].count > 0 ? Math.max(2, Math.round((step.count / Math.max(...funnel.map((item) => item.count))) * 100)) : 2;
+              return (
+                <li key={step.step} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-xs sm:grid-cols-[14rem_minmax(0,1fr)_7rem]">
+                  <span className="truncate text-text-muted">{step.label}</span>
+                  <span className="order-3 col-span-2 h-2 overflow-hidden rounded-full bg-white/[.06] sm:order-none sm:col-span-1"><span className="block h-full rounded-full bg-violet" style={{ width: `${width}%` }} /></span>
+                  <span className="text-right font-utility text-text-primary">{number(step.count).toLocaleString()}{share !== null && <span className="ml-1.5 text-text-dim">{share}%</span>}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>}
         <section className="grid gap-5 xl:grid-cols-[1.4fr_.6fr]">
           <div className="rounded-3xl border border-border bg-panel p-5">
             <div className="flex items-center justify-between"><h2 className="font-semibold text-text-primary">Recent productions</h2><button type="button" onClick={() => selectTab('jobs')} className="text-xs font-semibold text-violet hover:underline">View all</button></div>

@@ -13,6 +13,7 @@ import { CREDIT_PACKS, STARTER_CREDITS } from "@/lib/pricing";
 import { displayCredits } from "@/lib/credits";
 import { BRAND } from "@/lib/brand";
 import { consumePromptParam } from "@/lib/promptDraft";
+import { track } from "@/lib/track";
 
 /** Where each feature's own page lives (what search engines land on). */
 const FEATURE_PAGES: Record<CreationIntent, string> = {
@@ -92,6 +93,7 @@ export function HomePage() {
   // Runs once, before the composer below reads its draft: /?prompt=… pre-fills the box.
   useState(consumePromptParam);
   const activeMode = useCreationMode();
+  useEffect(() => { track("landing_view"); }, []);
 
   useEffect(() => {
     if (!window.location.hash) return;
