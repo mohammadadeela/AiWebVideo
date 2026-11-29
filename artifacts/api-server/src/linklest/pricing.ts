@@ -23,6 +23,8 @@ export interface LinklestPricing {
   voice: number;
   /** Extra credits, in percent, on an account's first purchase (top-up or first Pro month). 0 turns the offer off. */
   firstPurchaseBonus: number;
+  /** Invite friends: credits for each of the two people when the invited friend makes a first purchase. 0 = off. */
+  referralReward: number;
 }
 
 export const DEFAULT_PRICING: LinklestPricing = {
@@ -35,6 +37,7 @@ export const DEFAULT_PRICING: LinklestPricing = {
   image: 7,
   voice: 2,
   firstPurchaseBonus: 50,
+  referralReward: 50,
 };
 
 const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
@@ -47,6 +50,7 @@ const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
   image: [0, 500],
   voice: [0, 500],
   firstPurchaseBonus: [0, 100],
+  referralReward: [0, 500],
 };
 
 /**

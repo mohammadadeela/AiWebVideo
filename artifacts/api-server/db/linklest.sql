@@ -105,6 +105,13 @@ CREATE TABLE IF NOT EXISTS email_login_codes (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Invite friends: every account gets a short code; a new account that arrived with one is linked to the inviter.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_referral_code_idx ON users(referral_code) WHERE referral_code IS NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS users_referred_by_idx ON users(referred_by) WHERE referred_by IS NOT NULL;
+
 INSERT INTO system_settings (key, value) VALUES
   ('linklest_pricing', '{}'::jsonb),
   ('ai_models', '{}'::jsonb),

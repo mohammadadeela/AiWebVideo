@@ -175,3 +175,40 @@ test('a storyboard starts rendering once, even with a double tap or two tabs', (
   assert.match(render, /if \(!\(await claimDraftCard\(message\.id, card\.id, card\)\)\)/);
   assert.ok(render.indexOf('claimDraftCard(message.id') < render.indexOf('setImmediate(() => void drive('), 'claimed before anything starts');
 });
+
+// ---------------------------------------------------------------- invite friends
+
+test('invite codes are short, unambiguous and validated', async () => {
+  const { newReferralCode, normalizeReferralCode, REFERRAL_CODE } = await import('../src/linklest/offers.js');
+  for (let i = 0; i < 50; i++) assert.match(newReferralCode(), REFERRAL_CODE);
+  assert.doesNotMatch(newReferralCode(() => 0) + newReferralCode((max) => max - 1), /[01IO]/);
+  assert.equal(normalizeReferralCode(' abcd2345 '), 'ABCD2345');
+  assert.equal(normalizeReferralCode('ABCD234O'), null, 'O is never in a code');
+  assert.equal(normalizeReferralCode("x' OR 1=1 --"), null);
+  assert.equal(normalizeReferralCode(42), null);
+});
+
+test('only a new, never-paid account can be linked, never to itself; rewards follow the first purchase and its refund', () => {
+  const offers = source('../src/linklest/offers.ts');
+  assert.match(offers, /r\.id <> u\.id/);
+  assert.match(offers, /u\.referred_by IS NULL/);
+  assert.match(offers, /u\.created_at > NOW\(\) - INTERVAL '7 days'/);
+  assert.match(offers, /NOT EXISTS \(SELECT 1 FROM payments p WHERE p\.user_id = u\.id/);
+  assert.match(offers, /`referral:friend:\$\{first\.id\}`/);
+  assert.match(offers, /`referral:inviter:\$\{first\.id\}`/);
+  assert.match(offers, /grant_key LIKE 'referral:friend:%'/, 'once per friend');
+  const billing = source('../src/lib/billing.ts');
+  assert.match(billing, /'referral:friend:' \|\| OLD\.id::text/);
+  assert.match(billing, /grant_key = 'referral:inviter:' \|\| OLD\.id::text/);
+  assert.match(billing, /UPDATE users SET credits_balance = credits_balance - inviter_reward/);
+});
+
+test('every shared result carries an invite, and the app remembers it until sign-up', () => {
+  const route = source('../src/routes/linklest.ts');
+  assert.match(route, /url: `\/share\/\$\{shareId\}\$\{code \? `\?ref=\$\{code\}` : ''\}`/);
+  assert.match(route, /settleReferralRewards\(req\.user\.id\)/);
+  const app = source('../../aiwebvideo/src/app/App.tsx');
+  assert.match(app, /rememberReferral\(ref\)/);
+  const store = source('../../aiwebvideo/src/app/store.ts');
+  assert.match(store, /if \(me\.user\) void claimStoredReferral\(\)/);
+});

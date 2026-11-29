@@ -210,6 +210,12 @@ const en = {
   creditsArriving: 'Adding your credits…',
   startCreating: 'Start creating',
   checkoutFailed: 'Payment did not go through. Nothing was charged.',
+  invite: 'Invite friends',
+  inviteTitle: 'Invite friends',
+  inviteLine: 'You both get {n} credits when a friend makes their first purchase.',
+  inviteShareText: 'Paste a link, get a video. Try Linklest:',
+  copyLink: 'Copy link',
+  friendsJoined: '{n} joined with your link',
 };
 
 export type Key = keyof typeof en;
@@ -413,6 +419,12 @@ const ar: Record<Key, string> = {
   creditsArriving: 'جارٍ إضافة رصيدك…',
   startCreating: 'ابدأ الإنشاء',
   checkoutFailed: 'لم يتم الدفع. لم يُخصم شيء.',
+  invite: 'ادعُ أصدقاءك',
+  inviteTitle: 'ادعُ أصدقاءك',
+  inviteLine: 'تحصلان كلاكما على {n} رصيد عندما يشتري صديقك أول مرة.',
+  inviteShareText: 'الصق رابطاً واحصل على فيديو. جرّب Linklest:',
+  copyLink: 'نسخ الرابط',
+  friendsJoined: '{n} انضموا عبر رابطك',
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };

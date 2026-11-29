@@ -3,11 +3,11 @@ import { Sidebar } from './components/Sidebar';
 import { Composer } from './components/Composer';
 import { AssistantMessage, UserMessage } from './components/Message';
 import { AuthModal } from './components/AuthModal';
-import { LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
+import { InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
 import { IconNew, IconSidebar } from './icons';
 import { t, useLang, useT } from './i18n';
-import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
+import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
 import { completeGoogleRedirect } from './google';
 
 function readPageExample(): string {
@@ -116,6 +116,7 @@ function Modals() {
   if (modal.type === 'settings') return <SettingsModal />;
   if (modal.type === 'legal') return <LegalModal id={modal.id} />;
   if (modal.type === 'thanks') return <ThanksModal before={modal.before} />;
+  if (modal.type === 'invite') return <InviteModal />;
   return null;
 }
 
@@ -131,6 +132,13 @@ export function App() {
   useEffect(() => {
     applyTheme(readTheme());
     const boot = async () => {
+      const ref = new URLSearchParams(window.location.search).get('ref');
+      if (ref) {
+        rememberReferral(ref);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('ref');
+        window.history.replaceState(null, '', url.pathname + url.search);
+      }
       if (await completeGoogleRedirect().catch(() => false)) await afterSignIn();
       await loadMe();
       await Promise.all([loadChats(), applyRoute()]);

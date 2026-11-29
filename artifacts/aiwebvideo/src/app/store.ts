@@ -10,7 +10,8 @@ export type Modal =
   | { type: 'upgrade' }
   | { type: 'settings' }
   | { type: 'legal'; id: 'terms' | 'privacy' | 'refund' }
-  | { type: 'thanks'; before: number };
+  | { type: 'thanks'; before: number }
+  | { type: 'invite' };
 
 export interface State {
   me: Me | null;
@@ -114,10 +115,23 @@ export async function applyRoute() {
 // ---------------------------------------------------------------------------------------------------------------
 // Account
 
+// Invite links (?ref=CODE): remembered on this device until the visitor has an account, then linked once.
+const REF_KEY = 'aiwebvideo_ref';
+export function rememberReferral(code: string | null) {
+  if (!code || !/^[A-Za-z0-9]{8}$/.test(code)) return;
+  try { localStorage.setItem(REF_KEY, code.toUpperCase()); } catch { /* ignore */ }
+}
+async function claimStoredReferral() {
+  let code: string | null = null;
+  try { code = localStorage.getItem(REF_KEY); localStorage.removeItem(REF_KEY); } catch { return; }
+  if (code) await api.claimReferral(code).catch(() => null);
+}
+
 export async function loadMe() {
   try {
     const me = await api.me();
     setState({ me, mode: me.user ? state.mode : 'fast' });
+    if (me.user) void claimStoredReferral();
   } catch { /* offline or server restarting: keep what we have */ }
 }
 

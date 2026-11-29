@@ -82,12 +82,31 @@ export async function ensurePaymentClawbackProtection(): Promise<void> {
       DECLARE
         welcome_bonus integer := 0;
         total_debit integer := 0;
+        inviter_id uuid;
+        inviter_reward integer := 0;
       BEGIN
         IF OLD.status = 'paid' AND NEW.status IN ('refunded', 'reversed') THEN
           SELECT COALESCE(SUM(credits), 0)
             INTO welcome_bonus
             FROM credit_grants
-           WHERE grant_key IN ('growth:welcome20:' || OLD.id::text, 'growth:first-purchase:' || OLD.id::text);
+           WHERE grant_key IN (
+             'growth:welcome20:' || OLD.id::text,
+             'growth:first-purchase:' || OLD.id::text,
+             'referral:friend:' || OLD.id::text
+           );
+
+          -- The inviter's reward for this purchase is taken back too (they may have spent it: the balance can go
+          -- negative, which blocks paid work until a later purchase covers it, exactly like the buyer's own credits).
+          SELECT user_id, COALESCE(credits, 0)
+            INTO inviter_id, inviter_reward
+            FROM credit_grants
+           WHERE grant_key = 'referral:inviter:' || OLD.id::text
+           LIMIT 1;
+          IF inviter_id IS NOT NULL AND inviter_reward > 0 THEN
+            UPDATE users SET credits_balance = credits_balance - inviter_reward, updated_at = NOW() WHERE id = inviter_id;
+            INSERT INTO credit_transactions(user_id, delta, reason)
+            VALUES (inviter_id, -inviter_reward, 'Invite reward taken back: payment ' || OLD.id::text || ' was ' || NEW.status);
+          END IF;
 
           total_debit := GREATEST(0, COALESCE(OLD.credits_granted, 0)) + GREATEST(0, COALESCE(welcome_bonus, 0));
 

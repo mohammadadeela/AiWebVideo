@@ -12,7 +12,7 @@ import { createLocalUser, getUserByLocalAuth, recordUserSignIn } from '../lib/qu
 import { sendVerificationCodeEmail, sendWelcomeEmail } from '../lib/mailer.js';
 import { STARTER_CREDITS_DISPLAY } from '../lib/growth-offers.js';
 import { settleGrowthCredits } from './growth.js';
-import { BRAND } from '../lib/brand.js';
+import { BRAND, publicSiteUrl } from '../lib/brand.js';
 import { chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
 import { getPricing, messagePrice, turnBudgetUsd, type ChatMode } from '../linklest/pricing.js';
 import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday } from '../linklest/guest.js';
@@ -25,7 +25,7 @@ import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
 import renderRouter from './linklest-render.js';
 import { compactHistory } from '../linklest/history.js';
-import { firstPurchaseBonusFor, settleFirstPurchaseBonus } from '../linklest/offers.js';
+import { claimReferral, ensureReferralCode, firstPurchaseBonusFor, referralSummary, settleFirstPurchaseBonus, settleReferralRewards } from '../linklest/offers.js';
 
 /**
  * The Linklest API: one conversation endpoint that streams a turn (POST /api/chat), the chat history, the account
@@ -77,6 +77,7 @@ router.get('/me', tryAuth, async (req, res) => {
       setSessionCookie(res, req.user.id, req.user.sessionVersion);
       await settleGrowthCredits(req.user.id).catch((error) => logger.warn({ error }, 'starter credits not settled'));
       await settleFirstPurchaseBonus(req.user.id).catch((error) => logger.warn({ error }, 'first purchase bonus not settled'));
+      await settleReferralRewards(req.user.id).catch((error) => logger.warn({ error }, 'invite rewards not settled'));
       const guestId = readGuest(req);
       if (guestId) await claimGuestChats(guestId, req.user.id).catch(() => 0);
       const [credits, usage, bonus] = await Promise.all([getVisibleCredits(req.user.id), usageToday([accountKey(req.user.id)]), firstPurchaseBonusFor(req.user.id)]);
@@ -159,7 +160,30 @@ router.post('/chats/:id/share', requireAuth, async (req, res) => {
   try {
     const shareId = await shareChat({ userId: req.user!.id, guestId: null }, String(req.params.id));
     if (!shareId) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
-    res.json({ shareId, url: `/share/${shareId}` });
+    // Every shared result is also an invite: people who sign up from it link to the person who shared.
+    const code = await ensureReferralCode(req.user!.id).catch(() => null);
+    res.json({ shareId, url: `/share/${shareId}${code ? `?ref=${code}` : ''}` });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Invite friends: the link to share, and how it is going.
+router.get('/referral', requireAuth, async (req, res) => {
+  try {
+    const pricing = await getPricing();
+    const summary = await referralSummary(req.user!.id);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ...summary, link: `${publicSiteUrl()}/?ref=${summary.code}`, reward: pricing.referralReward });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post('/referral/claim', requireAuth, async (req, res) => {
+  try {
+    const { code } = z.object({ code: z.string().max(32) }).parse(req.body);
+    res.json({ linked: await claimReferral(req.user!.id, code) });
   } catch (error) {
     sendError(res, error);
   }

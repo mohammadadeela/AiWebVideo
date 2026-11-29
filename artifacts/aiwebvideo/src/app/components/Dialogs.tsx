@@ -117,6 +117,40 @@ export function ThanksModal({ before }: { before: number }) {
 }
 
 /* ------------------------------------------------------------------------------------------------------------ */
+/* Invite friends: one link; both people get credits after the friend's first purchase.                         */
+
+export function InviteModal() {
+  useT();
+  const [data, setData] = useState<{ link: string; reward: number; joined: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { api.referral().then(setData).catch(() => { toast(t('errGeneric')); closeModal(); }); }, []);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const copy = async () => {
+    if (!data) return;
+    try { await navigator.clipboard.writeText(data.link); setCopied(true); } catch { toast(t('errGeneric')); }
+  };
+  const share = async () => {
+    if (!data) return;
+    try { await navigator.share({ title: BRAND.name, text: t('inviteShareText'), url: data.link }); } catch { /* closed */ }
+  };
+  return (
+    <Modal onClose={closeModal} label={t('inviteTitle')}>
+      <div className="thanks">
+        <Mark size={40} tile />
+        <h2 className="modal__title">{t('inviteTitle')}</h2>
+        <p className="invite__line">{data ? t('inviteLine', { n: data.reward }) : ''}</p>
+        <div className="invite__link">
+          <input className="field" readOnly value={data?.link ?? ''} aria-label={t('inviteTitle')} onFocus={(e) => e.currentTarget.select()} dir="ltr" />
+          <button className="btn btn--line" onClick={() => void copy()} disabled={!data}>{copied ? t('copied') : t('copyLink')}</button>
+        </div>
+        {canShare && <button className="btn btn--primary btn--block" onClick={() => void share()} disabled={!data}>{t('share')}</button>}
+        {data && data.joined > 0 && <div className="invite__stat">{t('friendsJoined', { n: data.joined })}</div>}
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------------------ */
 /* Settings: language, theme, version, sign out.                                                                 */
 
 export type Theme = 'light' | 'dark' | 'system';

@@ -78,6 +78,7 @@ function AccountButton() {
         <Menu style={{ bottom: 50, insetInlineStart: 0, insetInlineEnd: 0 }}>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'settings' }); }}>{t('settings')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'upgrade' }); }}>{t('billing')}</MenuItem>
+          <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'invite' }); }}>{t('invite')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); setLang(lang === 'ar' ? 'en' : 'ar'); }}>{lang === 'ar' ? 'English' : 'العربية'}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'legal', id: 'terms' }); }}>{t('help')}</MenuItem>
           <div className="menu__sep" />
