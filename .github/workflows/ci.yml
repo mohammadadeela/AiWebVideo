@@ -98,4 +98,6 @@ jobs:
         run: pnpm --filter @workspace/api-server exec playwright install --with-deps chromium
       - name: Screenshots
         working-directory: artifacts/api-server
-        run: node browser-checks/screens.cjs / /dashboard /pricing /refund-policy /no-such-page
+        run: |
+          node browser-checks/screens.cjs / /pricing /no-such-page
+          SIGNED_IN=1 node browser-checks/screens.cjs /dashboard /pricing

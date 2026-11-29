@@ -11,10 +11,23 @@ const ROOT = path.resolve(__dirname, "../../aiwebvideo/dist/public");
 const ROUTES = process.argv.slice(2).length ? process.argv.slice(2) : ["/", "/pricing", "/refund-policy", "/no-such-page"];
 const WIDTHS = [[390, 844], [1440, 900]];
 const types = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json", ".webmanifest": "application/manifest+json" };
+const SIGNED_IN = process.env.SIGNED_IN === "1";
+const now = new Date().toISOString();
+const ME = { id: "u1", email: "owner@example.com", plan: "free", creditsBalance: 125, isAdmin: false, accountStatus: "active", authProvider: "email", supportsPasswordChange: true };
 const STUBS = {
   "/api/marketing": { heading: "Made with", description: "", videos: { showcase: [], examples: [] } },
   "/api/assistant/status": { enabled: true },
   "/api/health": { status: "ok" },
+  ...(SIGNED_IN ? {
+    "/api/auth/me": ME,
+    "/api/user/me": ME,
+    "/api/user/jobs": { jobs: [
+      { id: "11111111-1111-4111-8111-111111111111", title: "Air Runner ad · mystore.com", status: "done", progress: 100, updatedAt: now, createdAt: now, pinned: false, sourceUrl: "https://mystore.com/p/air", mode: "video" },
+      { id: "22222222-2222-4222-8222-222222222222", title: "Cafe opening promo", status: "rendering", progress: 46, updatedAt: now, createdAt: now, pinned: false, sourceUrl: "https://cafe.example", mode: "video" },
+    ] },
+    "/api/user/usage": { balance: 125, thisMonth: { creditsUsed: 40, productions: 2 }, recent: [] },
+    "/api/growth/welcome": { active: false, starterCredits: 25, discountPercent: 20, balanceDisplay: 125 },
+  } : {}),
 };
 
 const server = http.createServer((req, res) => {
@@ -44,7 +57,7 @@ const server = http.createServer((req, res) => {
       await page.waitForTimeout(1500);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       const shot = await page.screenshot({ type: "jpeg", quality: 55 });
-      const name = `${(route.replace(/\//g, "_") || "_home").replace(/^_/, "") || "home"}_${width}`;
+      const name = `${(route.replace(/\//g, "_") || "_home").replace(/^_/, "") || "home"}${SIGNED_IN ? "_in" : ""}_${width}`;
       console.log(`=====SCREEN ${name} overflow=${overflow} errors=${errors.length}=====`);
       for (const error of errors) console.log(`PAGE ERROR ${name}: ${error}`);
       const data = shot.toString("base64");
