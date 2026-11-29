@@ -94,6 +94,8 @@ export function DashboardClient() {
   const [actionMenuId, setActionMenuId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
+  const openAuth = (mode: "signin" | "signup") => { setAuthMode(mode); setShowAuthModal(true); };
 
   useEffect(() => {
     const restoreDashboardHistory = () => {
@@ -127,8 +129,11 @@ export function DashboardClient() {
         setIsSignedIn(!!user);
         setAuthChecked(true);
         if (user) void refresh();
+        // The same page for everyone: visitors use it at "/", signed-in people at "/dashboard", where every
+        // saved-chat link and resume path already points. Moving keeps the address bar honest, without a reload.
+        if (user && window.location.pathname === "/") navigate(`/dashboard${window.location.search}${window.location.hash}`, { replace: true });
       }),
-    [refresh],
+    [refresh, navigate],
   );
 
   useEffect(() => {
@@ -307,51 +312,9 @@ export function DashboardClient() {
     setSidebarOpen(false);
   }
 
-  if (!authChecked)
-    return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-5 bg-bg px-6 text-center">
-        <img src="/logo.svg" alt="" width={40} height={40} />
-        <span className="page-loader-track" aria-hidden="true"><span /></span>
-        {authSlow && (
-          <div role="status" className="max-w-xs text-sm text-text-muted">
-            <p>Still checking your account.</p>
-            <p className="mt-1 text-[13px] text-text-dim">If you opened this inside another app, try Safari or Chrome.</p>
-            <div className="mt-4 flex justify-center gap-2">
-              <Button variant="secondary" onClick={() => window.location.reload()}>Reload</Button>
-              <Button onClick={() => setShowAuthModal(true)}>Sign in</Button>
-            </div>
-          </div>
-        )}
-        {showAuthModal && (
-          <AuthModal
-            onClose={() => setShowAuthModal(false)}
-            onSignedIn={() => { setShowAuthModal(false); void refresh(); }}
-          />
-        )}
-      </div>
-    );
-
-  if (!isSignedIn)
-    return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-bg px-5">
-        <div className="w-full max-w-sm text-center">
-          <img src="/logo.svg" alt="" className="mx-auto h-12 w-12" />
-          <h1 className="mt-6 font-display text-2xl font-bold tracking-[-.03em] text-text-primary">Sign in to continue</h1>
-          <p className="mt-2 text-[15px] text-text-muted">Your projects and credits are kept in your account.</p>
-          <Button variant="primary" className="mt-7 w-full" onClick={() => setShowAuthModal(true)}>Sign in</Button>
-          <Link href="/" className="mt-4 inline-block text-[14px] text-text-dim hover:text-white">Back to home</Link>
-        </div>
-        {showAuthModal && (
-          <AuthModal
-            onClose={() => setShowAuthModal(false)}
-            onSignedIn={() => {
-              setShowAuthModal(false);
-              void refresh();
-            }}
-          />
-        )}
-      </main>
-    );
+  // One page for everyone, like a chat app: visitors see the same shell and composer, with a way to sign up.
+  const guest = !isSignedIn;
+  const showAuthButtons = guest && (authChecked || authSlow);
 
   const openJobId = selectedJobId ?? composerJobId;
   const openJob = openJobId ? jobs.find((job) => job.id === openJobId) ?? null : null;
@@ -452,7 +415,7 @@ export function DashboardClient() {
           <button type="button" onClick={startNew} className="flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-[14px] font-medium text-text-primary transition hover:bg-white/[.06]">
             <SquarePen size={17} className="text-violet" /> New
           </button>
-          <label className="relative mt-1 flex h-11 items-center rounded-xl px-2.5 text-text-dim transition focus-within:bg-white/[.05] hover:bg-white/[.05]">
+          {!guest && <label className="relative mt-1 flex h-11 items-center rounded-xl px-2.5 text-text-dim transition focus-within:bg-white/[.05] hover:bg-white/[.05]">
             <Search size={16} className="shrink-0" />
             <input
               value={query}
@@ -465,10 +428,13 @@ export function DashboardClient() {
             {query && (
               <button type="button" onClick={() => setQuery("")} className="grid h-8 w-8 place-items-center rounded-lg hover:text-white" aria-label="Clear search"><X size={14} /></button>
             )}
-          </label>
+          </label>}
         </div>
 
         <div className="sidebar-scroll mt-3 flex-1 overflow-y-auto px-2.5 pb-3">
+          {guest ? (
+            <p className="px-2.5 py-3 text-[14px] leading-6 text-text-dim">Your videos and chats are saved here once you sign in.</p>
+          ) : <>
           {runningJobs.length > 0 && (
             <section aria-label="In progress" className="mb-4">
               <p className="px-2.5 pb-1.5 text-[12px] font-medium text-text-dim">In progress</p>
@@ -484,7 +450,16 @@ export function DashboardClient() {
               </p>
             )}
           </div>
+          </>}
         </div>
+
+        {showAuthButtons && (
+          <div className="shrink-0 space-y-2 border-t border-white/[.07] p-3">
+            <p className="px-1 text-[13px] leading-5 text-text-muted">Sign up to save your work and get free credits.</p>
+            <Button variant="primary" className="w-full" onClick={() => openAuth("signup")}>Sign up free</Button>
+            <Button variant="secondary" className="w-full" onClick={() => openAuth("signin")}>Log in</Button>
+          </div>
+        )}
 
         {me && (
           <div className="shrink-0 space-y-1 border-t border-white/[.07] p-2.5">
@@ -552,6 +527,12 @@ export function DashboardClient() {
             {openJob && <p className="min-w-0 truncate pl-1 text-[15px] font-medium text-text-primary">{openJob.title}</p>}
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {showAuthButtons && (
+              <>
+                <button type="button" onClick={() => openAuth("signin")} className="inline-flex h-10 items-center rounded-full px-3.5 text-[14px] font-medium text-text-primary transition hover:bg-white/[.06]">Log in</button>
+                <button type="button" onClick={() => openAuth("signup")} className="inline-flex h-10 items-center rounded-full bg-primary px-4 text-[14px] font-semibold transition hover:brightness-110">Sign up</button>
+              </>
+            )}
             {me && <CreditPill balance={me.creditsBalance} className="lg:hidden" />}
             {me && <UserMenu email={me.email} plan={me.plan} creditsBalance={me.creditsBalance} isAdmin={me.isAdmin} />}
           </div>
@@ -563,7 +544,20 @@ export function DashboardClient() {
               {error}
             </div>
           )}
-          {selectedJobId ? (
+          {guest && selectedJobId ? (
+            <div className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center px-5 pb-[12vh] text-center">
+              <h1 className="font-display text-2xl font-bold tracking-[-.03em] text-text-primary">Sign in to open this project</h1>
+              <p className="mt-2 text-[15px] text-text-muted">Your projects and credits are kept in your account.</p>
+              <Button variant="primary" className="mt-7 w-full" onClick={() => openAuth("signin")}>Log in</Button>
+            </div>
+          ) : guest ? (
+            <div className="workspace-empty mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center px-3 pb-[12vh] pt-6 sm:px-5">
+              <h1 className="intro-copy mb-7 text-center font-display text-[30px] font-bold leading-tight tracking-[-.035em] text-text-primary sm:text-[38px]">What are we making?</h1>
+              <div id="workspace-creator">
+                <ChatWidget compactLanding className="w-full" />
+              </div>
+            </div>
+          ) : selectedJobId ? (
             <div className="flex h-full min-h-0 w-full flex-col">
               <ChatWidget
                 key={selectedJobId}
@@ -599,6 +593,13 @@ export function DashboardClient() {
           )}
         </main>
       </div>
+      {guest && showAuthModal && (
+        <AuthModal
+          initialMode={authMode}
+          onClose={() => setShowAuthModal(false)}
+          onSignedIn={() => { setShowAuthModal(false); void refresh(); }}
+        />
+      )}
     </div>
   );
 }

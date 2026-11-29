@@ -14,4 +14,10 @@ export const OFFER = {
   welcomeOfferMinutes: 5,
   /** First-purchase discount on one-time credit packs (never below 2x modeled provider cost; see growth-offers.ts). */
   welcomeDiscountPercent: 20,
+  /** Assistant messages a signed-in person can send each day before messages start using credits. */
+  chatFreeMessagesPerDay: 10,
+  /** Customer-facing credits one assistant message uses after the free ones (billed 5 at a time: 1 internal credit). */
+  chatCreditsPerMessage: 1,
+  /** Messages a visitor without an account can send per day before being asked to sign up. */
+  visitorChatMessagesPerDay: 5,
 } as const;

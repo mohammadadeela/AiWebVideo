@@ -74,6 +74,7 @@ import {
   type PublicCreatorHandoff,
 } from "@/lib/publicCreatorHandoff";
 import { WaitingRequestCard, type WaitingRequest } from "./WaitingRequestCard";
+import { OPEN_PAYWALL_EVENT, OPEN_SIGNUP_EVENT } from "@/lib/accountPrompts";
 
 type Stage = "awaiting_url" | WorkflowStage;
 
@@ -377,6 +378,17 @@ export function ChatWidget({
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
   const [paywallContext, setPaywallContext] = useState<string | undefined>();
+  // The assistant asks for these when free messages run out (see lib/accountPrompts.ts).
+  useEffect(() => {
+    const openPaywall = () => setShowPaywall(true);
+    const openSignup = () => setShowAuthModal(true);
+    window.addEventListener(OPEN_PAYWALL_EVENT, openPaywall);
+    window.addEventListener(OPEN_SIGNUP_EVENT, openSignup);
+    return () => {
+      window.removeEventListener(OPEN_PAYWALL_EVENT, openPaywall);
+      window.removeEventListener(OPEN_SIGNUP_EVENT, openSignup);
+    };
+  }, []);
   const [creditBalance, setCreditBalance] = useState(0);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);

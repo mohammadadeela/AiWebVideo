@@ -64,6 +64,8 @@ export interface AssistantTurn {
   suggestions: string[];
   /** What the server read from the link before answering, for the "Found …" line. Absent when nothing was read. */
   page?: { host: string; title: string; price: string; photos: number } | null;
+  /** Metering for signed-in people: free messages left today, customer credits this message used, balance after. */
+  chat?: { freeLeftToday: number; messageCredits: number; balanceDisplay: number | null } | null;
 }
 
 export const ASSISTANT_SCHEMA = {

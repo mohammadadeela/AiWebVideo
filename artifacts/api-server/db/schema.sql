@@ -352,3 +352,13 @@ CREATE TABLE IF NOT EXISTS funnel_events (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS funnel_events_event_created_idx ON funnel_events(event, created_at DESC);
+
+-- Assistant chat metering. Messages beyond the daily free allowance use credits; customer credits are internal x5, so
+-- charges collect in `unbilled_display` and one internal credit is debited (with a journal row) every 5.
+CREATE TABLE IF NOT EXISTS chat_usage (
+  user_id           UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  day               DATE NOT NULL DEFAULT CURRENT_DATE,
+  messages_today    INTEGER NOT NULL DEFAULT 0 CHECK (messages_today >= 0),
+  unbilled_display  INTEGER NOT NULL DEFAULT 0 CHECK (unbilled_display >= 0),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

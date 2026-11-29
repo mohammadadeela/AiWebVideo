@@ -70,3 +70,32 @@ jobs:
           name: site-dist
           path: artifacts/aiwebvideo/dist/public
           retention-days: 7
+
+  # Work branches only: open the built site in a real browser and print phone and desktop screenshots into the log,
+  # so every visual change is looked at before it reaches main. Read-only; never runs on main.
+  screens:
+    name: Screens at phone and desktop width
+    if: github.ref != 'refs/heads/main' && github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: site-dist
+          path: artifacts/aiwebvideo/dist/public
+      - name: Install Chromium
+        run: pnpm --filter @workspace/api-server exec playwright install --with-deps chromium
+      - name: Screenshots
+        working-directory: artifacts/api-server
+        run: node browser-checks/screens.cjs / /dashboard /pricing /refund-policy /no-such-page

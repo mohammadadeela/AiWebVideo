@@ -97,7 +97,10 @@ test('words go to the assistant first, and the request still starts when the ass
   // no assistant, or nothing written (a link or photos only): start directly
   assert.match(form, /if \(!assistantOn \|\| !text\) \{ void submit\(\); return; \}/);
   // any failure puts the words back and starts the direct way: the assistant is never a gate
-  assert.match(form, /\} catch \{[\s\S]{0,260}setBrief\(text\);\s*setAssistantBusy\(false\);\s*void submit\(\);/);
+  assert.match(form, /\} catch \(error\) \{[\s\S]{0,1400}setBrief\(text\);\s*setAssistantBusy\(false\);\s*void submit\(\);/);
+  // except when free messages ran out: the answer says so and the purchase or sign-up window opens instead
+  assert.match(form, /code === "ASSISTANT_NO_CREDITS" \|\| code === "ASSISTANT_SIGNUP_REQUIRED"/);
+  assert.match(form, /if \(code === "ASSISTANT_NO_CREDITS"\) requestPaywall\(\); else requestSignup\(\);/);
   // the plan is shown in the composer, and the production begins only after the answer has finished appearing
   assert.match(form, /if \(turn\.plan\) applyPlan\(turn\.plan\);\s*planToStartRef\.current = turn\.start \? turn\.plan : null;/);
   assert.match(form, /if \(plan\) void startFromPlan\(plan\);/);

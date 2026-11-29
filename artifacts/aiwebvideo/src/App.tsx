@@ -5,7 +5,6 @@ import { ConnectionBanner } from '@/components/system/ConnectionBanner';
 import { useReturnToOpener } from '@/hooks/use-return-to-opener';
 import { PageLoader } from '@/components/system/PageLoader';
 
-const HomePage = lazy(() => import('@/pages/HomePage').then((module) => ({ default: module.HomePage })));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const PricingPage = lazy(() => import('@/pages/PricingPage').then((module) => ({ default: module.PricingPage })));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((module) => ({ default: module.ProfilePage })));
@@ -52,7 +51,8 @@ const InteriorDesignGuidePage = lazy(() => guidePages().then((module) => ({ defa
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={HomePage} />
+      {/* One page, like a chat app: "/" is the app itself for visitors; signed-in people continue at /dashboard. */}
+      <Route path="/" component={DashboardPage} />
       <Route path="/dashboard" component={DashboardPage} />
       <Route path="/app"><Redirect to="/dashboard" /></Route>
       <Route path="/pricing" component={PricingPage} />

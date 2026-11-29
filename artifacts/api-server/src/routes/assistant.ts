@@ -6,6 +6,9 @@ import { logger } from '../lib/logger.js';
 import { firstLinkIn, pageFactsBlock, quickPageFacts, readingStep } from '../lib/page-facts.js';
 import { customerCreditPayload } from '../lib/customer-credits.js';
 import { recordFunnelEvent, visitorId } from '../lib/funnel.js';
+import { chargeChatMessage, checkChatAllowance } from '../lib/chat-billing.js';
+import { OFFER } from '../lib/offer-config.js';
+import { GEMINI_COST_CATALOG } from '../lib/costs.js';
 
 /**
  * Server-sent events for one assistant turn: product-level status lines while the server works ("Reading
@@ -43,7 +46,8 @@ const router = Router();
 // The assistant costs the site a little on every turn, so it is limited per account (or per address for visitors).
 const TEN_MINUTES = 10 * 60 * 1000;
 const allowVisitor = createTurnLimiter(10, TEN_MINUTES);
-const allowVisitorDaily = createTurnLimiter(40, 24 * 60 * 60 * 1000);
+// Visitors get a short taste, then are asked to create a free account (talking is metered per account).
+const allowVisitorDaily = createTurnLimiter(OFFER.visitorChatMessagesPerDay, 24 * 60 * 60 * 1000);
 const allowAccount = createTurnLimiter(40, TEN_MINUTES);
 const TURN_TIMEOUT_MS = 15_000;
 
@@ -74,11 +78,15 @@ router.post('/chat', tryAuth, async (req, res) => {
       ? allowAccount(`user:${req.user.id}`)
       : allowVisitor(`ip:${address}`) && allowVisitorDaily(`ip:${address}`);
     if (!allowed) {
-      throw new AppError(
-        req.user ? 'You are sending messages very quickly. Give it a minute and try again.' : `Sign in to keep talking to ${BRAND.name}.`,
-        429,
-        'ASSISTANT_RATE_LIMITED',
-      );
+      if (!req.user) throw new AppError(`Create a free account to keep talking to ${BRAND.name}. It takes a few seconds.`, 401, 'ASSISTANT_SIGNUP_REQUIRED');
+      throw new AppError('You are sending messages very quickly. Give it a minute and try again.', 429, 'ASSISTANT_RATE_LIMITED');
+    }
+    // Messages beyond the free daily allowance use credits: check before spending anything on the model.
+    if (req.user) {
+      const allowance = await checkChatAllowance(req.user.id);
+      if (!allowance.allowed) {
+        throw new AppError('You have used today\'s free messages and your balance is empty. Add credits to keep talking.', 402, 'ASSISTANT_NO_CREDITS');
+      }
     }
 
     const messages = sanitizeMessages((req.body as { messages?: unknown } | undefined)?.messages);
@@ -133,6 +141,22 @@ router.post('/chat', tryAuth, async (req, res) => {
     if (step) turn.thinking = [step, ...turn.thinking.filter((line) => line !== step)].slice(0, 4);
     turn.page = facts ? { host: facts.host, title: facts.title, price: facts.price, photos: facts.photos } : null;
     void recordFunnelEvent('assistant_answered', visitorId(address, req.get('user-agent') ?? ''), req.user?.id ?? null, null);
+    // Every turn has a known cost and a log line.
+    const usage = response.usageMetadata;
+    const inputTokens = Number(usage?.promptTokenCount ?? 0);
+    const outputTokens = Number(usage?.candidatesTokenCount ?? 0) + Number((usage as { thoughtsTokenCount?: number } | undefined)?.thoughtsTokenCount ?? 0);
+    logger.info({
+      model, user: req.user?.id ?? null, inputTokens, outputTokens,
+      costUsd: Number((inputTokens * GEMINI_COST_CATALOG.text.inputToken + outputTokens * GEMINI_COST_CATALOG.text.outputToken).toFixed(6)),
+    }, '[assistant] turn');
+    // Charged only after the answer exists: a failed turn never costs the person anything.
+    if (req.user) {
+      const charge = await chargeChatMessage(req.user.id).catch((error) => {
+        logger.warn({ err: (error as Error)?.message }, '[assistant] chat charge failed');
+        return null;
+      });
+      if (charge) turn.chat = charge;
+    }
     if (emit) {
       emit('turn', turn);
       emit('done', {});

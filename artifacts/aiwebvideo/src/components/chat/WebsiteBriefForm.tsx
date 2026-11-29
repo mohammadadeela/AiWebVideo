@@ -51,6 +51,7 @@ import { trackStudioEvent } from "@/lib/studio-api";
 import { withHiddenDirection } from "@/lib/hiddenDirection";
 import { clearPromptDraft, loadPromptDraft, savePromptDraft } from "@/lib/promptDraft";
 import { track } from "@/lib/track";
+import { requestPaywall, requestSignup } from "@/lib/accountPrompts";
 import { useAutoGrow } from "@/lib/useAutoGrow";
 import { looksLikeLink, withScheme } from "@/lib/linkStatus";
 import { classifyLink, findLinkInText, linkHost } from "@/lib/smartLink";
@@ -1194,7 +1195,17 @@ export function WebsiteBriefForm({
       setThread((current) => current.map((message) => message.id === answerId
         ? { ...message, pending: false, animate: true, text: turn.reply, thinking: turn.thinking, suggestions: turn.suggestions, seconds }
         : message));
-    } catch {
+    } catch (error) {
+      // Out of free messages: say so in the conversation, keep the words, and open the right window.
+      const code = error instanceof ApiError ? error.code : undefined;
+      if (code === "ASSISTANT_NO_CREDITS" || code === "ASSISTANT_SIGNUP_REQUIRED") {
+        setThread((current) => current.map((message) => message.id === answerId
+          ? { ...message, pending: false, animate: true, text: (error as ApiError).message, thinking: [], suggestions: [], seconds: 1 }
+          : message));
+        setBrief(text);
+        if (code === "ASSISTANT_NO_CREDITS") requestPaywall(); else requestSignup();
+        return;
+      }
       // The assistant is a convenience, never a gate: put the words back and start the request the direct way.
       setThread((current) => current.filter((message) => message.id !== userId && message.id !== answerId));
       setBrief(text);

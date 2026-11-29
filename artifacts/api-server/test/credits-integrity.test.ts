@@ -81,7 +81,7 @@ test('the free assistant is limited per person, capped in size, and cannot start
   assert.ok(assistant.indexOf('sanitizeMessages(') < call);
   assert.match(assistant, /maxOutputTokens: \d+/);
   assert.match(assistant, /abortSignal: AbortSignal\.timeout\(TURN_TIMEOUT_MS\)/);
-  // it only returns a checked plan: no generation, no credits, no database
+  // it only returns a checked plan: no generation and no direct database writes (metering lives in chat-billing.ts)
   assert.match(assistant, /const turn = normalizeAssistantTurn\(parsed, context\);/);
   assert.match(assistant, /res\.json\(turn\)/);
   // a pasted link is read through the SSRF-checked, browser-free quick reader, before the model is called
