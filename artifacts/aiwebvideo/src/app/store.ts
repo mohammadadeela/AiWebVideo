@@ -11,7 +11,8 @@ export type Modal =
   | { type: 'settings' }
   | { type: 'legal'; id: 'terms' | 'privacy' | 'refund' }
   | { type: 'thanks'; before: number }
-  | { type: 'invite' };
+  | { type: 'invite' }
+  | { type: 'billing' };
 
 export interface State {
   me: Me | null;

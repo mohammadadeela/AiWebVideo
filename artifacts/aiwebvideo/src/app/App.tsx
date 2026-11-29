@@ -3,7 +3,7 @@ import { Sidebar } from './components/Sidebar';
 import { Composer } from './components/Composer';
 import { AssistantMessage, UserMessage } from './components/Message';
 import { AuthModal } from './components/AuthModal';
-import { InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
+import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
 import { IconNew, IconSidebar } from './icons';
 import { t, useLang, useT } from './i18n';
@@ -117,6 +117,7 @@ function Modals() {
   if (modal.type === 'legal') return <LegalModal id={modal.id} />;
   if (modal.type === 'thanks') return <ThanksModal before={modal.before} />;
   if (modal.type === 'invite') return <InviteModal />;
+  if (modal.type === 'billing') return <BillingModal />;
   return null;
 }
 

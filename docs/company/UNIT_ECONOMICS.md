@@ -1,45 +1,47 @@
 # Unit economics (Linklest v2)
 
-Prices are Gemini list prices checked on 29 Nov 2026 (ai.google.dev pricing). Payment fee assumed 5% (PayPal).
-Recheck before changing any price; the admin margin view (Phase 5) will use the real numbers from `ai_usage`.
+Gemini list prices checked on 29 Nov 2026 (ai.google.dev pricing). Every PayPal total includes the payment fee
+(`checkoutTotalUsd`: 4.01% + $0.35, rounded up to .99), so after the fee we keep the list price. Recheck before
+changing any price; the admin margin view (Phase 5) will use the real numbers saved in `ai_usage`.
 
-## What one visible credit earns
+## What one visible credit earns (after the payment fee)
 
-| Bought as | Price | Visible credits | $ per credit (after 5% fee) |
-| --- | --- | --- | --- |
-| Pro (Creator) month | $39 | 750 | $0.049 |
-| Top-up S | $4.99 | 70 | $0.068 |
-| Top-up M | $14.99 | 265 | $0.054 |
-| Top-up L | $24.99 | 460 | $0.052 |
+| Bought as | Customer pays | We keep | Visible credits | $ per credit | First purchase (+50% bonus) |
+| --- | --- | --- | --- | --- | --- |
+| Pro (Creator) month | $40.99 | $39.00 | 750 | $0.052 | $0.035 (1,125 credits) |
+| Top-up S | $5.99 | $4.99 | 70 | $0.071 | $0.048 (105) |
+| Top-up M | $15.99 | $14.99 | 265 | $0.057 | $0.038 (395) |
+| Top-up L | $26.99 | $24.99 | 460 | $0.054 | $0.036 (690) |
 
-Worst case for margins: **$0.049 per credit** (a Pro subscriber who spends everything).
+Planning value: **$0.049 per credit** (`WORST_CREDIT_VALUE_USD`), slightly under the cheapest regular rate.
 
 ## Cost per action
 
-| Action | Price (credits) | Revenue (worst) | Gemini cost | Margin |
+| Action | Price (credits) | Revenue at $0.049 | Gemini cost | Margin |
 | --- | --- | --- | --- | --- |
-| Fast message, no tools (≈3k in, 600 out incl. thinking, gemini-3.8-flash $1.5/$7.5 per M) | 1 | $0.049 | $0.009 | **82%** |
-| Fast message reading a link (≈9k in over 2 steps, 900 out) | 1 | $0.049 | $0.020 | **59%** |
-| Fast message link → hooks → storyboard (≈15k in over 3 steps, 1.2k out) | 1 | $0.049 | $0.031 | **37%** |
-| Pro message (gemini-4-argon $4/$20, ≈6k in, 1.5k out incl. high thinking) | 4 | $0.196 | $0.054 | **72%** |
-| Title + suggestions (flash-lite, once per chat) | 0 | — | $0.0005 | — |
+| Fast message, no tools (≈3k in, 600 out incl. thinking; gemini-3.8-flash $1.5/$7.5 per M) | 1 | $0.049 | $0.009 | **82%** |
+| Fast message that reads a link (≈9k in over 2 steps, 900 out) | 1 + 1 link | $0.098 | $0.020 | **80%** |
+| Fast message link → hooks → storyboard (≈15k in over 3 steps, 1.2k out) | 1 + 1 link | $0.098 | $0.031 | **68%** |
+| Pro message (gemini-4-argon $4/$20; ≈6k in, 1.5k out incl. high thinking) | 4 | $0.196 | $0.054 | **72%** |
 | Video 8 s, voice, 1080p (Omni $0.153/s + planner + TTS ≈ $0.05) | 110 | $5.39 | $1.27 | **76%** |
 | Video 15 s, voice, 1080p | 180 | $8.82 | $2.35 | **73%** |
 | Video 30 s, voice, 1080p | 330 | $16.17 | $4.64 | **71%** |
 
-## What this means
+## Guards that keep every message profitable
 
-- Video, Pro chat and plain chat are above the 70% target.
-- **A Fast message that does a lot of tool work is below target.** It is also the message that leads to a video sale
-  (≈73% margin on 180 credits), so the session as a whole stays far above target. Options, in order of preference:
-  1. Lower its cost: send the page text only once (not again in later steps), keep thinking `low` in Fast, use
-     implicit context caching for the fixed system prompt and tool list (Phase 5).
-  2. Charge tool-heavy turns 2 credits (simple rule: "reading a link costs 2"). Owner decision (`DECISIONS_FOR_OWNER.md` §6).
-- Free allowance cost: 10 Fast messages/day ≈ $0.09–0.20 per active free user per day at worst. Visitors: 6 messages
-  + 2 link reads ≈ $0.06. The admin will alert when free usage cost exceeds the set daily budget (Phase 5).
-- Starter credits (sign-up grant) are paid only once per verified account; the cost cap test stays in `offer-config`.
+- **Spending cap per message** (`turnBudgetUsd`): the agent stops calling tools once a message has used 60% of what
+  its credits earn (free messages: $0.02). So the worst case of any message is a 40% margin, the typical case 70–82%.
+- **Link price** charged once per message that reads a page; never covered by the free allowance.
+- **History compaction**: a long chat costs the same per message as a short one (≈ 40k characters re-sent at most).
+- **Free allowances**: visitors 6 messages + 2 link reads a day (≈ $0.06), accounts 10 Fast messages a day without
+  links (≈ $0.09 at most). Both counted per signed cookie and per hashed network address.
+- **Videos** are charged before rendering and refunded automatically on failure; a storyboard can start only once.
 
-## Phase 4 targets
+## Offers
 
-Pro at $29/month (owner decision) should grant ≈ 500 visible credits (≈ 2–3 videos of 15 s + chat) to stay ≥ 70%
-after fees: 500 × $2.35/180 ≈ $6.5 video cost + chat ≈ $1.5 against $27.55 after fees → ≈ 71% at full use.
+- **First purchase +50%**: one time per account. On a Pro first month the video margin drops to ≈ 62%
+  ($0.035 per credit), on a small top-up to ≈ 72%. It is an acquisition cost, paid once.
+- **Invite friends**: 50 credits to each person after the friend's first purchase (≈ $0.65 each if spent on video).
+  On the smallest first purchase ($4.99 with the bonus and both rewards, all spent on video) we still keep ≈ 45%.
+  Refunds take both rewards back.
+- Starter credits on sign-up: 25 (≈ $0.33 if spent on chat). Not enough for a video (see owner decision §8).

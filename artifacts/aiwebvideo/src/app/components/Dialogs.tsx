@@ -47,7 +47,7 @@ export function UpgradeModal() {
   const free = [
     ...(me?.starterCredits ? [t('featStarter', { n: me.starterCredits })] : []),
     ...(me?.prices.freeDaily ? [t('featDaily', { n: me.prices.freeDaily })] : []),
-    t('featWatermark'),
+    t('featTopUp'),
   ];
   return (
     <Modal onClose={closeModal} wide label={t('upgrade')}>
@@ -65,7 +65,7 @@ export function UpgradeModal() {
           <div className="plan__value">{plans ? `${t('credits', { n: plans.pro.credits.toLocaleString() })} · ${t('approxVideos', { n: plans.pro.videos })}` : ''}</div>
           {plans && plans.proBonus > 0 && !plans.pro.current && <div className="plan__bonus">{t('plusBonus', { n: plans.proBonus.toLocaleString() })}</div>}
           <ul>
-            {[t('featNoWatermark'), t('featProMode'), t('featVoices'), t('featPriority')].map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}
+            {[t('featMonthly'), t('featBestPrice'), t('featCancel')].map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}
           </ul>
           <button className="btn btn--primary btn--block" disabled={!plans || busy !== '' || plans.pro.current} onClick={() => plans && buy(plans.pro.id)}>{t('getPro')}</button>
         </div>
@@ -146,6 +146,81 @@ export function InviteModal() {
         {canShare && <button className="btn btn--primary btn--block" onClick={() => void share()} disabled={!data}>{t('share')}</button>}
         {data && data.joined > 0 && <div className="invite__stat">{t('friendsJoined', { n: data.joined })}</div>}
       </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* Billing: plan, credits, payments. Cancel is one honest step: no guilt, Pro stays until the period ends.        */
+
+type Subscription = { id: string; plan: string; status: string; autoRenew: boolean; currentPeriodEnd: string | null };
+type Payment = { id: string; kind: string; amountUsd: number; creditsGranted: number; status: string; createdAt: string };
+
+function shortDate(value: string | null, lang: string): string {
+  if (!value) return '';
+  try { return new Date(value).toLocaleDateString(lang === 'ar' ? 'ar' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return ''; }
+}
+
+export function BillingModal() {
+  useT();
+  const lang = useLang();
+  const me = useStore((s) => s.me);
+  const [subs, setSubs] = useState<Subscription[] | null>(null);
+  const [payments, setPayments] = useState<Payment[] | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const load = () => {
+    api.subscriptions().then((data) => setSubs(data.subscriptions)).catch(() => setSubs([]));
+    api.billingHistory().then((data) => setPayments(data.payments.filter((p) => p.status !== 'pending'))).catch(() => setPayments([]));
+  };
+  useEffect(load, []);
+  const active = subs?.find((sub) => sub.status === 'active' || (sub.status === 'cancelled' && Boolean(sub.currentPeriodEnd) && new Date(sub.currentPeriodEnd!) > new Date()));
+  const cancel = async () => {
+    if (!active) return;
+    setBusy(true);
+    try { await api.cancelSubscription(active.id); toast(t('cancelledOk')); setConfirming(false); load(); }
+    catch { toast(t('errGeneric')); }
+    setBusy(false);
+  };
+  const end = shortDate(active?.currentPeriodEnd ?? null, lang);
+  return (
+    <Modal onClose={closeModal} label={t('billing')}>
+      <h2 className="modal__title">{t('billing')}</h2>
+      <div className="settings-row">
+        <span>{t('plan')}</span>
+        <span className="billing__plan">
+          {active ? <>{t('proPlan')} <span className="tag">{active.status === 'active' && active.autoRenew ? t('renewsOn', { d: end }) : t('endsOn', { d: end })}</span></> : t('freePlan')}
+        </span>
+      </div>
+      <div className="settings-row">
+        <span>{t('credits', { n: (me?.credits ?? 0).toLocaleString() })}</span>
+        <button className="btn btn--line btn--sm" onClick={() => openModal({ type: 'upgrade' })}>{active ? t('buyCredits') : t('upgrade')}</button>
+      </div>
+      {active && active.status === 'active' && active.autoRenew && (
+        confirming ? (
+          <div className="billing__confirm" role="alert">
+            <p>{t('cancelConfirm', { d: end })}</p>
+            <div className="billing__actions">
+              <button className="btn btn--line" onClick={() => setConfirming(false)} disabled={busy}>{t('keepPlan')}</button>
+              <button className="btn btn--danger" onClick={() => void cancel()} disabled={busy}>{t('cancelPlan')}</button>
+            </div>
+          </div>
+        ) : (
+          <button className="link billing__cancel" onClick={() => setConfirming(true)}>{t('cancelPlan')}</button>
+        )
+      )}
+      <div className="section-label">{t('history')}</div>
+      <div className="billing__list">
+        {payments === null ? <div className="billing__empty">…</div>
+          : payments.length === 0 ? <div className="billing__empty">{t('noPayments')}</div>
+          : payments.slice(0, 12).map((payment) => (
+            <div key={payment.id} className="billing__item">
+              <span>{payment.kind.startsWith('subscription') ? t('proMonth') : t('credits', { n: payment.creditsGranted.toLocaleString() })}</span>
+              <span className="billing__meta">{shortDate(payment.createdAt, lang)} · ${payment.amountUsd.toFixed(2)}{payment.status !== 'paid' ? ` · ${t('refunded')}` : ''}</span>
+            </div>
+          ))}
+      </div>
+      {me?.user && <p className="billing__note">{t('receiptsEmailed', { email: me.user.email })}</p>}
     </Modal>
   );
 }

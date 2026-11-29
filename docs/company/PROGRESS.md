@@ -51,7 +51,7 @@
 | 1 — design | Done: logo, icons, tokens, one-page layout (`UX_SPEC.md`) |
 | 2 — new face | **Done, on `main` (`9a7ae62`), CI green (typecheck + 440 tests + build)** |
 | 3 — link engine | Mostly done: link → hooks → script → storyboard → confirm → render → download/share. Left: edit by chat on a finished video, edit-my-message branches, continue after a cut stream |
-| 4 — tools, pricing, offers | **Next**: link ideas front and centre, link-analysis price, money-leak audit, Free/Pro/Top-up with annual, first-purchase bonus, referral, watermark loop, image/voice/room tools, billing modal |
+| 4 — tools, pricing, offers | **In progress.** Done: link ideas front and centre, link price on the chip, spending cap per message, history compaction, one-start storyboards, first-purchase +50% (timer removed), invite friends, honest PayPal totals, subscription-payment fix, welcome moment. Next: billing modal (history, cancel), annual plan (owner §4), image/voice/room tools, watermark loop with the free video (owner §8) |
 | 5 — hardening | Planned: admin cockpit (models, prices, margins, alerts), CSP, DNS pinning, E2E, Lighthouse, evals |
 | 6 — review rounds | Planned |
 

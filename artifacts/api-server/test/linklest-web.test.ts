@@ -194,3 +194,21 @@ test('the composer offers attach, model, mic and one send/stop button; New chat 
   // New chat lives in the sidebar; the top bar shows its shortcut only while the sidebar is closed (never both).
   assert.match(read('src/app/App.tsx'), /!sidebar && \(/);
 });
+
+test('billing: plan, credits and payments in one modal; cancel is one honest step that keeps Pro until the period ends', () => {
+  const dialogs = read('src/app/components/Dialogs.tsx');
+  assert.match(dialogs, /export function BillingModal/);
+  assert.match(dialogs, /api\.cancelSubscription\(active\.id\)/);
+  assert.match(dialogs, /t\('cancelConfirm', \{ d: end \}\)/);
+  const i18n = read('src/app/i18n.ts');
+  assert.match(i18n, /cancelConfirm: 'Cancel Pro\? You keep Pro and your credits until \{d\}\.'/);
+  assert.doesNotMatch(i18n, /are you sure you want to lose|you will lose|we'll miss you/i, 'no guilt copy');
+  assert.match(read('src/app/components/Sidebar.tsx'), /openModal\(\{ type: 'billing' \}\)/);
+});
+
+test('plan bullets only promise what the product does', () => {
+  const i18n = read('src/app/i18n.ts');
+  assert.doesNotMatch(i18n, /featPriority|featVoices|Faster queue|All voices/, 'no priority queue or voice tiers exist');
+  const dialogs = read('src/app/components/Dialogs.tsx');
+  assert.match(dialogs, /t\('featMonthly'\), t\('featBestPrice'\), t\('featCancel'\)/);
+});
