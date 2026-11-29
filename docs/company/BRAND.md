@@ -49,11 +49,11 @@ Because the score is ≥ 8 the name stays, as the rules require. Domain and trad
 Linkcut, Pastereel, Clipwise, Vidlink.
 
 **Logo: 8/10. Keep.** Blue rounded tile, a white half-link opening into a yellow play triangle: the link becoming a
-video, readable at 16 px because it is two bold shapes. Weaknesses: the accent in the interface (`#2563eb`) and the
-tile (`#3D6BF0`) are two different blues; no monochrome or mark-only SVG variants; icons are PNG exports only.
-Next steps: add `logo-mono-black.svg`, `logo-mono-white.svg`, a wordmark SVG and a 1200×630 OG template generated
-per page; unify the two blues. Contrast checked: white on `#3D6BF0` is 4.61:1 and `#2563eb` on white is 5.17:1, both
-above the 4.5:1 AA minimum; the dim grey text `#74747e` is 4.62:1, at the limit, so it must not get lighter.
+video, readable at 16 px because it is two bold shapes. Done in the overhaul: the interface accent now uses the tile blue `#3D6BF0` (it was `#2563eb`), monochrome and colour
+marks were added (`public/brand/logo-color.svg`, `logo-mono-black.svg`, `logo-mono-white.svg`), and the share image
+(`public/og-image.png`) was redrawn on the light theme (template: `docs/company/brand/og-image.html`). Still to do: a
+wordmark SVG and a share image generated per page. Contrast checked: white on `#3D6BF0` is 4.61:1 and `#3D6BF0` on white
+is the same 4.61:1, both above the 4.5:1 AA minimum; the dim grey text `#74747e` is 4.62:1, at the limit, so it must not get lighter.
 
 ## Visual identity in use
 
