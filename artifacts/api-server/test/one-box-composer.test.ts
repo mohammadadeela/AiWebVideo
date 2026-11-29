@@ -102,7 +102,7 @@ test('words go to the assistant first, and the request still starts when the ass
   assert.match(form, /if \(turn\.plan\) applyPlan\(turn\.plan\);\s*planToStartRef\.current = turn\.start \? turn\.plan : null;/);
   assert.match(form, /if \(plan\) void startFromPlan\(plan\);/);
   const thread = await fe('components/chat/AssistantThread.tsx');
-  assert.match(thread, /role="status">Thinking</);
+  assert.match(thread, /<div role="status" aria-live="polite">\s*<p className="thinking-shimmer[^"]*">Thinking<\/p>/);
   assert.match(thread, /prefers-reduced-motion: reduce/);
 });
 
