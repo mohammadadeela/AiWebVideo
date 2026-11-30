@@ -83,23 +83,44 @@ test('phones: nothing wider than the screen at 320 and 390 px', async () => {
   }
 });
 
-test('upgrade: real PayPal totals, the first-purchase bonus, and no countdown', async () => {
-  const { page } = await open(await site({ signedIn: true }));
+test('plans: three monthly plans with real PayPal totals, one most popular, no countdown; checkout opens in the page', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }));
   await page.locator('.meter .btn').click();
-  await page.waitForSelector('.pack:has-text("$5.99")');
+  await page.waitForSelector('.plan:has-text("$24.99")');
   const text = await page.locator('.modal').innerText();
-  assert.match(text, /\$40\.99/);
-  assert.match(text, /\$5\.99/);
-  assert.match(text, /\+50% credits on your first purchase/);
-  assert.doesNotMatch(text, /expires|left only|hurry|countdown/i);
+  assert.match(text, /\$9\.99/);
+  assert.match(text, /\$49\.99/);
+  assert.match(text, /Most popular/);
+  assert.match(text, /7,000 credits/);
+  assert.doesNotMatch(text, /expires|left only|hurry|countdown|first purchase/i);
+  await page.locator('.plan--popular .btn').click();
+  await page.waitForSelector('.checkout');
+  assert.match(await page.locator('.checkout').innerText(), /7,000 credits/);
+  assert.match(page.url(), /^http:\/\/127\.0\.0\.1|localhost/, 'still on the site, never sent to a PayPal page');
+  await page.waitForSelector('.checkout__error');
+  assert.match(await page.locator('.checkout__error').innerText(), /Nothing was charged/);
+  assert.deepEqual(errors, []);
 });
 
-test('out of credits: the card names the gap and recommends one pack', async () => {
-  const { page } = await open(await site({ signedIn: true, credits: 60 }), '/c/11111111-1111-4111-8111-111111111111');
+test('out of credits: the card names the gap and recommends the top-up that covers it', async () => {
+  const { page } = await open(await site({ signedIn: true, credits: 600 }), '/c/11111111-1111-4111-8111-111111111111');
   await page.locator('.card__foot .btn--primary').first().click();
   await page.waitForSelector('.notice .btn--primary:has-text("credits ·")');
-  assert.match(await page.locator('.notice').innerText(), /You need 120 more credits/);
-  assert.match(await page.locator('.notice .btn--primary').innerText(), /Get \d+ credits · \$\d+\.\d\d/);
+  assert.match(await page.locator('.notice').innerText(), /You need 1,200 more credits/);
+  assert.match(await page.locator('.notice .btn--primary').innerText(), /Get 2,000 credits · \$9\.99/);
+  await page.locator('.notice .btn--primary').click();
+  await page.waitForSelector('.checkout');
+  assert.match(await page.locator('.checkout').innerText(), /One-time payment/);
+});
+
+test('signing in closes the window at once and removes the sign-up card', async () => {
+  const { page } = await open(await site());
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.locator('.modal input[type=email]').fill('someone@example.com');
+  await page.locator('.modal button[type=submit]').click();
+  await page.waitForSelector('.field--code', { timeout: 1000 });
+  await page.locator('.field--code').fill('123456');
+  await page.waitForSelector('.modal', { state: 'detached', timeout: 3000 });
 });
 
 test('owner cockpit: admins see money and settings; others are asked to sign in', async () => {

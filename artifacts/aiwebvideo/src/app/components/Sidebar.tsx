@@ -77,7 +77,7 @@ function AccountButton() {
         <Menu style={{ bottom: 50, insetInlineStart: 0, insetInlineEnd: 0 }}>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'settings' }); }}>{t('settings')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'billing' }); }}>{t('billing')}</MenuItem>
-          <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'invite' }); }}>{t('invite')}</MenuItem>
+          {(me.referralReward ?? 0) > 0 && <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'invite' }); }}>{t('invite')}</MenuItem>}
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'legal', id: 'terms' }); }}>{t('help')}</MenuItem>
           <div className="menu__sep" />
           <MenuItem onClick={() => { menu.setOpen(false); void import('../store').then((s) => s.logout()); }}>{t('logout')}</MenuItem>
@@ -156,7 +156,9 @@ export function Sidebar() {
           <div className="sidebar__foot">
             <div className="meter">
               {meter}
-              {me?.user && <button className="btn btn--primary btn--sm" onClick={() => openModal({ type: 'upgrade' })}>{t('upgrade')}</button>}
+              {me?.user && (me.user.plan === 'free'
+                ? <button className="btn btn--primary btn--sm" onClick={() => openModal({ type: 'upgrade' })}>{t('upgrade')}</button>
+                : <button className="btn btn--line btn--sm" onClick={() => openModal({ type: 'upgrade', topup: true })}>{t('buyCredits')}</button>)}
             </div>
             <AccountButton />
           </div>

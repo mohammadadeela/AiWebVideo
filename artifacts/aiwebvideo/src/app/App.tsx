@@ -3,6 +3,7 @@ import { Sidebar } from './components/Sidebar';
 import { Composer } from './components/Composer';
 import { AssistantMessage, UserMessage } from './components/Message';
 import { AuthModal } from './components/AuthModal';
+import { CheckoutModal } from './components/Checkout';
 import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
 import { IconArrowUpRight, IconArticle, IconBag, IconCup, IconHome, IconLink, IconNew, IconRoom, IconSidebar } from './icons';
@@ -135,7 +136,8 @@ function Modals() {
   const modal = useStore((s) => s.modal);
   if (!modal) return null;
   if (modal.type === 'auth') return <AuthModal />;
-  if (modal.type === 'upgrade') return <UpgradeModal />;
+  if (modal.type === 'upgrade') return <UpgradeModal topup={modal.topup} />;
+  if (modal.type === 'checkout') return <CheckoutModal product={modal.product} />;
   if (modal.type === 'settings') return <SettingsModal />;
   if (modal.type === 'legal') return <LegalModal id={modal.id} />;
   if (modal.type === 'thanks') return <ThanksModal before={modal.before} />;

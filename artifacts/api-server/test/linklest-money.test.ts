@@ -141,26 +141,27 @@ test('the bonus is granted once per account, only for its first paid purchase, a
   assert.match(billing, /'growth:first-purchase:' \|\| OLD\.id::text/, 'the refund trigger claws the bonus back');
 });
 
-test('no countdowns: the old five-minute discount is off; the upgrade modal shows the bonus from the server', async () => {
+test('no countdowns and no extra offers: plans and top-ups only, with honest wording', async () => {
   const { OFFER } = await import('../src/lib/offer-config.js');
   assert.equal(OFFER.welcomeOfferMinutes, 0);
-  const { upgradeOffer } = await import('../src/routes/linklest-render.js');
-  const offer = upgradeOffer(null, 50);
-  assert.equal(offer.firstPurchaseBonus, 50);
-  assert.equal(offer.packs[0].bonus, Math.floor(offer.packs[0].credits / 5 / 2) * 5);
-  assert.equal(upgradeOffer(null, 0).packs[0].bonus, 0);
+  const { DEFAULT_PRICING } = await import('../src/linklest/pricing.js');
+  assert.equal(DEFAULT_PRICING.firstPurchaseBonus, 0);
+  assert.equal(DEFAULT_PRICING.referralReward, 0);
+  const { catalog } = await import('../src/routes/linklest-render.js');
+  assert.deepEqual(Object.keys(catalog(null)).sort(), ['legacyPlan', 'plans', 'topups']);
   const dialogs = source('../../aiwebvideo/src/app/components/Dialogs.tsx');
-  assert.match(dialogs, /t\('firstBonus'/);
-  assert.doesNotMatch(dialogs + source('../../aiwebvideo/src/app/i18n.ts'), /expires in|countdown|only \d+ left|hurry/i);
+  assert.doesNotMatch(dialogs + source('../../aiwebvideo/src/app/i18n.ts') + source('../../aiwebvideo/src/app/components/Checkout.tsx'), /countdown|only \d+ left|hurry|limited time/i);
 });
 
 // ---------------------------------------------------------------- spending cap per message
 
-test('no message may cost more than 60% of what it earns; free messages get a small fixed budget', async () => {
+test('no message may cost more than half of what it earns (2x rule); free messages get a small fixed budget', async () => {
   const { turnBudgetUsd, WORST_CREDIT_VALUE_USD, FREE_TURN_BUDGET_USD } = await import('../src/linklest/pricing.js');
+  const { PRODUCTS, PURCHASABLE_IDS } = await import('../src/routes/paypal.js');
   assert.equal(turnBudgetUsd(0), FREE_TURN_BUDGET_USD);
-  assert.ok(Math.abs(turnBudgetUsd(4) - 4 * WORST_CREDIT_VALUE_USD * 0.6) < 1e-9);
-  assert.ok(WORST_CREDIT_VALUE_USD <= (39 * 0.95) / 750 + 1e-9, 'uses the cheapest price a credit is sold for');
+  assert.ok(Math.abs(turnBudgetUsd(400) - 400 * WORST_CREDIT_VALUE_USD * 0.5) < 1e-9);
+  const cheapest = Math.min(...PURCHASABLE_IDS.map((id) => PRODUCTS[id].amountUsd / (PRODUCTS[id].credits * 50)));
+  assert.ok(WORST_CREDIT_VALUE_USD <= cheapest + 1e-9, 'uses the cheapest price a credit is sold for');
   const agent = source('../src/linklest/agent.ts');
   assert.match(agent, /if \(step > 0 && input\.budgetUsd && usage\.costUsd >= input\.budgetUsd\(\)\)/);
   const route = source('../src/routes/linklest.ts');
@@ -214,12 +215,13 @@ test('every shared result carries an invite, and the app remembers it until sign
 
 // ---------------------------------------------------------------- cockpit
 
-test('the cockpit flags any action under the 70% margin target, and only admins reach it', async () => {
+test('the cockpit flags any action that earns less than double its cost, and only admins reach it', async () => {
   const { actionMargin, TARGET_MARGIN } = await import('../src/routes/linklest-admin.js');
-  assert.equal(TARGET_MARGIN, 0.7);
-  assert.ok(Math.abs((actionMargin(100, 1.47) ?? 0) - 0.7) < 0.001);
+  const { WORST_CREDIT_VALUE_USD } = await import('../src/linklest/pricing.js');
+  assert.equal(TARGET_MARGIN, 0.5);
+  assert.ok(Math.abs((actionMargin(1000, 1000 * WORST_CREDIT_VALUE_USD * 0.5) ?? 0) - 0.5) < 0.001);
   assert.equal(actionMargin(0, 1), null);
-  assert.ok((actionMargin(1, 0.03) ?? 1) < TARGET_MARGIN);
+  assert.ok((actionMargin(10, 0.03) ?? 1) < TARGET_MARGIN);
   const admin = source('../src/routes/linklest-admin.ts');
   assert.match(admin, /router\.use\(requireAdmin\)/);
   assert.match(admin, /isRetiredModel\(id\)/, 'a retired model (Veo previews) can never be chosen');
@@ -263,7 +265,7 @@ test('media cards: planned by the AI with a server price, made only on Create, c
   assert.ok(handler.indexOf('claimDraftCard(') < handler.indexOf("chargeCredits(userId, card.credits, 'media', ref"), 'claimed, then charged');
   assert.ok(handler.indexOf("chargeCredits(userId, card.credits, 'media', ref") < handler.indexOf('makeImage('), 'charged before making');
   assert.match(handler, /refundCredits\(userId, card\.credits, 'media_refund', ref/);
-  assert.match(handler, /credits: stored\.credits/, 'the price shown on the button is the price charged');
+  assert.match(handler, /credits: edited\.credits/, 'charged at the current server price, never an old stored one');
 });
 
 test('images keep the real product; room redesigns keep the room and change only what can move', async () => {
@@ -276,11 +278,11 @@ test('images keep the real product; room redesigns keep the room and change only
   assert.doesNotMatch(imageInstruction({ kind: 'image', prompt: 'A poster', style: '' }, false), /attached photos/);
 });
 
-test('image prices keep a 70% margin at the 2K image cost', async () => {
+test('image prices earn at least double the 2K image cost', async () => {
   const { DEFAULT_PRICING, WORST_CREDIT_VALUE_USD } = await import('../src/linklest/pricing.js');
   const { GEMINI_COST_CATALOG } = await import('../src/lib/costs.js');
   const revenue = DEFAULT_PRICING.image * WORST_CREDIT_VALUE_USD;
-  assert.ok((revenue - GEMINI_COST_CATALOG.image.twoK) / revenue >= 0.7);
+  assert.ok(revenue >= 2 * GEMINI_COST_CATALOG.image.twoK);
 });
 
 test('a product photo from a link uses the page pictures, fetched through the SSRF check', () => {

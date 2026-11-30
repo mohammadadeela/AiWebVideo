@@ -3,8 +3,9 @@ import { query } from '../lib/pool.js';
 /**
  * Every price the AI core charges, in visible credits, and the free allowances. One fixed price per action, shown
  * on the button before anything is spent. The owner changes any number in /admin (system_settings
- * 'linklest_pricing') without a deploy; the defaults below keep >= 70% margin at Gemini list prices
- * (docs/company/UNIT_ECONOMICS.md), and the admin margin view alerts when real usage says otherwise.
+ * 'linklest_pricing') without a deploy. The rule (owner, Nov 2026): every credit earns at least 2× what it costs in AI.
+ * The defaults below do that at Gemini list prices even on the cheapest plan (docs/company/UNIT_ECONOMICS.md), the
+ * spending cap below enforces it per message, and the admin margin view alerts when real usage says otherwise.
  */
 export interface LinklestPricing {
   /** One message in Fast mode (Gemini Flash with light thinking). */
@@ -21,45 +22,47 @@ export interface LinklestPricing {
   /** Generations (Phase 4 tools). */
   image: number;
   voice: number;
-  /** Extra credits, in percent, on an account's first purchase (top-up or first Pro month). 0 turns the offer off. */
+  /** Extra credits, in percent, on an account's first purchase. 0 = off (the default since Nov 2026). */
   firstPurchaseBonus: number;
-  /** Invite friends: credits for each of the two people when the invited friend makes a first purchase. 0 = off. */
+  /** Invite friends: credits for each of the two people when the invited friend makes a first purchase. 0 = off (default). */
   referralReward: number;
 }
 
+// Visible credits (×50 of the internal balance since Nov 2026: a message is 10 credits, a 15-second video 1,800).
 export const DEFAULT_PRICING: LinklestPricing = {
-  chatFast: 1,
-  chatPro: 4,
-  linkRead: 1,
+  chatFast: 10,
+  chatPro: 40,
+  linkRead: 10,
   freeDailyMessages: 10,
   guestMessages: 6,
   guestLinkReads: 2,
-  image: 8,
-  voice: 2,
-  firstPurchaseBonus: 50,
-  referralReward: 50,
+  image: 80,
+  voice: 20,
+  // Owner, Nov 2026: plans and top-ups only, no other offers.
+  firstPurchaseBonus: 0,
+  referralReward: 0,
 };
 
 const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
-  chatFast: [0, 50],
-  chatPro: [0, 100],
-  linkRead: [0, 50],
+  chatFast: [0, 500],
+  chatPro: [0, 1000],
+  linkRead: [0, 500],
   freeDailyMessages: [0, 200],
   guestMessages: [0, 50],
   guestLinkReads: [0, 20],
-  image: [0, 500],
-  voice: [0, 500],
+  image: [0, 5000],
+  voice: [0, 5000],
   firstPurchaseBonus: [0, 100],
-  referralReward: [0, 500],
+  referralReward: [0, 5000],
 };
 
 /**
- * The most a message may spend on Gemini, so no message ever loses money: 60% of what its credits earn at the
- * cheapest rate a credit is sold for (a Pro month: $39 for 750 credits, minus fees ≈ $0.049 per credit), and a small
- * fixed budget for free messages. Checked between agent steps; the agent stops calling tools once it is used up.
+ * The most a message may spend on Gemini, so every message earns at least double its cost: 50% of what its credits
+ * earn at the cheapest rate a credit is sold for (Max: $47.50 kept for 15,000 credits ≈ $0.00317 per credit), and a
+ * small fixed budget for free messages. Checked between agent steps; the agent stops calling tools once it is used up.
  */
-export const WORST_CREDIT_VALUE_USD = 0.049;
-export const MAX_COST_SHARE = 0.6;
+export const WORST_CREDIT_VALUE_USD = 0.0031;
+export const MAX_COST_SHARE = 0.5;
 export const FREE_TURN_BUDGET_USD = 0.02;
 export function turnBudgetUsd(creditsCharged: number): number {
   return Math.max(FREE_TURN_BUDGET_USD, Math.max(0, creditsCharged) * WORST_CREDIT_VALUE_USD * MAX_COST_SHARE);

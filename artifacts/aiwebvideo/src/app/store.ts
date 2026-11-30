@@ -8,7 +8,8 @@ import { t } from './i18n';
 export type Modal =
   | null
   | { type: 'auth'; reason?: 'signup' | 'login' | 'limit' }
-  | { type: 'upgrade' }
+  | { type: 'upgrade'; topup?: boolean }
+  | { type: 'checkout'; product: string }
   | { type: 'settings' }
   | { type: 'legal'; id: 'terms' | 'privacy' | 'refund' }
   | { type: 'thanks'; before: number }
@@ -148,7 +149,11 @@ export async function loadChats(q = '') {
 }
 
 export async function afterSignIn() {
-  setState({ modal: null });
+  // Close the sign-in window and drop every "create an account" card from the open chat: you are in now.
+  setState({
+    modal: state.modal?.type === 'auth' ? null : state.modal,
+    messages: state.messages.map((message) => ({ ...message, cards: message.cards.filter((card) => !(card.type === 'notice' && card.kind === 'signup')) })),
+  });
   await loadMe();
   await loadChats();
   if (state.chatId) await openChat(state.chatId, false);
@@ -448,27 +453,19 @@ export async function createVideo(messageId: string, card: StoryboardCard) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Checkout: two clicks (choose → PayPal). The chat you were in and your balance are remembered, so after paying you
-// land back in that chat with a small welcome moment, and the video you were about to make is one click away.
+// Checkout happens inside the page (card fields and the PayPal button in a window over the chat): nobody leaves the
+// site, the chat stays open behind it, and the video you were about to make is one click away afterwards.
 
-export async function checkout(plan: string): Promise<boolean> {
+export async function checkout(product: string): Promise<boolean> {
   if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return false; }
-  try {
-    sessionStorage.setItem('aiwebvideo_credits_before', String(state.me.credits));
-    if (state.chatId) sessionStorage.setItem('aiwebvideo_return_chat', state.chatId);
-  } catch { /* ignore */ }
-  try {
-    const response = await fetch('/api/paypal/checkout', {
-      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan }),
-    });
-    const body = (await response.json().catch(() => ({}))) as { checkoutUrl?: string };
-    if (!response.ok || !body.checkoutUrl) throw new Error('checkout');
-    window.location.href = body.checkoutUrl;
-    return true;
-  } catch {
-    toast(t('errGeneric'));
-    return false;
-  }
+  openModal({ type: 'checkout', product });
+  return true;
+}
+
+/** After a payment in the page: show the welcome moment, which waits for the verified credits to arrive. */
+export function paymentDone(before: number): void {
+  openModal({ type: 'thanks', before });
+  void loadMe();
 }
 
 /** After PayPal: back to the chat the purchase started from (if any). */

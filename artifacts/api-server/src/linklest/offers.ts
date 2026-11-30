@@ -1,5 +1,6 @@
 import { pool, query } from '../lib/pool.js';
 import { getPricing } from './pricing.js';
+import { UNITS_PER_INTERNAL } from './credits.js';
 
 /**
  * Linklest's two permanent offers (no timers, no fake scarcity). This file holds the first-purchase bonus: extra
@@ -137,7 +138,7 @@ export async function claimReferral(userId: string, rawCode: unknown): Promise<b
 /** Grants both invite rewards once the invited friend has paid. Safe to call on every visit. */
 export async function settleReferralRewards(userId: string): Promise<number> {
   const { referralReward } = await getPricing();
-  const internal = Math.floor(referralReward / 5);
+  const internal = Math.floor(referralReward / UNITS_PER_INTERNAL);
   if (internal <= 0) return 0;
   const client = await pool.connect();
   try {

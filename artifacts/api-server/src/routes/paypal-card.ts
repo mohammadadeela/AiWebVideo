@@ -13,25 +13,20 @@ import {
   marginSafeWelcomePrice,
 } from '../lib/growth-offers.js';
 import { settleGrowthCredits } from './growth.js';
-import { PRODUCTS, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment, validateCompletedOrder } from './paypal.js';
+import { PRODUCTS, TOPUP_IDS, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment, validateCompletedOrder } from './paypal.js';
 import { BRAND } from '../lib/brand.js';
 
 const router = Router();
 
-const ONE_TIME_PRODUCT_IDS = [
-  'single8',
-  'single48',
-  'single144',
-  'topup50',
-  'topup100',
-  'topup250',
-] as const;
+/** Only today's top-ups can be bought; older one-time products stay in PRODUCTS for payment history. */
+const ONE_TIME_PRODUCT_IDS = TOPUP_IDS;
 type OneTimeProductId = typeof ONE_TIME_PRODUCT_IDS[number];
 
 const orderSchema = z.object({
   plan: z.enum(ONE_TIME_PRODUCT_IDS),
   jobId: z.string().uuid().optional(),
-  source: z.enum(['card', 'saved_card', 'google_pay']).default('card'),
+  // 'paypal': a plain order approved in the PayPal button's popup, so the customer never leaves the site.
+  source: z.enum(['card', 'saved_card', 'google_pay', 'paypal']).default('card'),
   saveCard: z.boolean().optional().default(false),
   paymentMethodId: z.string().uuid().optional(),
   expectedAmountUsd: z.number().positive().max(10_000).optional(),
@@ -552,11 +547,11 @@ router.post('/orders', requireAuth, async (req, res) => {
     if (!allowCheckout(`user:${req.user!.id}`) || !allowCheckout(`ip:${req.ip ?? 'unknown'}`)) {
       throw new AppError('Too many payment attempts. Please wait a few minutes.', 429, 'RATE_LIMITED');
     }
-    if (!advancedCardsEnabled()) {
-      throw new AppError('Direct card checkout is disabled. Use PayPal checkout.', 503, 'PAYPAL_ADVANCED_CARDS_DISABLED');
-    }
     await ensureCardCheckoutSchema();
     const input = orderSchema.parse(req.body);
+    if (input.source !== 'paypal' && !advancedCardsEnabled()) {
+      throw new AppError('Direct card checkout is disabled. Use PayPal checkout.', 503, 'PAYPAL_ADVANCED_CARDS_DISABLED');
+    }
     const product = PRODUCTS[input.plan];
     if (product.mode !== 'payment') throw new AppError('This product uses subscription checkout.', 400, 'CARD_CHECKOUT_NOT_SUPPORTED');
 
@@ -611,6 +606,18 @@ router.post('/orders', requireAuth, async (req, res) => {
             shipping_preference: 'NO_SHIPPING',
             return_url: returnUrl,
             cancel_url: `${appUrl()}/dashboard?checkout=cancelled${input.jobId ? `&job=${encodeURIComponent(input.jobId)}` : ''}`,
+          },
+        },
+      };
+    } else if (input.source === 'paypal') {
+      paymentSource = {
+        paypal: {
+          experience_context: {
+            brand_name: BRAND.name,
+            shipping_preference: 'NO_SHIPPING',
+            user_action: 'PAY_NOW',
+            return_url: returnUrl,
+            cancel_url: `${appUrl()}/?checkout=cancelled`,
           },
         },
       };

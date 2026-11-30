@@ -4,19 +4,20 @@ import { pool } from '../lib/pool.js';
  * Visible credits.
  *
  * The database has always stored an integer internal balance (users.credits_balance) that the job pipeline, PayPal
- * grants, refunds and the clawback triggers are built on; people have always seen it multiplied by 5. Small Linklest
- * actions (a chat message is 1 credit) are charged in those visible units without touching that design:
+ * grants, refunds and the clawback triggers are built on. People see it multiplied by 50 (it was 5 until Nov 2026;
+ * credit-scale.ts moved every stored visible amount ×10 once, so nobody's balance changed in value). Small Linklest
+ * actions (a chat message is 10 credits) are charged in those visible units without touching that design:
  *
- *   visible = credits_balance * 5 - credit_units_pending          (0 <= credit_units_pending < 5)
+ *   visible = credits_balance * 50 - credit_units_pending          (0 <= credit_units_pending < 50)
  *
  * Every movement is also written to credit_ledger with a unique (kind, ref), so a retried charge or refund for the
  * same message can never apply twice.
  */
-export const UNITS_PER_INTERNAL = 5;
+export const UNITS_PER_INTERNAL = 50;
 
 export interface BalanceState {
   balance: number; // internal credits
-  pending: number; // visible units already spent from the next internal credit (0..4)
+  pending: number; // visible units already spent from the next internal credit (0..UNITS_PER_INTERNAL-1)
 }
 
 export function visibleCredits(state: BalanceState): number {
@@ -68,12 +69,12 @@ export async function chargeCredits(userId: string, units: number, kind: string,
     }
     const updated = await client.query<{ credits_balance: number; credit_units_pending: number; spent_internal: number }>(
       `UPDATE users
-          SET credits_balance = credits_balance - ((credit_units_pending + $2) / 5),
-              credit_units_pending = (credit_units_pending + $2) % 5,
+          SET credits_balance = credits_balance - ((credit_units_pending + $2) / ${UNITS_PER_INTERNAL}),
+              credit_units_pending = (credit_units_pending + $2) % ${UNITS_PER_INTERNAL},
               updated_at = NOW()
-        WHERE id = $1 AND credits_balance * 5 - credit_units_pending >= $2
+        WHERE id = $1 AND credits_balance * ${UNITS_PER_INTERNAL} - credit_units_pending >= $2
         RETURNING credits_balance, credit_units_pending,
-                  ((credit_units_pending + $2) / 5) AS spent_internal`,
+                  ((credit_units_pending + $2) / ${UNITS_PER_INTERNAL}) AS spent_internal`,
       [userId, amount],
     );
     const row = updated.rows[0];
@@ -116,11 +117,11 @@ export async function refundCredits(userId: string, units: number, kind: string,
     }
     const updated = await client.query<{ credits_balance: number; credit_units_pending: number; given: number }>(
       `UPDATE users
-          SET credits_balance = credits_balance + GREATEST(0, CEIL(($2 - credit_units_pending) / 5.0))::int,
-              credit_units_pending = credit_units_pending - $2 + 5 * GREATEST(0, CEIL(($2 - credit_units_pending) / 5.0))::int,
+          SET credits_balance = credits_balance + GREATEST(0, CEIL(($2 - credit_units_pending) / ${UNITS_PER_INTERNAL}.0))::int,
+              credit_units_pending = credit_units_pending - $2 + ${UNITS_PER_INTERNAL} * GREATEST(0, CEIL(($2 - credit_units_pending) / ${UNITS_PER_INTERNAL}.0))::int,
               updated_at = NOW()
         WHERE id = $1
-        RETURNING credits_balance, credit_units_pending, GREATEST(0, CEIL(($2 - credit_units_pending) / 5.0))::int AS given`,
+        RETURNING credits_balance, credit_units_pending, GREATEST(0, CEIL(($2 - credit_units_pending) / ${UNITS_PER_INTERNAL}.0))::int AS given`,
       [userId, amount],
     );
     const row = updated.rows[0];

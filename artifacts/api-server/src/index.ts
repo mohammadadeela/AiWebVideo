@@ -4,6 +4,7 @@ import { recoverInterruptedJobs } from './lib/queries.js';
 import { verifyEmailConnection } from './lib/mailer.js';
 import { ensurePaymentClawbackProtection } from './lib/billing.js';
 import { refreshOwnerSettings } from './linklest/settings.js';
+import { ensureCreditScale } from './linklest/credit-scale.js';
 import { ensureSubscriptionReceiptGuard } from './lib/subscription-billing-guards.js';
 import { startManagedSubscriptionReconciliation } from './lib/managed-subscription-reconciliation.js';
 import { startManagedSubscriptionRenewals } from './routes/paypal-card-subscriptions.js';
@@ -28,6 +29,8 @@ async function start() {
   // (and tied welcome bonus) atomically at the database layer.
   await ensurePaymentClawbackProtection();
   await ensureSubscriptionReceiptGuard();
+  // Visible credits ×5 → ×50, once, before any request can charge or refund (credit-scale.ts). Fails closed.
+  await ensureCreditScale();
   // Model choices and switches set in /admin apply from the first request.
   await refreshOwnerSettings(true);
 
@@ -62,4 +65,7 @@ async function start() {
   });
 }
 
-void start();
+start().catch((err) => {
+  logger.error({ err }, 'Server could not start');
+  process.exit(1);
+});

@@ -44,6 +44,11 @@ function getTransporter(): Transporter | null {
     requireTLS: true,
     auth: { user, pass },
     tls: { rejectUnauthorized: true },
+    // Keep the signed-in SMTP connection open between emails: a sign-in code then goes out in a fraction of a
+    // second instead of paying the TLS + login handshake every time.
+    pool: true,
+    maxConnections: 2,
+    maxMessages: 200,
   });
 
   return transporter;
@@ -106,13 +111,13 @@ function emailShell(bodyHtml: string): string {
 export async function sendVerificationCodeEmail(to: string, code: string): Promise<boolean> {
   const t = getTransporter();
 
-  const html = emailShell(`
-    <p style="font-size:15px;color:#333;margin:0 0 4px;text-align:center;">Your verification code is</p>
-    <div style="text-align:center;margin:20px 0;">
-      <span style="font-size:36px;letter-spacing:8px;font-weight:800;color:#111;">${code}</span>
-    </div>
-    <p style="font-size:13px;color:#888;text-align:center;margin:0;">This code expires in 10 minutes. If you did not request this, you can safely ignore this email.</p>
-  `);
+  // Deliberately plain: no images, no links, no tracking, a real text part. Spam filters treat a short personal-looking
+  // message from a mailbox very differently from a branded HTML newsletter with remote pictures and buttons.
+  const html = `<div style="font-family:-apple-system,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.5;color:#222;max-width:420px">
+<p style="margin:0 0 12px">Your ${escapeHtml(BRAND_NAME)} sign-in code:</p>
+<p style="margin:0 0 12px;font-size:30px;font-weight:700;letter-spacing:6px">${code}</p>
+<p style="margin:0;color:#666;font-size:13px">It expires in 10 minutes. If you did not ask for it, ignore this email.</p>
+</div>`;
 
   if (!t) {
     if (process.env.NODE_ENV !== 'production') {
@@ -125,9 +130,10 @@ export async function sendVerificationCodeEmail(to: string, code: string): Promi
     await t.sendMail({
       from: `"${BRAND_NAME}" <${getSenderEmail()}>`,
       to,
-      subject: `${code} is your ${BRAND_NAME} verification code`,
+      subject: `Your ${BRAND_NAME} code: ${code}`,
       html,
-      text: `Your ${BRAND_NAME} verification code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
+      text: `Your ${BRAND_NAME} sign-in code: ${code}\n\nIt expires in 10 minutes. If you did not ask for it, ignore this email.`,
+      headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },
     });
     logger.info(`[email] Verification email sent to ${redactEmail(to)}`);
     return true;

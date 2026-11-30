@@ -1,6 +1,5 @@
 import { linkKind } from '../linklest/links.js';
 import { refreshOwnerSettings } from '../linklest/settings.js';
-import { firstPurchaseBonusCredits, firstPurchaseBonusFor } from '../linklest/offers.js';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireAuth, signLocalJwt, tryAuth } from '../lib/auth.js';
@@ -8,15 +7,15 @@ import { AppError, sendError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { getAssetsByJob, getJob } from '../lib/queries.js';
 import { readAssetBuffer } from '../linklest/assets.js';
-import { chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
+import { UNITS_PER_INTERNAL, chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
 import { normalizeMedia, normalizeStoryboard, videoPrice } from '../linklest/tools.js';
 import { chatLinkImages, chatPhotos, claimDraftCard, findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
 import { readPage, PageReadError } from '../linklest/page-reader.js';
 import { readPublicUrl } from '../lib/external-reference.js';
-import { PRODUCTS, checkoutTotalUsd } from './paypal.js';
+import { PLAN_IDS, PRODUCTS, TOPUP_IDS, checkoutTotalUsd, type PlanId, type TopupId } from './paypal.js';
 import type { MediaCard, StoryboardCard, VideoCard } from '../linklest/cards.js';
 import { makeImage, makeVoice, type Reference } from '../linklest/media.js';
-import { getPricing } from '../linklest/pricing.js';
+import { DEFAULT_PRICING, getPricing } from '../linklest/pricing.js';
 import { signAssetTree } from '../lib/asset-access.js';
 import { query as dbQuery } from '../lib/pool.js';
 
@@ -294,7 +293,8 @@ router.post('/chat/media', requireAuth, async (req, res) => {
       script: body.card?.prompt ?? stored.prompt,
       style: body.card?.style ?? stored.style,
     }, pricing, stored.id);
-    const card: MediaCard = { ...edited, prompt: edited.prompt || stored.prompt, credits: stored.credits, state: 'making' };
+    // Charged at today's price (a draft made before a price change is never charged the old amount).
+    const card: MediaCard = { ...edited, prompt: edited.prompt || stored.prompt, credits: edited.credits, state: 'making' };
     if (!(await claimDraftCard(message.id, card.id, card))) {
       const again = await findOwnedMessage({ userId, guestId: null }, message.id);
       res.json(signAssetTree({ card: (again?.cards ?? []).find((item) => (item as { id?: string }).id === card.id) ?? stored, credits: await getVisibleCredits(userId) }));
@@ -365,39 +365,62 @@ router.get('/chat/render/:messageId/:cardId', requireAuth, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Plans shown in the Upgrade window (the existing PayPal catalog, in visible credits).
+// The catalog: three monthly plans and three top-ups, in visible credits, with the prices PayPal will charge.
 
-/** The upgrade modal's numbers, straight from the products PayPal charges and grants (no copy of prices in the browser). */
-export function upgradeOffer(currentPlan: string | null, firstPurchaseBonus = 0) {
+export interface CatalogPlan {
+  id: PlanId;
+  name: string;
+  /** What the customer pays each month, payment fee included. */
+  price: number;
+  credits: number;
+  /** About how many 15-second videos with voice the credits make. */
+  videos: number;
+  /** About how many Fast messages the credits pay for. */
+  messages: number;
+  popular: boolean;
+  current: boolean;
+}
+
+export interface CatalogTopup { id: TopupId; price: number; credits: number; videos: number }
+
+const PLAN_POINTS: Record<PlanId, string[]> = {
+  lk_plus: ['Every tool: videos, images, voice', 'Fast and Pro AI', 'Credits renew monthly'],
+  lk_pro: ['Everything in Plus', '2.8× the credits of Plus', 'Best for weekly posting'],
+  lk_max: ['Everything in Pro', '6× the credits of Plus', 'Lowest price per credit'],
+};
+
+/** The plans and top-ups, straight from the products PayPal charges and grants (no copy of prices in the browser). */
+export function catalog(currentPlan: string | null) {
   const perVideo = videoPrice(15, true);
-  const pro = PRODUCTS.creator;
-  const visible = (internal: number) => internal * 5;
+  const visible = (internal: number) => internal * UNITS_PER_INTERNAL;
+  const plans: CatalogPlan[] = PLAN_IDS.map((id) => ({
+    id,
+    name: PRODUCTS[id].name,
+    price: checkoutTotalUsd(PRODUCTS[id].amountUsd),
+    credits: visible(PRODUCTS[id].credits),
+    videos: Math.max(1, Math.floor(visible(PRODUCTS[id].credits) / perVideo)),
+    messages: Math.floor(visible(PRODUCTS[id].credits) / DEFAULT_PRICING.chatFast),
+    popular: id === 'lk_pro',
+    current: currentPlan === id,
+  }));
+  const topups: CatalogTopup[] = TOPUP_IDS.map((id) => ({
+    id,
+    price: checkoutTotalUsd(PRODUCTS[id].amountUsd),
+    credits: visible(PRODUCTS[id].credits),
+    videos: Math.floor(visible(PRODUCTS[id].credits) / perVideo),
+  }));
   return {
-    // Prices are what PayPal will charge, payment fee included: no surprise at checkout.
-    pro: {
-      id: 'creator' as const,
-      price: checkoutTotalUsd(pro.amountUsd),
-      credits: visible(pro.credits),
-      videos: Math.max(1, Math.floor(visible(pro.credits) / perVideo)),
-      current: Boolean(currentPlan && currentPlan !== 'free'),
-    },
-    packs: (['topup50', 'topup100', 'topup250'] as const).map((id) => ({
-      id,
-      price: checkoutTotalUsd(PRODUCTS[id].amountUsd),
-      credits: visible(PRODUCTS[id].credits),
-      videos: Math.floor(visible(PRODUCTS[id].credits) / perVideo),
-      bonus: visible(firstPurchaseBonusCredits(PRODUCTS[id].credits, firstPurchaseBonus)),
-    })),
-    /** Percent of extra credits on the first purchase (0 = no offer for this person). */
-    firstPurchaseBonus,
-    proBonus: visible(firstPurchaseBonusCredits(pro.credits, firstPurchaseBonus)),
+    plans: plans.map((plan) => ({ ...plan, points: PLAN_POINTS[plan.id] })),
+    topups,
+    /** Someone on a plan bought before Nov 2026 keeps it until they change it. */
+    legacyPlan: Boolean(currentPlan && currentPlan !== 'free' && !(PLAN_IDS as readonly string[]).includes(currentPlan)),
   };
 }
 
 router.get('/plans', tryAuth, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json(upgradeOffer(req.user?.plan ?? null, await firstPurchaseBonusFor(req.user?.id ?? null)));
+    res.json(catalog(req.user?.plan ?? null));
   } catch (error) {
     sendError(res, error);
   }

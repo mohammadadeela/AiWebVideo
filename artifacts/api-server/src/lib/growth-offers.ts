@@ -2,8 +2,8 @@ import { GEMINI_COST_CATALOG } from './costs.js';
 import { CREDIT_COSTS } from './credits.js';
 import { OFFER } from './offer-config.js';
 
-/** Internal credits remain the accounting/security unit. Customer UI displays x5. */
-export const CREDIT_DISPLAY_MULTIPLIER = 5;
+/** Internal credits remain the accounting/security unit. Customers see ×50 (×5 until Nov 2026). */
+export const CREDIT_DISPLAY_MULTIPLIER = 50;
 /** New users receive OFFER.starterCredits customer-facing credits (internal = shown / 5). */
 export const STARTER_CREDITS_INTERNAL = Math.floor(OFFER.starterCredits / CREDIT_DISPLAY_MULTIPLIER);
 export const STARTER_CREDITS_DISPLAY = STARTER_CREDITS_INTERNAL * CREDIT_DISPLAY_MULTIPLIER;

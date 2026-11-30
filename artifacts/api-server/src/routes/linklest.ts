@@ -88,6 +88,7 @@ router.get('/me', tryAuth, async (req, res) => {
         freeMessagesLeft: Math.max(0, pricing.freeDailyMessages - usage.messages),
         starterCredits: STARTER_CREDITS_DISPLAY,
         firstPurchaseBonus: bonus,
+        referralReward: pricing.referralReward,
         prices,
       });
       return;
@@ -512,8 +513,11 @@ router.post('/auth/code/request', async (req, res) => {
        ON CONFLICT (email) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, created_at = NOW()`,
       [normalized, codeHash, new Date(Date.now() + CODE_TTL_MS)],
     );
-    const delivered = await sendVerificationCodeEmail(normalized, code);
-    if (!delivered) throw new AppError('We could not send the email. Try again, or continue with Google.', 503, 'EMAIL_DELIVERY_FAILED');
+    // Answer at once; the email goes out in the background (the pooled SMTP connection usually takes well under a
+    // second). The person is already looking at the code box, and "Resend" is there if it never arrives.
+    void sendVerificationCodeEmail(normalized, code)
+      .then((delivered) => { if (!delivered) logger.error({ email: normalized.replace(/^(.{2}).*@/, '$1***@') }, 'sign-in code email not delivered'); })
+      .catch((error) => logger.error({ error }, 'sign-in code email failed'));
     res.json({ sent: true, expiresInSeconds: CODE_TTL_MS / 1000 });
   } catch (error) {
     sendError(res, error);

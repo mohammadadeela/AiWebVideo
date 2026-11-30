@@ -2,14 +2,16 @@
 -- passwordless email codes. Additive only: no existing table, column or row is dropped or rewritten, so every
 -- account, balance, subscription, payment, project and file stays exactly as it was. Safe to run on every deploy.
 
--- Visible credits = credits_balance * 5 - credit_units_pending. Small actions (a chat message is 1 credit) are
+-- Visible credits = credits_balance * 50 - credit_units_pending (×5 until Nov 2026; src/linklest/credit-scale.ts moves
+-- stored visible amounts once, at the first start of the new code). Small actions (a chat message is 10 credits) are
 -- charged in visible units without changing the integer internal balance that the rest of the billing system
--- (jobs, PayPal grants, refunds, clawback triggers) is built on. 0 <= pending < 5 at all times.
+-- (jobs, PayPal grants, refunds, clawback triggers) is built on. 0 <= pending < 50 at all times.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS credit_units_pending SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_credit_units_pending_range;
 DO $$ BEGIN
-  ALTER TABLE users ADD CONSTRAINT users_credit_units_pending_range CHECK (credit_units_pending >= 0 AND credit_units_pending < 5);
+  ALTER TABLE users ADD CONSTRAINT users_credit_units_pending_range_50 CHECK (credit_units_pending >= 0 AND credit_units_pending < 50);
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 CREATE TABLE IF NOT EXISTS chats (

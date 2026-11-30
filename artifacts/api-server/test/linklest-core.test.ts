@@ -11,64 +11,80 @@ import { tokenCostUsd } from '../src/config/ai-models.js';
 
 // ---------------------------------------------------------------- credits
 
-test('visible credits are 5 per internal credit minus units already spent', () => {
-  assert.equal(UNITS_PER_INTERNAL, 5);
-  assert.equal(visibleCredits({ balance: 10, pending: 0 }), 50);
-  assert.equal(visibleCredits({ balance: 10, pending: 3 }), 47);
+test('visible credits are 50 per internal credit minus units already spent', () => {
+  assert.equal(UNITS_PER_INTERNAL, 50);
+  assert.equal(visibleCredits({ balance: 10, pending: 0 }), 500);
+  assert.equal(visibleCredits({ balance: 10, pending: 30 }), 470);
   assert.equal(visibleCredits({ balance: 0, pending: 0 }), 0);
 });
 
-test('a 1-credit message takes a whole internal credit only every fifth time', () => {
+test('a 10-credit message takes a whole internal credit only every fifth time', () => {
   let state = { balance: 2, pending: 0 };
   const seen: number[] = [];
   for (let i = 0; i < 10; i++) {
-    state = applyCharge(state, 1)!;
+    state = applyCharge(state, 10)!;
     seen.push(visibleCredits(state));
   }
-  assert.deepEqual(seen, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+  assert.deepEqual(seen, [90, 80, 70, 60, 50, 40, 30, 20, 10, 0]);
   assert.deepEqual(state, { balance: 0, pending: 0 });
-  assert.equal(applyCharge(state, 1), null, 'no credit left: refused, never negative');
+  assert.equal(applyCharge(state, 10), null, 'no credit left: refused, never negative');
 });
 
 test('charges larger than one internal credit, and exact refunds, keep totals exact', () => {
-  for (const [balance, pending, units] of [[5, 0, 4], [5, 3, 4], [5, 4, 9], [3, 2, 13], [100, 1, 180]] as const) {
+  for (const [balance, pending, units] of [[5, 0, 40], [5, 30, 40], [5, 40, 90], [3, 20, 130], [100, 10, 1800], [2, 49, 1]] as const) {
     const before = { balance, pending };
     const after = applyCharge(before, units);
     assert.ok(after, `${balance}/${pending} - ${units}`);
     assert.equal(visibleCredits(after!), visibleCredits(before) - units);
-    assert.ok(after!.pending >= 0 && after!.pending < 5);
+    assert.ok(after!.pending >= 0 && after!.pending < UNITS_PER_INTERNAL);
     const back = applyRefund(after!, units);
     assert.equal(visibleCredits(back), visibleCredits(before), 'a refund restores the exact balance');
-    assert.ok(back.pending >= 0 && back.pending < 5);
+    assert.ok(back.pending >= 0 && back.pending < UNITS_PER_INTERNAL);
   }
-  assert.equal(applyCharge({ balance: 1, pending: 2 }, 4), null, 'only 3 visible credits left');
+  assert.equal(applyCharge({ balance: 1, pending: 20 }, 40), null, 'only 30 visible credits left');
 });
 
-test('chat prices: Fast 1, Pro more, reading a link 1 more, admin overrides are bounded', () => {
-  assert.equal(messagePrice(DEFAULT_PRICING, 'fast'), 1);
-  assert.equal(DEFAULT_PRICING.linkRead, 1);
-  assert.equal(mergePricing({ linkRead: 3 }).linkRead, 3);
-  assert.equal(mergePricing({ linkRead: 999 }).linkRead, DEFAULT_PRICING.linkRead);
-  assert.ok(messagePrice(DEFAULT_PRICING, 'pro') > 1);
-  const merged = mergePricing({ chatFast: 2, chatPro: '6', image: -3, guestMessages: 999, unknown: 5 });
-  assert.equal(merged.chatFast, 2);
-  assert.equal(merged.chatPro, 6);
+test('the one-time move to x50 keeps every balance worth exactly the same', async () => {
+  const { scalePricingOverride, SCALED_PRICE_KEYS } = await import('../src/linklest/credit-scale.js');
+  // Old state: 30 internal, 3 units spent → 147 visible at x5. After: pending x10 → 1,470 visible at x50 (10x).
+  const before = 30 * 5 - 3;
+  const after = visibleCredits({ balance: 30, pending: 3 * 10 });
+  assert.equal(after, before * 10);
+  // Every old pending value (0..4) fits the new range (0..49).
+  for (let pending = 0; pending < 5; pending++) assert.ok(pending * 10 < UNITS_PER_INTERNAL);
+  // The owner's price overrides move with it; counts (messages per day) do not.
+  assert.deepEqual(scalePricingOverride({ chatFast: 2, chatPro: '6', freeDailyMessages: 10, guestMessages: 6 }, 10), { chatFast: 20, chatPro: 60, freeDailyMessages: 10, guestMessages: 6 });
+  assert.ok(!(SCALED_PRICE_KEYS as readonly string[]).includes('freeDailyMessages'));
+  assert.equal(scalePricingOverride(null, 10), null);
+});
+
+test('chat prices: Fast 10, Pro more, reading a link 10 more, admin overrides are bounded', () => {
+  assert.equal(messagePrice(DEFAULT_PRICING, 'fast'), 10);
+  assert.equal(DEFAULT_PRICING.linkRead, 10);
+  assert.equal(mergePricing({ linkRead: 30 }).linkRead, 30);
+  assert.equal(mergePricing({ linkRead: 9999 }).linkRead, DEFAULT_PRICING.linkRead);
+  assert.ok(messagePrice(DEFAULT_PRICING, 'pro') > 10);
+  const merged = mergePricing({ chatFast: 20, chatPro: '60', image: -3, guestMessages: 999, unknown: 5 });
+  assert.equal(merged.chatFast, 20);
+  assert.equal(merged.chatPro, 60);
   assert.equal(merged.image, DEFAULT_PRICING.image, 'out of range keeps the default');
   assert.equal(merged.guestMessages, DEFAULT_PRICING.guestMessages);
   assert.deepEqual(mergePricing(null), DEFAULT_PRICING);
+  assert.equal(DEFAULT_PRICING.firstPurchaseBonus, 0, 'owner: plans and top-ups only');
+  assert.equal(DEFAULT_PRICING.referralReward, 0, 'owner: plans and top-ups only');
 });
 
 test('video price is the same server quote the render charges, in visible credits', () => {
-  assert.equal(videoPrice(8, true), 22 * 5);
-  assert.equal(videoPrice(15, true), 36 * 5);
-  assert.equal(videoPrice(15, false), 30 * 5);
+  assert.equal(videoPrice(8, true), 22 * 50);
+  assert.equal(videoPrice(15, true), 36 * 50);
+  assert.equal(videoPrice(15, false), 30 * 50);
   assert.ok(videoPrice(30, true) > videoPrice(15, true));
 });
 
 test('Fast chat keeps a healthy margin at Gemini list prices', () => {
   // a typical turn: ~6k tokens in, ~900 out incl. light thinking, one tool step
   const cost = tokenCostUsd('gemini-3.8-flash', 6000, 600, 300);
-  const revenuePerCredit = 4.99 / 70; // smallest pack, visible credits
+  const revenuePerCredit = 4.25 / 900; // smallest top-up (what we keep), visible credits
   assert.ok(cost < revenuePerCredit * DEFAULT_PRICING.chatFast, `cost ${cost} vs ${revenuePerCredit}`);
   assert.ok(tokenCostUsd('gemini-4-argon', 1000, 1000) > tokenCostUsd('gemini-3.8-flash', 1000, 1000));
 });

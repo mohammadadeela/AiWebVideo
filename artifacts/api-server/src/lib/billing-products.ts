@@ -18,6 +18,16 @@ export const BILLING_CREDIT_PRODUCTS = {
   topup50: { credits: 14, plan: 'creator' },
   topup100: { credits: 53, plan: 'creator' },
   topup250: { credits: 92, plan: 'creator' },
+  // Linklest catalog (Nov 2026): three monthly plans and three top-ups. Credits here are internal; customers see
+  // internal × 50 (linklest/credits.ts UNITS_PER_INTERNAL). Every rate earns at least 2× the worst typical AI cost
+  // (docs/company/UNIT_ECONOMICS.md). The products above stay only for existing subscribers' renewals and history.
+  lk_plus: { credits: 50, plan: 'lk_plus' },   // 2,500 credits a month
+  lk_pro: { credits: 140, plan: 'lk_pro' },    // 7,000 credits a month
+  lk_max: { credits: 300, plan: 'lk_max' },    // 15,000 credits a month
+  // Top-ups never change the account's plan (a null plan keeps the current one when credits are granted).
+  lk_topup_s: { credits: 18, plan: null },  // 900 credits
+  lk_topup_m: { credits: 40, plan: null },  // 2,000 credits
+  lk_topup_l: { credits: 90, plan: null },  // 4,500 credits
 } as const;
 
 export type BillingProductId = keyof typeof BILLING_CREDIT_PRODUCTS;

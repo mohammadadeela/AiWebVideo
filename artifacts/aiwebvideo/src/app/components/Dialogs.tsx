@@ -3,67 +3,90 @@ import { Modal } from './Modal';
 import { Mark } from './Logo';
 import { IconCheck } from '../icons';
 import { t, useT } from '../i18n';
-import { api, type Plans } from '../api';
+import { api, type Catalog } from '../api';
 import { checkout, closeModal, loadMe, logout, openModal, toast, useStore } from '../store';
 import { legalDocs } from '../../../../api-server/src/linklest/legal';
 import { BRAND } from '../../lib/brand';
 
 /* ------------------------------------------------------------------------------------------------------------ */
-/* Upgrade: Free vs Pro, top-ups, three questions. One recommended option.                                       */
+/* Plans: three monthly plans, one marked "Most popular". Top-ups show when credits are low (or were asked for).   */
 
-export function UpgradeModal() {
+/** The name people see for a plan id (legacy ids from before Nov 2026 included). */
+export function planName(plan: string | null | undefined): string {
+  switch (plan) {
+    case 'lk_plus': return 'Plus';
+    case 'lk_pro': return 'Pro';
+    case 'lk_max': return 'Max';
+    case 'creator': return 'Pro';
+    case 'pro': return 'Pro';
+    case 'agency': return 'Agency';
+    default: return t('freePlan');
+  }
+}
+
+export function UpgradeModal({ topup = false }: { topup?: boolean }) {
   useT();
   const me = useStore((s) => s.me);
-  const [plans, setPlans] = useState<Plans | null>(null);
-  const [busy, setBusy] = useState('');
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
   useEffect(() => {
-    api.plans().then(setPlans).catch(() => setPlans(null));
+    api.plans().then(setCatalog).catch(() => setCatalog(null));
   }, []);
+  const low = (me?.credits ?? 0) < (me?.prices.video[15] ?? 0);
+  const [showTopups, setShowTopups] = useState(topup);
+  const onPlan = Boolean(me?.user && me.user.plan !== 'free');
+  const buy = (id: string) => { void checkout(id); };
 
-  const buy = async (id: string) => {
-    setBusy(id);
-    if (!(await checkout(id))) setBusy('');
-  };
-
-  const free = [
-    ...(me?.starterCredits ? [t('featStarter', { n: me.starterCredits })] : []),
-    ...(me?.prices.freeDaily ? [t('featDaily', { n: me.prices.freeDaily })] : []),
-    t('featTopUp'),
-  ];
   return (
-    <Modal onClose={closeModal} wide label={t('upgrade')}>
-      <h2 className="modal__title">{t('upgrade')}</h2>
-      {plans && plans.firstPurchaseBonus > 0 && <div className="offer">{t('firstBonus', { n: plans.firstPurchaseBonus })}</div>}
-      <div className="plans">
-        <div className="plan">
-          <div className="plan__name">{t('freePlan')} {!me?.user?.plan || me.user.plan === 'free' ? <span className="tag">{t('current')}</span> : null}</div>
-          <div className="plan__price">$0</div>
-          <ul>{free.map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}</ul>
-        </div>
-        <div className="plan plan--pro">
-          <div className="plan__name">{t('proPlan')} <span className="tag">{plans?.pro.current ? t('current') : t('recommended')}</span></div>
-          <div className="plan__price">${plans?.pro.price ?? '—'}<small>{t('perMonth')}</small></div>
-          <div className="plan__value">{plans ? `${t('credits', { n: plans.pro.credits.toLocaleString() })} · ${t('approxVideos', { n: plans.pro.videos })}` : ''}</div>
-          {plans && plans.proBonus > 0 && !plans.pro.current && <div className="plan__bonus">{t('plusBonus', { n: plans.proBonus.toLocaleString() })}</div>}
-          <ul>
-            {[t('featMonthly'), t('featBestPrice'), t('featCancel')].map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}
-          </ul>
-          <button className="btn btn--primary btn--block" disabled={!plans || busy !== '' || plans.pro.current} onClick={() => plans && buy(plans.pro.id)}>{t('getPro')}</button>
-        </div>
+    <Modal onClose={closeModal} wide label={t('plansTitle')}>
+      <div className="plans-head">
+        <h2 className="modal__title">{showTopups ? t('topUpTitle') : t('plansTitle')}</h2>
+        <p className="modal__sub">{showTopups ? t('topUpSub') : t('plansSub')}</p>
       </div>
-      <div className="section-label">{t('topUps')}</div>
-      <div className="packs">
-        {(plans?.packs ?? []).map((pack) => (
-          <button key={pack.id} className="pack" disabled={busy !== ''} onClick={() => buy(pack.id)}>
-            <strong>${pack.price}</strong>
-            <span>{t('credits', { n: pack.credits.toLocaleString() })}{pack.videos >= 1 ? ` · ${pack.videos === 1 ? t('approxVideo') : t('approxVideos', { n: pack.videos })}` : ''}</span>
-            {pack.bonus > 0 && <span className="pack__bonus">{t('plusBonus', { n: pack.bonus.toLocaleString() })}</span>}
-          </button>
-        ))}
-      </div>
+      {!showTopups ? (
+        <>
+          <div className="plans plans--3">
+            {(catalog?.plans ?? []).map((plan) => (
+              <div key={plan.id} className={`plan${plan.popular ? ' plan--popular' : ''}${plan.current ? ' plan--current' : ''}`}>
+                {plan.popular && <span className="plan__ribbon">{t('mostPopular')}</span>}
+                <div className="plan__name">{plan.name}</div>
+                <div className="plan__price">${plan.price}<small>{t('perMonth')}</small></div>
+                <div className="plan__credits">{t('credits', { n: plan.credits.toLocaleString('en-US') })}<small>{t('everyMonthShort')}</small></div>
+                <div className="plan__value">{plan.videos === 1 ? t('approxVideo') : t('approxVideos', { n: plan.videos })} · {t('approxMessages', { n: plan.messages.toLocaleString('en-US') })}</div>
+                <ul>{plan.points.map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}</ul>
+                <button className={`btn btn--block ${plan.popular ? 'btn--primary' : 'btn--line'}`} disabled={plan.current || (onPlan && !plan.current)} onClick={() => buy(plan.id)}>
+                  {plan.current ? t('currentPlan') : t('getPlan', { name: plan.name })}
+                </button>
+              </div>
+            ))}
+            {!catalog && [0, 1, 2].map((key) => <div key={key} className="plan plan--skeleton" />)}
+          </div>
+          {onPlan && !catalog?.plans.some((plan) => plan.current) && <p className="plans-note">{t('legacyPlanNote', { name: planName(me?.user?.plan) })}</p>}
+          {onPlan && <p className="plans-note">{t('switchPlanNote')} <button className="link" onClick={() => openModal({ type: 'billing' })}>{t('billing')}</button></p>}
+          {(low || topup) && (
+            <button className="plans-topup" onClick={() => setShowTopups(true)}>
+              <span><strong>{t('outShort')}</strong> {t('topUpLine', { price: catalog ? `$${catalog.topups[0]?.price}` : '' })}</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="packs">
+            {(catalog?.topups ?? []).map((pack, index) => (
+              <button key={pack.id} className={`pack${index === 1 ? ' pack--best' : ''}`} onClick={() => buy(pack.id)}>
+                <span className="pack__credits">{pack.credits.toLocaleString('en-US')}</span>
+                <span className="pack__label">{t('credits', { n: '' }).trim()}</span>
+                <strong className="pack__price">${pack.price}</strong>
+                <span className="pack__videos">{pack.videos >= 1 ? (pack.videos === 1 ? t('approxVideo') : t('approxVideos', { n: pack.videos })) : t('forMessages')}</span>
+              </button>
+            ))}
+          </div>
+          <p className="plans-note">{t('topUpVsPlan')} <button className="link" onClick={() => setShowTopups(false)}>{t('seePlans')}</button></p>
+        </>
+      )}
       <div className="faq">
         <div className="section-label">{t('faq')}</div>
-        <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? '—', video: me?.prices.video[15] ?? '—' })}</p></details>
+        <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? '—', video: (me?.prices.video[15] ?? 0).toLocaleString('en-US') })}</p></details>
         <details><summary>{t('faqCancelQ')}</summary><p>{t('faqCancelA')}</p></details>
         <details><summary>{t('faqFailQ')}</summary><p>{t('faqFailA')}</p></details>
       </div>
@@ -85,11 +108,12 @@ export function ThanksModal({ before }: { before: number }) {
     return () => clearTimeout(timer);
   }, [arrived, tries]);
   const pro = Boolean(me?.user && me.user.plan !== 'free');
+  const title = pro ? t('welcomePlan', { name: planName(me?.user?.plan) }) : t('creditsAdded');
   return (
-    <Modal onClose={closeModal} label={pro ? t('welcomePro') : t('creditsAdded')}>
+    <Modal onClose={closeModal} label={title}>
       <div className="thanks">
         <Mark size={44} tile thinking={!arrived} />
-        <h2 className="modal__title">{pro ? t('welcomePro') : t('creditsAdded')}</h2>
+        <h2 className="modal__title">{title}</h2>
         <div className="thanks__credits">{arrived ? t('credits', { n: (me?.credits ?? 0).toLocaleString() }) : t('creditsArriving')}</div>
         <button className="btn btn--primary btn--block" onClick={closeModal} data-autofocus>{t('startCreating')}</button>
       </div>
@@ -169,12 +193,12 @@ export function BillingModal() {
       <div className="settings-row">
         <span>{t('plan')}</span>
         <span className="billing__plan">
-          {active ? <>{t('proPlan')} <span className="tag">{active.status === 'active' && active.autoRenew ? t('renewsOn', { d: end }) : t('endsOn', { d: end })}</span></> : t('freePlan')}
+          {active ? <>{planName(active.plan)} <span className="tag">{active.status === 'active' && active.autoRenew ? t('renewsOn', { d: end }) : t('endsOn', { d: end })}</span></> : t('freePlan')}
         </span>
       </div>
       <div className="settings-row">
         <span>{t('credits', { n: (me?.credits ?? 0).toLocaleString() })}</span>
-        <button className="btn btn--line btn--sm" onClick={() => openModal({ type: 'upgrade' })}>{active ? t('buyCredits') : t('upgrade')}</button>
+        <button className="btn btn--line btn--sm" onClick={() => openModal({ type: 'upgrade', topup: Boolean(active) })}>{active ? t('buyCredits') : t('seePlans')}</button>
       </div>
       {active && active.status === 'active' && active.autoRenew && (
         confirming ? (
@@ -195,7 +219,7 @@ export function BillingModal() {
           : payments.length === 0 ? <div className="billing__empty">{t('noPayments')}</div>
           : payments.slice(0, 12).map((payment) => (
             <div key={payment.id} className="billing__item">
-              <span>{payment.kind.startsWith('subscription') ? t('proMonth') : t('credits', { n: payment.creditsGranted.toLocaleString() })}</span>
+              <span>{payment.kind.startsWith('subscription') ? t('planMonth') : t('creditsTopUp', { n: payment.creditsGranted.toLocaleString('en-US') })}</span>
               <span className="billing__meta">{shortDate(payment.createdAt)} · ${payment.amountUsd.toFixed(2)}{payment.status !== 'paid' ? ` · ${t('refunded')}` : ''}</span>
             </div>
           ))}

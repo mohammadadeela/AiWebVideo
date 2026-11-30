@@ -20,8 +20,8 @@ async function source(relativePath: string) {
   return readFile(path.resolve(process.cwd(), relativePath), 'utf8');
 }
 
-test('starter credits use x5 display units and their worst-case provider cost stays under $1 per account', () => {
-  assert.equal(CREDIT_DISPLAY_MULTIPLIER, 5);
+test('starter credits use x50 display units and their worst-case provider cost stays under $1 per account', () => {
+  assert.equal(CREDIT_DISPLAY_MULTIPLIER, 50);
   assert.equal(STARTER_CREDITS_DISPLAY, OFFER.starterCredits);
   assert.equal(STARTER_CREDITS_INTERNAL * CREDIT_DISPLAY_MULTIPLIER, OFFER.starterCredits);
   assert.ok(STARTER_CREDITS_INTERNAL > 0);

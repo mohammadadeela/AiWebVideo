@@ -21,16 +21,31 @@ export interface Me {
   starterCredits?: number;
   /** Extra credits in percent on the first purchase (0 when this account already bought). */
   firstPurchaseBonus?: number;
+  /** Credits each person gets when an invited friend buys (0 = invites are off). */
+  referralReward?: number;
   prices: Prices;
 }
 
-/** The upgrade numbers (from the products PayPal charges): prices include the payment fee. */
-export interface Plans {
-  pro: { id: string; price: number; credits: number; videos: number; current: boolean };
-  packs: Array<{ id: string; price: number; credits: number; videos: number; bonus: number }>;
-  firstPurchaseBonus: number;
-  proBonus: number;
+/** The catalog (from the products PayPal charges): prices include the payment fee. */
+export interface CatalogPlan { id: string; name: string; price: number; credits: number; videos: number; messages: number; popular: boolean; current: boolean; points: string[] }
+export interface CatalogTopup { id: string; price: number; credits: number; videos: number }
+export interface Catalog { plans: CatalogPlan[]; topups: CatalogTopup[]; legacyPlan: boolean }
+/** @deprecated name kept for older imports */
+export type Plans = Catalog;
+
+/** The in-page checkout's settings (no secret: the PayPal client id is public by design). */
+export interface CheckoutConfig {
+  configured: boolean;
+  clientId: string | null;
+  environment: 'sandbox' | 'live';
+  sdkBase: string;
+  advancedCardsEnabled: boolean;
+  vaultEnabled: boolean;
+  googlePayEnabled: boolean;
+  userIdToken: string | null;
 }
+export interface CardOrder { orderId: string; amountUsd: number; baseAmountUsd?: number; creditsGranted: number }
+export interface CaptureResult { ok: boolean; orderId: string; amountUsd: number; creditsGranted: number }
 
 export interface ChatSummary { id: string; title: string; pinned: boolean; thumbnail_url: string | null; updated_at: string }
 
@@ -84,7 +99,17 @@ export const api = {
   chat: (id: string) => request<{ chat: { id: string; title: string; pinned: boolean; shareId: string | null }; messages: Message[] }>(`/api/chats/${id}`),
   updateChat: (id: string, patch: { title?: string; pinned?: boolean }) => request(`/api/chats/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteChat: (id: string) => request(`/api/chats/${id}`, { method: 'DELETE' }),
-  plans: () => request<Plans>('/api/plans'),
+  plans: () => request<Catalog>('/api/plans'),
+  checkoutConfig: () => request<CheckoutConfig>('/api/paypal-card/config'),
+  /** One-time top-up order: 'card' for the card fields, 'paypal' for the PayPal button. */
+  topupOrder: (plan: string, source: 'card' | 'paypal') => request<CardOrder>('/api/paypal-card/orders', { method: 'POST', body: JSON.stringify({ plan, source }) }),
+  captureOrder: (orderId: string) => request<CaptureResult>(`/api/paypal-card/orders/${encodeURIComponent(orderId)}/capture`, { method: 'POST', body: '{}' }),
+  /** Monthly plan paid by card in the page (needs PayPal Vault on the merchant account). */
+  planCardOrder: (plan: string) => request<CardOrder>('/api/paypal-card/subscription-orders', { method: 'POST', body: JSON.stringify({ plan, source: 'card' }) }),
+  capturePlanCardOrder: (orderId: string) => request<CaptureResult>(`/api/paypal-card/subscription-orders/${encodeURIComponent(orderId)}/capture`, { method: 'POST', body: '{}' }),
+  /** Monthly plan approved in the PayPal button: the server creates the subscription and returns its id. */
+  planSubscription: (plan: string) => request<{ subscriptionId: string }>('/api/paypal/checkout', { method: 'POST', body: JSON.stringify({ plan }) }),
+  confirmSubscription: (subscriptionId: string) => request<{ ok: boolean; active: boolean; plan: string }>('/api/paypal/subscriptions/confirm', { method: 'POST', body: JSON.stringify({ subscriptionId }) }),
   subscriptions: () => request<{ subscriptions: Array<{ id: string; plan: string; status: string; autoRenew: boolean; currentPeriodEnd: string | null }> }>('/api/paypal/subscriptions'),
   billingHistory: () => request<{ payments: Array<{ id: string; kind: string; amountUsd: number; creditsGranted: number; status: string; createdAt: string }> }>('/api/paypal/billing-history'),
   cancelSubscription: (id: string) => request<{ ok: boolean }>(`/api/paypal/subscriptions/${id}/cancel`, { method: 'POST', body: '{}' }),

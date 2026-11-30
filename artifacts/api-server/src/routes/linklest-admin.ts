@@ -6,6 +6,7 @@ import { sendError } from '../lib/errors.js';
 import { AI_ROLES, DEFAULT_AI_MODELS, adminModelOverrides, currentModelMap, isRetiredModel, type AiRole } from '../config/ai-models.js';
 import { DEFAULT_PRICING, WORST_CREDIT_VALUE_USD, clearPricingCache, getPricing, mergePricing, type LinklestPricing } from '../linklest/pricing.js';
 import { DEFAULT_FLAGS, mergeFlags, refreshOwnerSettings } from '../linklest/settings.js';
+import { UNITS_PER_INTERNAL } from '../linklest/credits.js';
 
 /**
  * The owner's cockpit: the numbers that say whether Linklest makes money and whether people love it, and the few
@@ -14,7 +15,8 @@ import { DEFAULT_FLAGS, mergeFlags, refreshOwnerSettings } from '../linklest/set
 const router = Router();
 router.use(requireAdmin);
 
-export const TARGET_MARGIN = 0.7;
+/** Owner rule (Nov 2026): earn at least double the AI cost, so an action under 50% margin is flagged. */
+export const TARGET_MARGIN = 0.5;
 
 /** Margin of an action from what it charged (visible credits) and what it cost (USD). */
 export function actionMargin(credits: number, costUsd: number, creditValueUsd = WORST_CREDIT_VALUE_USD): number | null {
@@ -44,7 +46,7 @@ router.get('/overview', async (req, res) => {
           COALESCE(SUM(amount_usd) FILTER (WHERE status IN ('refunded','reversed')), 0) AS refunds,
           COUNT(DISTINCT user_id) FILTER (WHERE status = 'paid') AS paying_users,
           COUNT(*) FILTER (WHERE status = 'paid') AS payments,
-          COALESCE(SUM(credits_granted) FILTER (WHERE status = 'paid'), 0) * 5 AS credits_sold
+          COALESCE(SUM(credits_granted) FILTER (WHERE status = 'paid'), 0) * ${UNITS_PER_INTERNAL} AS credits_sold
         FROM payments WHERE created_at > ${since}`),
       query(`SELECT model, COALESCE(SUM(cost_usd), 0) AS cost, COUNT(*) AS calls FROM ai_usage WHERE created_at > ${since} GROUP BY model
              UNION ALL
@@ -54,7 +56,7 @@ router.get('/overview', async (req, res) => {
       query(`SELECT
           COUNT(*) FILTER (WHERE status = 'done') AS done,
           COUNT(*) FILTER (WHERE status IN ('failed','error')) AS failed,
-          COALESCE(SUM(credits_spent) FILTER (WHERE status = 'done'), 0) * 5 AS credits,
+          COALESCE(SUM(credits_spent) FILTER (WHERE status = 'done'), 0) * ${UNITS_PER_INTERNAL} AS credits,
           COALESCE(SUM(generation_cost_usd) FILTER (WHERE status = 'done'), 0) AS cost
         FROM jobs WHERE created_at > ${since}`),
       query(`SELECT feedback, feedback_reason, COUNT(*) AS count FROM chat_messages WHERE role = 'assistant' AND feedback IS NOT NULL AND feedback <> 0 AND created_at > ${since} GROUP BY feedback, feedback_reason`),

@@ -13,19 +13,20 @@ import {
   sendSubscriptionPaymentFailedEmail,
 } from '../lib/mailer.js';
 import { CREDIT_DISPLAY_MULTIPLIER } from '../lib/growth-offers.js';
-import { PRODUCTS, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment } from './paypal.js';
+import { PLAN_IDS, PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, assertNoActivePlan, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment } from './paypal.js';
 import { validateEmbeddedCompletedOrder } from './paypal-card-settlement.js';
 import { BRAND } from '../lib/brand.js';
 
 export const paypalCardSubscriptionRouter = Router();
 export const paypalManagedSubscriptionRouter = Router();
 
-const SUBSCRIPTION_IDS = ['creator', 'pro', 'agency'] as const;
+/** Renewals keep billing every monthly product (legacy ones included); new card subscriptions are today's plans only. */
+const SUBSCRIPTION_IDS = SUBSCRIPTION_PRODUCT_IDS;
 type SubscriptionId = typeof SUBSCRIPTION_IDS[number];
 type SubscriptionProduct = (typeof PRODUCTS)[SubscriptionId];
 
 const createSchema = z.object({
-  plan: z.enum(SUBSCRIPTION_IDS),
+  plan: z.enum(PLAN_IDS),
   jobId: z.string().uuid().optional(),
   source: z.enum(['card', 'saved_card']).default('card'),
   paymentMethodId: z.string().uuid().optional(),
@@ -456,6 +457,7 @@ paypalCardSubscriptionRouter.post('/subscription-orders', requireAuth, async (re
     }
     await ensureManagedSubscriptionSchema();
     const input = createSchema.parse(req.body);
+    await assertNoActivePlan(req.user!.id);
     const product = PRODUCTS[input.plan] as SubscriptionProduct;
     if (input.expectedAmountUsd !== undefined && Math.abs(input.expectedAmountUsd - product.amountUsd) > 0.005) {
       throw new AppError('The subscription price changed. Review the current price and try again.', 409, 'PRICE_CHANGED');

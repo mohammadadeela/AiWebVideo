@@ -3,7 +3,7 @@ import type { ChatCard, HooksCard, LinkCard, MediaCard, NoticeCard, ScriptCard, 
 import { IconCheck, IconCopy, IconDownload, IconExternal, IconMic, IconShare } from '../icons';
 import { t, useT, type Key } from '../i18n';
 import { checkout, createMedia, createVideo, getState, openModal, send, shareChat, toast, useStore } from '../store';
-import { api, type Plans } from '../api';
+import { api, type Catalog } from '../api';
 
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { /* ignore */ }
@@ -215,10 +215,11 @@ function NoticeView({ card }: { card: NoticeCard }) {
   const me = useStore((s) => s.me);
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [plans, setPlans] = useState<Plans | null>(null);
+  const [plans, setPlans] = useState<Catalog | null>(null);
   useEffect(() => { if (card.kind === 'upgrade' && me?.user) api.plans().then(setPlans).catch(() => setPlans(null)); }, [card.kind, me?.user]);
   if (hidden) return null;
   if (card.kind === 'signup') {
+    if (me?.user) return null; // already signed in: nothing to ask
     return (
       <div className="card notice">
         <div className="notice__text">
@@ -233,23 +234,22 @@ function NoticeView({ card }: { card: NoticeCard }) {
     );
   }
   if (card.kind === 'upgrade') {
-    // Money moment: one recommended option (the smallest pack that covers what is missing, else Pro), "Not now",
-    // and a quiet link to every option. The work stays saved; after paying the person lands back here.
+    // Out of credits: the smallest top-up that covers what is missing is the one-click answer (top-ups exist for
+    // exactly this moment); plans are one quiet link away. The work stays saved; after paying the person is right here.
     const shortfall = Math.max(0, (card.needed ?? 0) - (card.credits ?? me?.credits ?? 0));
-    const pack = plans?.packs.find((item) => item.credits + (item.bonus ?? 0) >= shortfall) ?? null;
-    const pick = plans ? (pack && shortfall > 0 ? { id: pack.id, credits: pack.credits + (pack.bonus ?? 0), price: pack.price, pro: false } : { id: plans.pro.id, credits: plans.pro.credits + (plans.proBonus ?? 0), price: plans.pro.price, pro: true }) : null;
+    const pack = plans?.topups.find((item) => item.credits >= shortfall) ?? plans?.topups[plans.topups.length - 1] ?? null;
     return (
       <div className="card notice">
         <div className="notice__text">
-          <div className="notice__title">{shortfall > 0 ? t('needMore', { n: shortfall.toLocaleString() }) : t('outTitle')}</div>
+          <div className="notice__title">{shortfall > 0 ? t('needMore', { n: shortfall.toLocaleString('en-US') }) : t('outTitle')}</div>
           <div className="notice__body">{t('outBody')}</div>
         </div>
         <div className="notice__actions">
-          <button className="btn btn--primary" disabled={!pick || busy} onClick={async () => { if (!pick) return; setBusy(true); if (!(await checkout(pick.id))) setBusy(false); }}>
-            {!pick ? t('getPro') : pick.pro ? t('getProFor', { price: `$${pick.price}` }) : t('getCreditsFor', { n: pick.credits.toLocaleString(), price: `$${pick.price}` })}
+          <button className="btn btn--primary" disabled={!pack || busy} onClick={async () => { if (!pack) return; setBusy(true); await checkout(pack.id); setBusy(false); }}>
+            {pack ? t('getCreditsFor', { n: pack.credits.toLocaleString('en-US'), price: `$${pack.price}` }) : t('buyCredits')}
           </button>
-          <button className="btn btn--ghost" onClick={() => setHidden(true)}>{t('notNow')}</button>
-          <button className="link notice__more" onClick={() => openModal({ type: 'upgrade' })}>{t('allOptions')}</button>
+          <button className="btn btn--ghost" onClick={() => openModal({ type: 'upgrade' })}>{t('seePlans')}</button>
+          <button className="link notice__more" onClick={() => setHidden(true)}>{t('notNow')}</button>
         </div>
       </div>
     );

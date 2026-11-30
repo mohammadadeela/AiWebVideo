@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Modal } from './Modal';
 import { Mark } from './Logo';
 import { t, useT } from '../i18n';
@@ -44,6 +44,7 @@ export function AuthModal() {
     setError('');
     try {
       await signInWithGoogle();
+      closeModal();
       await afterSignIn();
     } catch (err) {
       const code = (err as { code?: string }).code ?? '';
@@ -53,33 +54,37 @@ export function AuthModal() {
     }
   };
 
+  // The code box opens at once; the request runs behind it (the server answers before the email is even sent).
   const requestCode = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return;
-    setBusy(true);
     setError('');
+    setStep('code');
+    setCode('');
     try {
       await api.requestCode(email.trim());
-      setStep('code');
-      setCode('');
     } catch (err) {
+      setStep('start');
       setError(friendly(err));
-    } finally {
-      setBusy(false);
     }
   };
 
+  const verifying = useRef(false);
   const verify = async (value: string) => {
+    if (verifying.current) return; // typing the 6th digit and pressing Verify must not send it twice
+    verifying.current = true;
     setBusy(true);
     setError('');
     try {
       await api.verifyCode(email.trim(), value);
+      closeModal(); // the window goes away the moment the code is accepted
       await afterSignIn();
     } catch (err) {
       setError(friendly(err));
       setCode('');
-    } finally {
       setBusy(false);
+    } finally {
+      verifying.current = false;
     }
   };
 
@@ -100,7 +105,7 @@ export function AuthModal() {
             <form className="stack" onSubmit={requestCode}>
               <input className="field" type="email" inputMode="email" autoComplete="email" placeholder={t('email')} aria-label={t('email')}
                 value={email} onChange={(e) => setEmail(e.target.value)} data-autofocus={googleAvailable ? undefined : true} required />
-              <button className="btn btn--primary btn--block" type="submit" disabled={busy || !email.includes('@')}>{t('emailCode')}</button>
+              <button className="btn btn--primary btn--block" type="submit" disabled={busy}>{t('emailCode')}</button>
             </form>
           </div>
         </>

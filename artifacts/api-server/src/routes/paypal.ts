@@ -40,7 +40,34 @@ export const PRODUCTS = {
   topup50: { ...BILLING_CREDIT_PRODUCTS.topup50, mode: 'payment', amountUsd: 4.99, name: '70 Credits' },
   topup100: { ...BILLING_CREDIT_PRODUCTS.topup100, mode: 'payment', amountUsd: 14.99, name: '265 Credits' },
   topup250: { ...BILLING_CREDIT_PRODUCTS.topup250, mode: 'payment', amountUsd: 24.99, name: '460 Credits' },
+  // The Linklest catalog. amountUsd is what we keep; customers pay checkoutTotalUsd(amountUsd), the payment fee
+  // included: $9.99, $24.99 and $49.99 a month; top-ups $4.99, $9.99 and $19.99.
+  lk_plus: { ...BILLING_CREDIT_PRODUCTS.lk_plus, mode: 'subscription', amountUsd: 9, name: 'Plus' },
+  lk_pro: { ...BILLING_CREDIT_PRODUCTS.lk_pro, mode: 'subscription', amountUsd: 23.5, name: 'Pro' },
+  lk_max: { ...BILLING_CREDIT_PRODUCTS.lk_max, mode: 'subscription', amountUsd: 47.5, name: 'Max' },
+  lk_topup_s: { ...BILLING_CREDIT_PRODUCTS.lk_topup_s, mode: 'payment', amountUsd: 4.25, name: '900 Credits' },
+  lk_topup_m: { ...BILLING_CREDIT_PRODUCTS.lk_topup_m, mode: 'payment', amountUsd: 9, name: '2,000 Credits' },
+  lk_topup_l: { ...BILLING_CREDIT_PRODUCTS.lk_topup_l, mode: 'payment', amountUsd: 18.75, name: '4,500 Credits' },
 } as const;
+
+/**
+ * One monthly plan per account: a second subscription would bill twice. Someone who wants another plan cancels the
+ * current one in Billing (it stays until the period ends) and then picks the new one.
+ */
+export async function assertNoActivePlan(userId: string): Promise<void> {
+  const { rows } = await query<{ count: number }>(
+    "SELECT COUNT(*)::int AS count FROM subscriptions WHERE user_id=$1 AND status='active' AND auto_renew=true",
+    [userId],
+  );
+  if ((rows[0]?.count ?? 0) > 0) throw new AppError('You already have a monthly plan. Cancel it in Billing before choosing another.', 409, 'ALREADY_SUBSCRIBED');
+}
+
+/** What can be bought today. Everything else in PRODUCTS exists only for existing subscribers and payment history. */
+export const PLAN_IDS = ['lk_plus', 'lk_pro', 'lk_max'] as const;
+export const TOPUP_IDS = ['lk_topup_s', 'lk_topup_m', 'lk_topup_l'] as const;
+export const PURCHASABLE_IDS = [...PLAN_IDS, ...TOPUP_IDS] as const;
+export type PlanId = typeof PLAN_IDS[number];
+export type TopupId = typeof TOPUP_IDS[number];
 
 const CHECKOUT_FEE_RATE = 0.0401;
 const CHECKOUT_FIXED_FEE_USD = 0.35;
@@ -69,8 +96,12 @@ export function checkoutFeeUsd(baseAmountUsd: number) {
 }
 
 export type ProductId = keyof typeof PRODUCTS;
-type SubscriptionProductId = 'creator' | 'pro' | 'agency';
-const PAYPAL_PRICING_VERSION = '2026-09-checkout-fees-v2';
+/** Every monthly product PayPal may bill: the legacy ones keep renewing for existing subscribers. */
+export const SUBSCRIPTION_PRODUCT_IDS = ['creator', 'pro', 'agency', ...PLAN_IDS] as const;
+export type SubscriptionProductId = typeof SUBSCRIPTION_PRODUCT_IDS[number];
+// Bumped when the plan list changes: the stored runtime is rebuilt, existing PayPal plans are found again by name and
+// only the missing ones are created.
+const PAYPAL_PRICING_VERSION = '2026-11-linklest-plans-v1';
 
 interface PayPalRuntimeSettings {
   environment: 'sandbox' | 'live';
@@ -92,7 +123,7 @@ interface PendingPayment {
   status: string;
 }
 
-const SUBSCRIPTION_IDS: SubscriptionProductId[] = ['creator', 'pro', 'agency'];
+const SUBSCRIPTION_IDS: readonly SubscriptionProductId[] = SUBSCRIPTION_PRODUCT_IDS;
 const WEBHOOK_EVENTS = [
   'PAYMENT.CAPTURE.COMPLETED',
   'PAYMENT.CAPTURE.REFUNDED',
@@ -280,7 +311,7 @@ function parseRuntime(value: unknown): PayPalRuntimeSettings | null {
     pricingVersion: z.literal(PAYPAL_PRICING_VERSION),
     webhookId: z.string().min(3),
     productId: z.string().min(3),
-    planIds: z.object({ creator: z.string().min(3), pro: z.string().min(3), agency: z.string().min(3) }),
+    planIds: z.object(Object.fromEntries(SUBSCRIPTION_PRODUCT_IDS.map((id) => [id, z.string().min(3)])) as Record<SubscriptionProductId, z.ZodString>),
   }).safeParse(value);
   return result.success && result.data.environment === paypalEnvironment() ? result.data : null;
 }
@@ -371,8 +402,14 @@ async function ensureCatalogProductId(): Promise<string> {
 }
 
 async function ensurePlanIds(productId: string): Promise<Record<SubscriptionProductId, string>> {
-  const listed = await paypalFetch(`/v1/billing/plans?product_id=${encodeURIComponent(productId)}&page_size=20&page=1&total_required=true`, { method: 'GET' });
-  const plans = Array.isArray(listed.plans) ? listed.plans as Array<Record<string, unknown>> : [];
+  // Read every page: existing subscribers' plans must be found again by name, never re-created.
+  const plans: Array<Record<string, unknown>> = [];
+  for (let page = 1; page <= 10; page += 1) {
+    const listed = await paypalFetch(`/v1/billing/plans?product_id=${encodeURIComponent(productId)}&page_size=20&page=${page}&total_required=true`, { method: 'GET' });
+    const batch = Array.isArray(listed.plans) ? listed.plans as Array<Record<string, unknown>> : [];
+    plans.push(...batch);
+    if (batch.length < 20) break;
+  }
   const planIds = {} as Record<SubscriptionProductId, string>;
   for (const id of SUBSCRIPTION_IDS) {
     const product = PRODUCTS[id];
@@ -451,12 +488,13 @@ router.post('/checkout', requireAuth, async (req, res) => {
     if (!allowCheckout(`user:${req.user!.id}`) || !allowCheckout(`ip:${req.ip ?? 'unknown'}`)) {
       throw new AppError('Too many checkout attempts. Please wait a few minutes.', 429, 'RATE_LIMITED');
     }
-    const ids = Object.keys(PRODUCTS) as [ProductId, ...ProductId[]];
-    const { plan, jobId } = z.object({ plan: z.enum(ids), jobId: z.string().uuid().optional() }).parse(req.body);
+    // Only today's catalog can be bought; legacy products exist for renewals and history.
+    const { plan, jobId } = z.object({ plan: z.enum(PURCHASABLE_IDS), jobId: z.string().uuid().optional() }).parse(req.body);
     const product = PRODUCTS[plan];
     const runtime = await ensureRuntimeSettings();
 
     if (product.mode === 'subscription') {
+      await assertNoActivePlan(req.user!.id);
       const data = await paypalFetch('/v1/billing/subscriptions', {
         method: 'POST',
         idempotencyKey: `subscription-${req.user!.id}-${plan}-${randomUUID()}`,
@@ -471,8 +509,10 @@ router.post('/checkout', requireAuth, async (req, res) => {
         },
       });
       const url = approveLink(data.links);
-      if (!url) throw new AppError('The payment service did not return a checkout URL.', 502, 'CHECKOUT_FAILED');
-      res.json({ checkoutUrl: url });
+      const subscriptionId = typeof data.id === 'string' ? data.id : '';
+      if (!url || !subscriptionId) throw new AppError('The payment service did not return a checkout URL.', 502, 'CHECKOUT_FAILED');
+      // The site approves it in the PayPal button's popup (subscriptionId); checkoutUrl stays for older clients.
+      res.json({ checkoutUrl: url, subscriptionId });
       return;
     }
 
@@ -562,6 +602,38 @@ async function grantOneTimePayment(orderId: string, suppliedOrder?: Record<strin
   await sendOneTimeReceipt(orderId, payment);
 }
 
+/**
+ * Called by the in-page PayPal button right after the customer approves a subscription. It records the subscription
+ * for this account so the plan shows at once; the credits themselves are granted by the PAYMENT.SALE.COMPLETED webhook
+ * (once per sale), exactly as before. Never grants anything by itself.
+ */
+router.post('/subscriptions/confirm', requireAuth, async (req, res) => {
+  try {
+    const { subscriptionId } = z.object({ subscriptionId: z.string().regex(/^I-[A-Z0-9]{6,30}$/i) }).parse(req.body);
+    const remote = await paypalFetch(`/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}`, { method: 'GET' });
+    if (remote.custom_id !== req.user!.id) throw new AppError('This subscription belongs to another account.', 403, 'FORBIDDEN');
+    const planId = typeof remote.plan_id === 'string' ? remote.plan_id : '';
+    const matched = planId ? await subscriptionProduct(planId) : null;
+    if (!matched) throw new AppError('Unknown plan.', 400, 'BAD_REQUEST');
+    const providerStatus = String(remote.status ?? '').toUpperCase() || 'UNKNOWN';
+    const active = ['ACTIVE', 'APPROVED'].includes(providerStatus);
+    const dates = subscriptionDates(remote);
+    await query(
+      `INSERT INTO subscriptions(
+         user_id,paypal_subscription_id,plan,status,auto_renew,current_period_start,current_period_end,provider_status,updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
+       ON CONFLICT(paypal_subscription_id) DO UPDATE SET
+         status=EXCLUDED.status, auto_renew=EXCLUDED.auto_renew,
+         current_period_start=COALESCE(EXCLUDED.current_period_start,subscriptions.current_period_start),
+         current_period_end=COALESCE(EXCLUDED.current_period_end,subscriptions.current_period_end),
+         provider_status=EXCLUDED.provider_status, updated_at=NOW()`,
+      [req.user!.id, subscriptionId, matched.product.plan, active ? 'active' : providerStatus.toLowerCase(), active, dates.start, dates.end, providerStatus],
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, active, plan: matched.id });
+  } catch (error) { sendError(res, error); }
+});
+
 router.get('/subscriptions', requireAuth, async (req, res) => {
   try {
     const { rows } = await query<{ id: string; plan: string; status: string; auto_renew: boolean; current_period_start: Date | null; current_period_end: Date | null; last_payment_failed_at: Date | null }>(
@@ -592,7 +664,8 @@ router.get('/billing-history', requireAuth, async (req, res) => {
       kind: row.kind,
       amountUsd: Number(row.amount_usd),
       currency: row.currency,
-      creditsGranted: row.credits_granted,
+      // Visible credits, as people see them everywhere else.
+      creditsGranted: customerCredits(row.credits_granted),
       plan: row.plan,
       status: row.status,
       createdAt: row.created_at,

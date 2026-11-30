@@ -8,8 +8,8 @@
  * growth-conversion-contract.test.ts keeps the grant under $1 of provider cost.
  */
 export const OFFER = {
-  /** Customer-facing credits every new account receives once, with no card. Must be a multiple of 5. */
-  starterCredits: 25,
+  /** Customer-facing credits every new account receives once, with no card. Must be a multiple of 50 (5 internal). */
+  starterCredits: 250,
   /**
    * The old five-minute first-purchase discount is switched off (0): Linklest has no countdowns or pressure timers.
    * Its place is taken by the first-purchase bonus (extra credits, no deadline) in linklest/offers.ts.

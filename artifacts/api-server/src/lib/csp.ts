@@ -21,7 +21,8 @@ export function inlineScriptHashes(html: string): string[] {
 export function buildCsp(html: string, options: { production: boolean }): string {
   const google = ['https://apis.google.com', 'https://www.gstatic.com', 'https://accounts.google.com'];
   const firebase = ['https://*.firebaseapp.com', 'https://*.web.app', 'https://*.googleapis.com'];
-  const paypal = ['https://www.paypal.com', 'https://www.sandbox.paypal.com'];
+  // The in-page checkout: PayPal's script, its card-field and button frames, and the calls they make.
+  const paypal = ['https://www.paypal.com', 'https://www.sandbox.paypal.com', 'https://*.paypal.com', 'https://*.paypalobjects.com'];
   const directives: Array<[string, string[]]> = [
     ['default-src', ["'self'"]],
     ['script-src', ["'self'", ...inlineScriptHashes(html), ...google, ...paypal]],
@@ -29,7 +30,7 @@ export function buildCsp(html: string, options: { production: boolean }): string
     ['img-src', ["'self'", 'data:', 'blob:', 'https:']],
     ['media-src', ["'self'", 'blob:', 'https:']],
     ['font-src', ["'self'", 'data:']],
-    ['connect-src', ["'self'", ...firebase, 'https://securetoken.googleapis.com', 'https://identitytoolkit.googleapis.com']],
+    ['connect-src', ["'self'", ...firebase, 'https://securetoken.googleapis.com', 'https://identitytoolkit.googleapis.com', ...paypal]],
     ['frame-src', ["'self'", ...firebase, 'https://accounts.google.com', ...paypal]],
     ['worker-src', ["'self'", 'blob:']],
     ['manifest-src', ["'self'"]],
