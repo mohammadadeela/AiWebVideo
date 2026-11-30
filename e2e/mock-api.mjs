@@ -87,6 +87,12 @@ const server = http.createServer(async (req, res) => {
     { name: 'menu.pdf', type: 'application/pdf', url: '/og-image.png?pdf', kind: 'upload', chatId: 'c2', chatTitle: 'Café Reel ideas', at: new Date().toISOString() },
     { name: 'Hero shot.png', type: 'image/png', url: '/og-image.png?made', kind: 'made', chatId: 'c1', chatTitle: 'Sneaker TikTok ad', at: new Date().toISOString() },
   ] });
+  if (p === '/api/marketing') return json(res, 200, { heading: 'Made with Linklest', description: '', videos: { examples: [], showcase: [
+    { id: 'g1', url: '/og-image.png', posterUrl: null, caption: 'Sneaker ad for TikTok', overlayText: null, kind: 'image', feature: 'video' },
+    { id: 'g2', url: '/og-image.png?2', posterUrl: null, caption: 'Japandi living room', overlayText: null, kind: 'image', feature: 'interior' },
+    { id: 'g3', url: '/og-image.png?3', posterUrl: null, caption: 'Villa render from a plan', overlayText: null, kind: 'image', feature: 'architecture' },
+    { id: 'g4', url: null, posterUrl: null, caption: null, overlayText: null, kind: 'video', feature: null },
+  ] } });
   if (p === '/api/showcase') return json(res, 200, { images: env.SHOWCASE ? Object.fromEntries(['video-frame', 'product-photo', 'product-ad', 'product-lifestyle', 'room-before', 'room-after', 'floor-plan', 'plan-render', 'estate-front', 'estate-living', 'estate-bedroom'].map((id) => [id, '/og-image.png'])) : {} });
   if (p === '/api/connectors/requests') return json(res, 200, { requested: ['instagram'] });
   if (p === '/api/connectors' && req.method === 'GET') {

@@ -92,6 +92,11 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'How to turn a link or a photo into a video, an image or a voiceover, what credits are, refunds, cancelling and how to reach a person.',
     h1: 'Help',
   },
+  '/examples': {
+    title: `Examples: videos and images made with ${BRAND.name}`,
+    description: 'Short videos, product photos, room redesigns and 3D renders made with Linklest. Pick one and make your own from a link or a photo.',
+    h1: 'Examples',
+  },
   '/connectors': {
     title: `Connectors and plugins | ${BRAND.name}`,
     description: 'Which links and files Linklest reads today, ready-made workflows for stores, listings and interiors, and the apps we connect next.',
@@ -100,12 +105,12 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
 };
 
 /** Entry pages that are part of the app and have their own heading (no hero heading in page data). */
-const APP_PAGES = new Set(['/features', '/pricing', '/help', '/connectors']);
+const APP_PAGES = new Set(['/features', '/pricing', '/help', '/connectors', '/examples']);
 
 /** Retired pages and where they now point (301). Old product pages map to the closest entry URL. */
 export const LEGACY_REDIRECTS: Record<string, string> = {
   '/dashboard': '/', '/app': '/', '/profile': '/', '/how-it-works': '/features', '/about': '/features',
-  '/faq': '/help', '/examples': '/features', '/studio': '/', '/cookies': '/privacy', '/acceptable-use': '/terms', '/refund-policy': '/refund',
+  '/faq': '/help', '/gallery': '/examples', '/studio': '/', '/cookies': '/privacy', '/acceptable-use': '/terms', '/refund-policy': '/refund',
   '/website-video-generator': '/url-to-video', '/saas-demo-video-generator': '/url-to-video', '/product-page-to-video': '/product-video-generator',
   '/ai-video-generator': '/', '/product-photo-generator': '/product-video-generator', '/talking-video-generator': '/',
   '/ai-interior-design-generator': '/room-redesign-ai', '/interior-design-walkthrough-video': '/room-redesign-ai',

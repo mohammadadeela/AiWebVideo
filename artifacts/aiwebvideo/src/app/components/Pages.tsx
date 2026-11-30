@@ -41,7 +41,7 @@ export function FeaturesPage() {
         <HeroShowcase />
         <div className="fx-hero__actions">
           <button className="btn btn--primary btn--lg" onClick={() => startWith('')}>{t('startFree')}</button>
-          <button className="btn btn--line btn--lg" onClick={() => openPage('pricing')}>{t('seePricing')}</button>
+          <button className="btn btn--line btn--lg" onClick={() => openPage('examples')}>{t('seeExamples')}</button>
         </div>
         <nav className="fx-toc" aria-label={t('features')}>
           {FEATURES.map((feature) => {

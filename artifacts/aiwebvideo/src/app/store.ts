@@ -20,7 +20,7 @@ export type Modal =
   | { type: 'files' };
 
 /** Full pages shown in the main area instead of a chat. */
-export type Page = 'features' | 'pricing' | 'help' | 'projects' | 'project' | 'connectors';
+export type Page = 'features' | 'pricing' | 'help' | 'projects' | 'project' | 'connectors' | 'examples';
 export interface Project { id: string; name: string; instructions: string; updatedAt: string; chats: number }
 
 export interface Connection { id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null }
@@ -133,6 +133,7 @@ export function parseRoute(pathname: string): Route {
   if (path === '/help') return { name: 'page', page: 'help' };
   if (path === '/projects') return { name: 'page', page: 'projects' };
   if (path === '/connectors') return { name: 'page', page: 'connectors' };
+  if (path === '/examples') return { name: 'page', page: 'examples' };
   const project = path.match(/^\/projects\/([0-9a-f-]{36})$/i);
   if (project) return { name: 'project', id: project[1] };
   return { name: 'home' };
@@ -224,7 +225,7 @@ export function startWith(prompt: string) {
   setDraft(prompt);
 }
 
-const PAGE_PATHS: Record<Exclude<Page, 'project'>, string> = { features: '/features', pricing: '/pricing', help: '/help', projects: '/projects', connectors: '/connectors' };
+const PAGE_PATHS: Record<Exclude<Page, 'project'>, string> = { features: '/features', pricing: '/pricing', help: '/help', projects: '/projects', connectors: '/connectors', examples: '/examples' };
 
 export function openPage(page: Exclude<Page, 'project'>, push = true) {
   if (state.streaming) stop();

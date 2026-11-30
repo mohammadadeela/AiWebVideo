@@ -192,6 +192,21 @@ test('My files: an earlier upload goes back into the chat box', async () => {
   assert.deepEqual(errors, []);
 });
 
+test('Examples: a gallery in the sidebar; open one and start your own from it', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }), '/');
+  await page.locator('.nav-item:has-text("Examples")').click();
+  await page.waitForSelector('.ex-tile');
+  assert.equal(await page.locator('.ex-tile').count(), 3, 'items without a picture are left out');
+  await page.locator('.files-tab:has-text("Interior")').click();
+  assert.equal(await page.locator('.ex-tile').count(), 1);
+  await page.locator('.ex-tile').first().click();
+  await page.waitForSelector('.ex-view');
+  await page.locator('.ex-view .btn--primary').click();
+  await page.waitForSelector('.ex-view', { state: 'detached' });
+  assert.match(await page.locator('.composer textarea').inputValue(), /Redesign my room in this style: Japandi living room/);
+  assert.deepEqual(errors, []);
+});
+
 test('signing in closes the window at once and removes the sign-up card', async () => {
   const { page } = await open(await site());
   await page.getByRole('button', { name: 'Log in' }).click();

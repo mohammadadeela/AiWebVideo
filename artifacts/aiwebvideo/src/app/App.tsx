@@ -5,6 +5,7 @@ import { AssistantMessage, UserMessage } from './components/Message';
 import { AuthModal } from './components/AuthModal';
 import { CheckoutModal } from './components/Checkout';
 import { ConnectorsPage, FeaturesPage, HelpPage, PricingPage, ProjectPage, ProjectsPage } from './components/Pages';
+import { ExamplesPage } from './components/Examples';
 import { ConnectModal, ProductsModal } from './components/Connect';
 import { FilesModal } from './components/Files';
 import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
@@ -97,7 +98,7 @@ function Topbar() {
   const chats = useStore((s) => s.chats);
   const chatId = useStore((s) => s.chatId);
   const page = useStore((s) => s.page);
-  const pageTitles: Record<string, string> = { features: t('features'), pricing: t('pricing'), help: t('help'), projects: t('projects'), project: t('projects'), connectors: t('connectors') };
+  const pageTitles: Record<string, string> = { features: t('features'), pricing: t('pricing'), help: t('help'), projects: t('projects'), project: t('projects'), connectors: t('connectors'), examples: t('examples') };
   const title = chats.find((chat) => chat.id === chatId)?.title ?? (page ? pageTitles[page] : '');
   return (
     <header className="topbar">
@@ -156,6 +157,7 @@ export function App() {
       : page === 'help' ? <HelpPage />
         : page === 'projects' ? <ProjectsPage />
           : page === 'connectors' ? <ConnectorsPage />
+          : page === 'examples' ? <ExamplesPage />
             : page === 'project' && projectId ? <ProjectPage key={projectId} id={projectId} /> : null;
 
   useEffect(() => {

@@ -19,7 +19,7 @@ const L = {
     perAction: 'Money per action', action: 'Action', count: 'Count', credits: 'Credits', cost: 'Cost', below: 'under 2×', ok: 'OK',
     byModel: 'Spend by model', reasons: 'Why answers were disliked',
     prices: 'Prices & offers', save: 'Save', saved: 'Saved', default: 'default', models: 'AI models', role: 'Role', aiOn: 'AI answers', on: 'On', off: 'Paused', classic: 'Classic admin',
-    users: 'Users', productions: 'Productions', reports: 'Reports', controls: 'Providers', audit: 'Audit log',
+    users: 'Users', productions: 'Productions', reports: 'Reports', controls: 'Providers', audit: 'Audit log', landing: 'Examples & homepage media',
     err: 'Could not save. Check the value.', none: 'No data yet',
     k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_image: 'Image', k_voice: 'Voiceover', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
     a_chat_fast: 'Fast messages', a_chat_pro: 'Pro messages', a_chat_extras: 'Titles & suggestions', a_video: 'Videos',
@@ -279,7 +279,7 @@ export default function Cockpit() {
             <button className="btn btn--primary" onClick={() => void saveModels()}>{w('save')}</button>
             <h2 style={{ marginTop: 22 }}>{w('classic')}</h2>
             <div className="cockpit__links">
-              {([['users', '/admin/users'], ['productions', '/admin/productions'], ['reports', '/admin/reports'], ['controls', '/admin/controls'], ['audit', '/admin/audit']] as const).map(([key, href]) => (
+              {([['landing', '/admin/landing'], ['users', '/admin/users'], ['productions', '/admin/productions'], ['reports', '/admin/reports'], ['controls', '/admin/controls'], ['audit', '/admin/audit']] as const).map(([key, href]) => (
                 <a key={key} className="btn btn--line btn--sm" href={href}>{w(key)}</a>
               ))}
             </div>

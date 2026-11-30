@@ -40,7 +40,7 @@ test('the app routes are the chat, a shared result, legal overlays and the in-ap
 });
 
 test('every retired page answers with a permanent redirect into the app', () => {
-  for (const old of ['/dashboard', '/profile', '/faq', '/how-it-works', '/examples', '/studio', '/studio/project/abc', '/guides/whatever', '/website-video-generator', '/ai-interior-design-generator', '/refund-policy']) {
+  for (const old of ['/dashboard', '/profile', '/faq', '/how-it-works', '/gallery', '/studio', '/studio/project/abc', '/guides/whatever', '/website-video-generator', '/ai-interior-design-generator', '/refund-policy']) {
     const target = legacyRedirect(old);
     assert.ok(target, old);
     assert.ok(isKnownPage(target!), `${old} -> ${target} must be a live page`);
@@ -66,7 +66,7 @@ test('entry pages have their own title, description, heading and lead card; priv
     assert.ok(page.index, pagePath);
     assert.ok(page.title.includes('Linklest'), pagePath);
     assert.ok(page.description.length >= 50 && page.description.length <= 200, `${pagePath} description length`);
-    if (pagePath !== '/' && !['/terms', '/privacy', '/refund', '/features', '/pricing', '/help', '/connectors'].includes(pagePath)) {
+    if (pagePath !== '/' && !['/terms', '/privacy', '/refund', '/features', '/pricing', '/help', '/connectors', '/examples'].includes(pagePath)) {
       assert.ok(page.heading, `${pagePath} heading`);
       assert.ok(page.starter?.prompt && page.starter.title.length <= 24, `${pagePath} starter`);
     }
