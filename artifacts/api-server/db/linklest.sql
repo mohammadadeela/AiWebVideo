@@ -121,3 +121,25 @@ INSERT INTO system_settings (key, value) VALUES
 ON CONFLICT (key) DO NOTHING;
 UPDATE system_settings SET value = jsonb_set(value, '{heading}', '"Made with Linklest"'::jsonb)
 WHERE key = 'marketing' AND value->>'heading' IN ('Made with Linkreel', 'Made with AiWebVideo');
+
+-- Projects (Nov 2026): a folder of chats with shared instructions (brand, audience, rules) the AI follows in every
+-- chat inside it. Deleting a project keeps its chats (they just leave the project).
+CREATE TABLE IF NOT EXISTS projects (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  instructions  TEXT NOT NULL DEFAULT '',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS projects_user_idx ON projects(user_id, updated_at DESC);
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS project_id UUID REFERENCES projects(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS chats_project_idx ON chats(project_id, updated_at DESC);
+
+-- Connectors people ask for (one row per person and connector): tells the owner which integration to build next.
+CREATE TABLE IF NOT EXISTS connector_requests (
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  connector   TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, connector)
+);

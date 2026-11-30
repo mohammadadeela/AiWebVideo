@@ -4,7 +4,7 @@ import { Mark } from './Logo';
 import { IconCheck } from '../icons';
 import { t, useT } from '../i18n';
 import { api, type Catalog } from '../api';
-import { checkout, closeModal, loadMe, logout, openModal, toast, useStore } from '../store';
+import { checkout, closeModal, loadChats, loadMe, logout, newChat, openModal, openPage, toast, useStore } from '../store';
 import { legalDocs } from '../../../../api-server/src/linklest/legal';
 import { BRAND } from '../../lib/brand';
 
@@ -168,6 +168,16 @@ function shortDate(value: string | null): string {
 
 export function BillingModal() {
   useT();
+  return (
+    <Modal onClose={closeModal} label={t('billing')}>
+      <h2 className="modal__title">{t('billing')}</h2>
+      <BillingPanel />
+    </Modal>
+  );
+}
+
+export function BillingPanel() {
+  useT();
   const me = useStore((s) => s.me);
   const [subs, setSubs] = useState<Subscription[] | null>(null);
   const [payments, setPayments] = useState<Payment[] | null>(null);
@@ -188,8 +198,7 @@ export function BillingModal() {
   };
   const end = shortDate(active?.currentPeriodEnd ?? null);
   return (
-    <Modal onClose={closeModal} label={t('billing')}>
-      <h2 className="modal__title">{t('billing')}</h2>
+    <>
       <div className="settings-row">
         <span>{t('plan')}</span>
         <span className="billing__plan">
@@ -225,7 +234,7 @@ export function BillingModal() {
           ))}
       </div>
       {me?.user && <p className="billing__note">{t('receiptsEmailed', { email: me.user.email })}</p>}
-    </Modal>
+    </>
   );
 }
 
@@ -243,9 +252,87 @@ export function readTheme(): Theme {
   try { const value = localStorage.getItem('aiwebvideo_theme'); return value === 'light' || value === 'system' ? value : 'dark'; } catch { return 'dark'; }
 }
 
-export function SettingsModal() {
+type SettingsTab = 'general' | 'account' | 'usage' | 'billing' | 'data';
+
+function UsagePanel() {
   useT();
   const me = useStore((s) => s.me);
+  const [days, setDays] = useState(30);
+  const [usage, setUsage] = useState<Awaited<ReturnType<typeof api.usage>> | null>(null);
+  useEffect(() => { setUsage(null); api.usage(days).then(setUsage).catch(() => setUsage({ days, total: 0, groups: [], daily: [], recent: [] })); }, [days]);
+  const max = Math.max(1, ...(usage?.daily ?? []).map((day) => day.spent));
+  return (
+    <div className="usage">
+      <div className="usage__cards">
+        <div className="usage__card"><span>{t('balance')}</span><strong>{(me?.credits ?? 0).toLocaleString('en-US')}</strong><small>{t('credits', { n: '' }).trim()}</small></div>
+        <div className="usage__card"><span>{t('usedInDays', { n: days })}</span><strong>{usage ? usage.total.toLocaleString('en-US') : '…'}</strong><small>{t('credits', { n: '' }).trim()}</small></div>
+        <div className="usage__card"><span>{t('freeToday')}</span><strong>{Number(me?.freeMessagesLeft ?? '0')}</strong><small>{t('messagesLeft')}</small></div>
+      </div>
+      <div className="usage__head">
+        <div className="section-label">{t('dailyUse')}</div>
+        <div className="seg seg--sm">{[7, 30, 90].map((value) => <button key={value} aria-pressed={days === value} onClick={() => setDays(value)}>{t('nDays', { n: value })}</button>)}</div>
+      </div>
+      <div className="usage__chart" role="img" aria-label={t('dailyUse')}>
+        {(usage?.daily ?? []).length === 0 ? <span className="muted small">{usage ? t('noUsage') : '…'}</span>
+          : usage!.daily.map((day) => <i key={day.day} style={{ height: `${Math.max(4, (day.spent / max) * 100)}%` }} title={`${day.day}: ${day.spent.toLocaleString('en-US')}`} />)}
+      </div>
+      <div className="section-label">{t('byType')}</div>
+      <div className="usage__groups">
+        {(usage?.groups ?? []).map((group) => (
+          <div key={group.label} className="usage__group">
+            <span>{group.label}</span>
+            <span className="usage__bar"><i style={{ width: `${usage && usage.total ? Math.max(2, (group.spent / usage.total) * 100) : 0}%` }} /></span>
+            <strong>{group.spent.toLocaleString('en-US')}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="section-label">{t('recentActivity')}</div>
+      <div className="billing__list">
+        {(usage?.recent ?? []).slice(0, 12).map((item, index) => (
+          <div key={index} className="billing__item">
+            <span>{item.label}{item.refund ? ` · ${t('returned')}` : ''}</span>
+            <span className={`billing__meta ${item.refund ? 'usage__plus' : ''}`}>{shortDate(item.at)} · {item.units > 0 ? '+' : ''}{item.units.toLocaleString('en-US')}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DataPanel() {
+  useT();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const removeAll = async () => {
+    setBusy(true);
+    try { const result = await api.deleteAllChats(); toast(t('chatsDeleted', { n: result.deleted })); setConfirm(false); newChat(); await loadChats(); }
+    catch { toast(t('errGeneric')); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div className="settings-row">
+        <span><strong>{t('exportData')}</strong><br /><small className="muted">{t('exportDataSub')}</small></span>
+        <a className="btn btn--line btn--sm" href="/api/account/export" download>{t('export')}</a>
+      </div>
+      <div className="settings-row">
+        <span><strong>{t('deleteChats')}</strong><br /><small className="muted">{t('deleteChatsSub')}</small></span>
+        {confirm
+          ? <span className="billing__actions"><button className="btn btn--line btn--sm" onClick={() => setConfirm(false)} disabled={busy}>{t('cancel')}</button><button className="btn btn--danger btn--sm" onClick={() => void removeAll()} disabled={busy}>{t('deleteAll')}</button></span>
+          : <button className="btn btn--line btn--sm" onClick={() => setConfirm(true)}>{t('delete')}</button>}
+      </div>
+      <div className="settings-row">
+        <span><strong>{t('deleteAccount')}</strong><br /><small className="muted">{t('deleteAccountSub')}</small></span>
+        <a className="btn btn--line btn--sm" href={`mailto:${BRAND.supportEmail}?subject=${encodeURIComponent('Delete my Linklest account')}`}>{t('request')}</a>
+      </div>
+    </>
+  );
+}
+
+export function SettingsModal({ tab: initial = 'general' }: { tab?: SettingsTab }) {
+  useT();
+  const me = useStore((s) => s.me);
+  const [tab, setTab] = useState<SettingsTab>(me?.user ? initial : 'general');
   const [theme, setTheme] = useState<Theme>(readTheme());
   const [version, setVersion] = useState('');
   useEffect(() => { api.health().then((h) => setVersion(h.commit)).catch(() => setVersion('')); }, []);
@@ -254,31 +341,63 @@ export function SettingsModal() {
     try { localStorage.setItem('aiwebvideo_theme', value); } catch { /* ignore */ }
     applyTheme(value);
   };
+  const tabs: Array<[SettingsTab, string]> = me?.user
+    ? [['general', t('general')], ['account', t('account')], ['usage', t('usage')], ['billing', t('billing')], ['data', t('dataControls')]]
+    : [['general', t('general')]];
   return (
-    <Modal onClose={closeModal} label={t('settings')}>
-      <h2 className="modal__title">{t('settings')}</h2>
-      {me?.user && <div className="settings-row"><span>{t('account')}</span><span style={{ color: 'var(--ink-2)' }}>{me.user.email}</span></div>}
-      <div className="settings-row">
-        <span>{t('theme')}</span>
-        <div className="seg">
-          {(['light', 'dark', 'system'] as Theme[]).map((value) => (
-            <button key={value} aria-pressed={theme === value} onClick={() => chooseTheme(value)}>{t(value)}</button>
-          ))}
+    <Modal onClose={closeModal} wide label={t('settings')}>
+      <div className="settings">
+        <nav className="settings__nav" aria-label={t('settings')}>
+          <h2 className="settings__title">{t('settings')}</h2>
+          {tabs.map(([id, label]) => <button key={id} className="settings__tab" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}</button>)}
+        </nav>
+        <div className="settings__body">
+          {tab === 'general' && (
+            <>
+              <div className="settings-row">
+                <span>{t('theme')}</span>
+                <div className="seg">
+                  {(['light', 'dark', 'system'] as Theme[]).map((value) => (
+                    <button key={value} aria-pressed={theme === value} onClick={() => chooseTheme(value)}>{t(value)}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="settings-row"><span>{t('replyLanguage')}</span><span className="muted small">{t('replyLanguageSub')}</span></div>
+              <div className="settings-row"><span>{t('shortcuts')}</span><span className="muted small">{t('shortcutsList')}</span></div>
+              <div className="settings-row">
+                <span>{t('help')}</span>
+                <span style={{ display: 'flex', gap: 12 }}>
+                  <button className="link" onClick={() => openPage('help')}>{t('helpCenter')}</button>
+                  <a className="link" href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a>
+                </span>
+              </div>
+              <div className="settings-row">
+                <span style={{ display: 'flex', gap: 12 }}>
+                  <button className="link" onClick={() => openModal({ type: 'legal', id: 'terms' })}>{t('terms')}</button>
+                  <button className="link" onClick={() => openModal({ type: 'legal', id: 'privacy' })}>{t('privacy')}</button>
+                  <button className="link" onClick={() => openModal({ type: 'legal', id: 'refund' })}>{t('refund')}</button>
+                </span>
+                <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>{version ? t('version', { v: version }) : ''}</span>
+              </div>
+            </>
+          )}
+          {tab === 'account' && me?.user && (
+            <>
+              <div className="settings-profile">
+                <span className="avatar avatar--lg">{me.user.email.slice(0, 1)}</span>
+                <div><strong>{me.user.email}</strong><div className="muted small">{t('planIs', { name: planName(me.user.plan) })}</div></div>
+              </div>
+              <div className="settings-row"><span>{t('email')}</span><span className="muted">{me.user.email}</span></div>
+              <div className="settings-row"><span>{t('plan')}</span><span className="billing__plan">{planName(me.user.plan)} <button className="link" onClick={() => setTab('billing')}>{t('manage')}</button></span></div>
+              <div className="settings-row"><span>{t('signInMethod')}</span><span className="muted small">{t('signInMethodSub')}</span></div>
+              <button className="btn btn--line btn--block" style={{ marginTop: 16 }} onClick={() => void logout()}>{t('logout')}</button>
+            </>
+          )}
+          {tab === 'usage' && <UsagePanel />}
+          {tab === 'billing' && <BillingPanel />}
+          {tab === 'data' && <DataPanel />}
         </div>
       </div>
-      <div className="settings-row">
-        <span>{t('help')}</span>
-        <a href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a>
-      </div>
-      <div className="settings-row">
-        <span style={{ display: 'flex', gap: 12 }}>
-          <button className="link" onClick={() => openModal({ type: 'legal', id: 'terms' })}>{t('terms')}</button>
-          <button className="link" onClick={() => openModal({ type: 'legal', id: 'privacy' })}>{t('privacy')}</button>
-          <button className="link" onClick={() => openModal({ type: 'legal', id: 'refund' })}>{t('refund')}</button>
-        </span>
-        <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>{version ? t('version', { v: version }) : ''}</span>
-      </div>
-      {me?.user && <button className="btn btn--line btn--block" style={{ marginTop: 16 }} onClick={() => void logout()}>{t('logout')}</button>}
     </Modal>
   );
 }

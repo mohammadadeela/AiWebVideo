@@ -76,12 +76,36 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     h1: 'Redesign a room from a photo',
     starter: { icon: 'room', title: 'Room redesign', from: 'from your room photo', meta: 'Attach a photo', prompt: 'Redesign this room in a warm, minimal style.' },
   },
+  // Pages of the app itself (the page component owns the on-screen heading).
+  '/features': {
+    title: `Features: link to video, product ads, interior, architecture | ${BRAND.name}`,
+    description: 'Everything Linklest makes from a link or a photo: videos, product ads and photos, room redesigns, 3D renders from floor plans, listing videos and voiceovers.',
+    h1: 'Everything Linklest makes',
+  },
+  '/pricing': {
+    title: `Pricing: plans from $9.99 a month | ${BRAND.name}`,
+    description: 'Simple monthly plans with credits for videos, images, voice and chat. Start free, cancel anytime, and top up only when you run out.',
+    h1: 'Pricing',
+  },
+  '/help': {
+    title: `Help: how Linklest works | ${BRAND.name}`,
+    description: 'How to turn a link or a photo into a video, an image or a voiceover, what credits are, refunds, cancelling and how to reach a person.',
+    h1: 'Help',
+  },
+  '/connectors': {
+    title: `Connectors and plugins | ${BRAND.name}`,
+    description: 'Which links and files Linklest reads today, ready-made workflows for stores, listings and interiors, and the apps we connect next.',
+    h1: 'Connectors and plugins',
+  },
 };
+
+/** Entry pages that are part of the app and have their own heading (no hero heading in page data). */
+const APP_PAGES = new Set(['/features', '/pricing', '/help', '/connectors']);
 
 /** Retired pages and where they now point (301). Old product pages map to the closest entry URL. */
 export const LEGACY_REDIRECTS: Record<string, string> = {
-  '/dashboard': '/', '/app': '/', '/profile': '/', '/pricing': '/', '/features': '/', '/how-it-works': '/', '/about': '/',
-  '/faq': '/', '/examples': '/', '/studio': '/', '/cookies': '/privacy', '/acceptable-use': '/terms', '/refund-policy': '/refund',
+  '/dashboard': '/', '/app': '/', '/profile': '/', '/how-it-works': '/features', '/about': '/features',
+  '/faq': '/help', '/examples': '/features', '/studio': '/', '/cookies': '/privacy', '/acceptable-use': '/terms', '/refund-policy': '/refund',
   '/website-video-generator': '/url-to-video', '/saas-demo-video-generator': '/url-to-video', '/product-page-to-video': '/product-video-generator',
   '/ai-video-generator': '/', '/product-photo-generator': '/product-video-generator', '/talking-video-generator': '/',
   '/ai-interior-design-generator': '/room-redesign-ai', '/interior-design-walkthrough-video': '/room-redesign-ai',
@@ -111,13 +135,14 @@ export function legacyRedirect(pathname: string): string | null {
 
 /** App routes that are real but private or per-person: rendered by the app, never indexed. */
 function isAppRoute(path: string): boolean {
-  return /^\/c\/[0-9a-f-]{36}$/i.test(path) || /^\/share\/[A-Za-z0-9_-]{8,24}$/.test(path) || path === '/admin' || path.startsWith('/admin/');
+  return /^\/c\/[0-9a-f-]{36}$/i.test(path) || /^\/share\/[A-Za-z0-9_-]{8,24}$/.test(path) || path === '/admin' || path.startsWith('/admin/')
+    || path === '/projects' || /^\/projects\/[0-9a-f-]{36}$/i.test(path);
 }
 
 export function getSeoPage(pathname: string): SeoPage {
   const path = normalizePath(pathname);
   const entry = ENTRY_PAGES[path];
-  if (entry) return { path, title: entry.title, description: entry.description, index: true, heading: entry.h1, starter: entry.starter };
+  if (entry) return { path, title: entry.title, description: entry.description, index: true, heading: APP_PAGES.has(path) ? undefined : entry.h1, starter: entry.starter };
   const legal = legalIdForPath(path);
   if (legal) {
     const doc = legalDocs()[legal];
@@ -225,7 +250,7 @@ export function buildAiSummary(publicUrl: string): string {
 - Inputs: any public link (product page, store, restaurant, property listing, article, app), photos, screenshots, PDFs, or a plain request.
 - Outputs: short videos (8, 15 or 30 seconds; 9:16, 1:1 or 16:9) with voiceover; hooks; scripts; captions and hashtags.
 - Languages: the site is in English; the AI understands and answers in most languages.
-- Price: free to try without an account. A free account includes starter credits, no card. Every paid action shows a fixed credit price before it runs. One paid plan (Pro) and one-time top-ups.
+- Price: free to try without an account. A free account includes starter credits, no card. Every paid action shows a fixed credit price before it runs. Three monthly plans (Plus, Pro, Max) and one-time top-ups.
 - How to use it: open ${base}/, paste a link, say what you want, confirm the price on the storyboard card, download or share the video.
 
 ## Use cases
@@ -234,6 +259,10 @@ export function buildAiSummary(publicUrl: string): string {
 - Any URL to video: ${base}/url-to-video
 - Real estate listing videos: ${base}/real-estate-video
 - Room redesign from a photo: ${base}/room-redesign-ai
+- Architecture renders from a floor plan or sketch: ${base}/features
+- All features: ${base}/features
+- Pricing (plans from $9.99 a month): ${base}/pricing
+- Help: ${base}/help
 
 ## Policies
 - Terms: ${base}/terms

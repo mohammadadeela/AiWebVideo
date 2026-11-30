@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark } from './Logo';
 import { Menu, MenuItem, useMenu } from './Menu';
-import { IconMore, IconNew, IconSearch, IconSidebar } from '../icons';
+import { IconFolder, IconImage, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconSparkle, IconVideo } from '../icons';
 import { t, useT } from '../i18n';
-import type { ChatSummary } from '../api';
-import { deleteChat, loadChats, newChat, openChat, openModal, pinChat, renameChat, shareChat, toast, toggleSidebar, useStore } from '../store';
+import { CREATE_IMAGE_PROMPT, CREATE_VIDEO_PROMPT } from '../features';
+import { api, type ChatSummary } from '../api';
+import { deleteChat, loadChats, loadProjects, newChat, openChat, openModal, openPage, openProject, pinChat, renameChat, shareChat, startWith, toast, toggleSidebar, useStore } from '../store';
 
 type Group = 'pinned' | 'today' | 'yesterday' | 'week' | 'older';
 
@@ -21,6 +22,7 @@ export function groupOf(chat: ChatSummary, now = new Date()): Group {
 
 function ChatItem({ chat, active }: { chat: ChatSummary; active: boolean }) {
   useT();
+  const projects = useStore((s) => s.projects);
   const menu = useMenu();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(chat.title);
@@ -50,6 +52,13 @@ function ChatItem({ chat, active }: { chat: ChatSummary; active: boolean }) {
               const url = await shareChat(chat.id);
               if (url) { await navigator.clipboard?.writeText(url).catch(() => null); toast(t('shared')); }
             }}>{t('share')}</MenuItem>
+            {projects.length > 0 && <div className="menu__label">{t('moveToProject')}</div>}
+            {projects.slice(0, 5).map((project) => (
+              <MenuItem key={project.id} onClick={async () => {
+                menu.setOpen(false);
+                try { await api.moveChat(chat.id, project.id); toast(t('movedTo', { name: project.name })); void loadProjects(); } catch { toast(t('errGeneric')); }
+              }}>{project.name}</MenuItem>
+            ))}
             <div className="menu__sep" />
             <MenuItem danger onClick={() => setConfirming(true)}>{t('delete')}</MenuItem>
           </Menu>
@@ -76,9 +85,11 @@ function AccountButton() {
       {menu.open && (
         <Menu style={{ bottom: 50, insetInlineStart: 0, insetInlineEnd: 0 }}>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'settings' }); }}>{t('settings')}</MenuItem>
+          <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'settings', tab: 'usage' }); }}>{t('usage')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'billing' }); }}>{t('billing')}</MenuItem>
+          <MenuItem onClick={() => { menu.setOpen(false); openPage('pricing'); }}>{t('pricing')}</MenuItem>
           {(me.referralReward ?? 0) > 0 && <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'invite' }); }}>{t('invite')}</MenuItem>}
-          <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'legal', id: 'terms' }); }}>{t('help')}</MenuItem>
+          <MenuItem onClick={() => { menu.setOpen(false); openPage('help'); }}>{t('help')}</MenuItem>
           <div className="menu__sep" />
           <MenuItem onClick={() => { menu.setOpen(false); void import('../store').then((s) => s.logout()); }}>{t('logout')}</MenuItem>
         </Menu>
@@ -98,6 +109,9 @@ export function Sidebar() {
   const chats = useStore((s) => s.chats);
   const chatId = useStore((s) => s.chatId);
   const me = useStore((s) => s.me);
+  const page = useStore((s) => s.page);
+  const projects = useStore((s) => s.projects);
+  const projectId = useStore((s) => s.projectId);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<ChatSummary[] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -139,11 +153,28 @@ export function Sidebar() {
           </a>
           <button className="icon-btn" onClick={() => toggleSidebar(false)} aria-label={t('collapse')}><IconSidebar /></button>
         </div>
-        <button className="sidebar__new" onClick={newChat}><IconNew size={18} />{t('newChat')}</button>
-        <div className="sidebar__search">
-          <IconSearch size={16} />
-          <input ref={searchRef} type="search" value={query} placeholder={t('search')} aria-label={t('search')} onChange={(e) => setQuery(e.target.value)} />
+        <div className="sidebar__nav">
+          <button className="nav-item" onClick={newChat}><IconNew size={18} />{t('newChat')}</button>
+          <div className="nav-item nav-item--search">
+            <IconSearch size={18} />
+            <input ref={searchRef} type="search" value={query} placeholder={t('search')} aria-label={t('search')} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          <button className="nav-item" onClick={() => startWith(CREATE_IMAGE_PROMPT)}><IconImage size={18} />{t('createImage')}</button>
+          <button className="nav-item" onClick={() => startWith(CREATE_VIDEO_PROMPT)}><IconVideo size={18} />{t('createVideo')}</button>
+          <button className="nav-item" aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => openPage('projects')}><IconFolder size={18} />{t('projects')}</button>
+          <button className="nav-item" aria-current={page === 'connectors' ? 'page' : undefined} onClick={() => openPage('connectors')}><IconPlug size={18} />{t('connectors')}</button>
+          <button className="nav-item" aria-current={page === 'features' ? 'page' : undefined} onClick={() => openPage('features')}><IconSparkle size={18} />{t('features')}</button>
         </div>
+        {projects.length > 0 && (
+          <section className="sidebar__projects">
+            <div className="sidebar__group">{t('projects')}</div>
+            {projects.slice(0, 5).map((project) => (
+              <button key={project.id} className="chat-item chat-item--project" aria-current={projectId === project.id ? 'page' : undefined} onClick={() => openProject(project.id)}>
+                <IconFolder size={15} /><span className="chat-item__title">{project.name}</span>
+              </button>
+            ))}
+          </section>
+        )}
         <div className="sidebar__list">
           {groups.map(({ group, chats: items }) => (
             <section key={group}>

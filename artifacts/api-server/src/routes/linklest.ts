@@ -6,6 +6,7 @@ import { setSessionCookie, tryAuth, requireAuth } from '../lib/auth.js';
 import { AppError, sendError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { query } from '../lib/pool.js';
+import { ownedProject, projectNote } from './linklest-projects.js';
 import { saveImageFile } from '../lib/capture.js';
 import { getOperationsSettings } from '../lib/provider-config.js';
 import { createLocalUser, getUserByLocalAuth, recordUserSignIn } from '../lib/queries.js';
@@ -131,7 +132,7 @@ router.get('/chats/:id', tryAuth, async (req, res) => {
     const chat = await getChat(owner, String(req.params.id));
     if (!chat) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
     const messages = await listMessages(chat.id);
-    res.json({ chat: { id: chat.id, title: chat.title, pinned: chat.pinned, shareId: chat.share_id }, messages: messages.map(publicMessage) });
+    res.json({ chat: { id: chat.id, title: chat.title, pinned: chat.pinned, shareId: chat.share_id, projectId: chat.project_id ?? null }, messages: messages.map(publicMessage) });
   } catch (error) {
     sendError(res, error);
   }
@@ -229,6 +230,8 @@ const ChatBody = z.object({
   attachments: z.array(Attachment).max(4).default([]),
   /** Editing: the id of the chat's last question, replaced by this text. */
   replaces: z.string().uuid().optional(),
+  /** A new chat started inside a project (signed in only; ownership checked). */
+  projectId: z.string().uuid().optional(),
 });
 
 function openStream(res: Response) {
@@ -290,7 +293,13 @@ router.post('/chat', tryAuth, async (req, res) => {
     let chat = body.chatId ? await getChat(owner, body.chatId) : null;
     if (body.chatId && !chat) throw new AppError('Chat not found.', 404, 'NOT_FOUND');
     const isNewChat = !chat;
-    chat ??= await createChat(owner, text.slice(0, 60) || 'New chat');
+    if (!chat) {
+      chat = await createChat(owner, text.slice(0, 60) || 'New chat');
+      if (body.projectId && owner.userId && (await ownedProject(owner.userId, body.projectId))) {
+        await query('UPDATE chats SET project_id = $2 WHERE id = $1 AND user_id = $3', [chat.id, body.projectId, owner.userId]);
+        chat = { ...chat, project_id: body.projectId };
+      }
+    }
     if (body.replaces) {
       const replaced = await replaceLastUserMessage(chat.id, body.replaces);
       if (replaced === 'has_results') throw new AppError('This answer has results you made, so it stays. Send a new message instead.', 409, 'HAS_RESULTS');
@@ -343,7 +352,10 @@ router.post('/chat', tryAuth, async (req, res) => {
     const state = owner.userId
       ? `[context: signed in · ${credits} credits · plan ${req.user!.plan} · ${mode} mode]`
       : `[context: visitor, not signed in · free account gives ${STARTER_CREDITS_DISPLAY} credits]`;
-    const userParts: Part[] = [{ text: `${state}\n\n${text || '(see attached files)'}` }];
+    const projectId = chat.project_id ?? null;
+    const project = projectId && owner.userId ? await ownedProject(owner.userId, projectId) : null;
+    const note = projectNote(project);
+    const userParts: Part[] = [{ text: `${state}${note ? `\n${note}` : ''}\n\n${text || '(see attached files)'}` }];
     for (const file of attachments) userParts.push({ inlineData: { mimeType: file.type, data: file.data } });
     const storedUser: Content = { role: 'user', parts: [{ text: text || '(see attached files)' }, ...attachments.map((file) => ({ text: `[attached ${file.type.startsWith('image/') ? 'image' : 'file'}: ${file.name}]` }))] };
     await updateUserMessageHistory(userMessage.id, [storedUser]);

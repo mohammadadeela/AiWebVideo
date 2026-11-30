@@ -274,7 +274,7 @@ test('images keep the real product; room redesigns keep the room and change only
   assert.match(room, /Style: Japandi/);
   assert.match(room, /Keep exactly: the room shape, walls, windows, doors/);
   const product = imageInstruction({ kind: 'image', prompt: 'Sneaker on wet asphalt', style: '' }, true);
-  assert.match(product, /keep its shape, colors, logo and any printed text exactly/);
+  assert.match(product, /keep the real product, building or layout exactly as shown \(shape, proportions, colors, logo, printed text\)/);
   assert.doesNotMatch(imageInstruction({ kind: 'image', prompt: 'A poster', style: '' }, false), /attached photos/);
 });
 

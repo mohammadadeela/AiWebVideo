@@ -10,13 +10,21 @@ export type Modal =
   | { type: 'auth'; reason?: 'signup' | 'login' | 'limit' }
   | { type: 'upgrade'; topup?: boolean }
   | { type: 'checkout'; product: string }
-  | { type: 'settings' }
+  | { type: 'settings'; tab?: 'general' | 'account' | 'usage' | 'billing' | 'data' }
   | { type: 'legal'; id: 'terms' | 'privacy' | 'refund' }
   | { type: 'thanks'; before: number }
   | { type: 'invite' }
   | { type: 'billing' };
 
+/** Full pages shown in the main area instead of a chat. */
+export type Page = 'features' | 'pricing' | 'help' | 'projects' | 'project' | 'connectors';
+export interface Project { id: string; name: string; instructions: string; updatedAt: string; chats: number }
+
 export interface State {
+  page: Page | null;
+  /** The project open on the project page, or the project a new chat will start in. */
+  projectId: string | null;
+  projects: Project[];
   me: Me | null;
   chats: ChatSummary[];
   chatId: string | null;
@@ -37,6 +45,9 @@ export interface State {
 const desktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 900px)').matches;
 
 let state: State = {
+  page: null,
+  projectId: null,
+  projects: [],
   me: null,
   chats: [],
   chatId: null,
@@ -86,6 +97,8 @@ export function toast(text: string) {
 
 export type Route =
   | { name: 'home' }
+  | { name: 'page'; page: Exclude<Page, 'project'> }
+  | { name: 'project'; id: string }
   | { name: 'chat'; id: string }
   | { name: 'share'; id: string }
   | { name: 'legal'; id: 'terms' | 'privacy' | 'refund' };
@@ -99,6 +112,13 @@ export function parseRoute(pathname: string): Route {
   if (path === '/terms') return { name: 'legal', id: 'terms' };
   if (path === '/privacy') return { name: 'legal', id: 'privacy' };
   if (path === '/refund') return { name: 'legal', id: 'refund' };
+  if (path === '/features') return { name: 'page', page: 'features' };
+  if (path === '/pricing') return { name: 'page', page: 'pricing' };
+  if (path === '/help') return { name: 'page', page: 'help' };
+  if (path === '/projects') return { name: 'page', page: 'projects' };
+  if (path === '/connectors') return { name: 'page', page: 'connectors' };
+  const project = path.match(/^\/projects\/([0-9a-f-]{36})$/i);
+  if (project) return { name: 'project', id: project[1] };
   return { name: 'home' };
 }
 
@@ -112,7 +132,10 @@ export async function applyRoute() {
   const route = parseRoute(window.location.pathname);
   if (route.name === 'chat') await openChat(route.id, false);
   else if (route.name === 'share') await openShared(route.id);
+  else if (route.name === 'page') openPage(route.page, false);
+  else if (route.name === 'project') openProject(route.id, false);
   else if (route.name === 'legal') setState({ modal: { type: 'legal', id: route.id } });
+  else setState({ page: null, projectId: null });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -135,6 +158,7 @@ export async function loadMe() {
     const me = await api.me();
     setState({ me, mode: me.user ? state.mode : 'fast' });
     if (me.user) void claimStoredReferral();
+    if (me.user && !state.projects.length) void loadProjects();
   } catch { /* offline or server restarting: keep what we have */ }
 }
 
@@ -172,14 +196,55 @@ export async function logout() {
 
 export function newChat() {
   if (state.streaming) stop();
-  setState({ chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1 });
+  setState({ page: null, projectId: null, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1 });
   go('/');
   closeSidebarOnMobile();
 }
 
+/** Start a new chat with a prompt ready in the box (Create image, Create video, feature "Try it" buttons). */
+export function startWith(prompt: string) {
+  newChat();
+  setDraft(prompt);
+}
+
+const PAGE_PATHS: Record<Exclude<Page, 'project'>, string> = { features: '/features', pricing: '/pricing', help: '/help', projects: '/projects', connectors: '/connectors' };
+
+export function openPage(page: Exclude<Page, 'project'>, push = true) {
+  if (state.streaming) stop();
+  setState({ page, projectId: null, chatId: null, messages: [], notFound: false, shared: null });
+  if (push) go(PAGE_PATHS[page]);
+  closeSidebarOnMobile();
+  if (page === 'projects') void loadProjects();
+}
+
+export function openProject(id: string, push = true) {
+  if (state.streaming) stop();
+  setState({ page: 'project', projectId: id, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1 });
+  if (push) go(`/projects/${id}`);
+  closeSidebarOnMobile();
+}
+
+export async function loadProjects(): Promise<Project[]> {
+  if (!state.me?.user) return [];
+  try {
+    const { projects } = await api.projects();
+    setState({ projects });
+    return projects;
+  } catch { return state.projects; }
+}
+
+export async function createProject(name: string, instructions: string): Promise<Project | null> {
+  if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return null; }
+  try {
+    const { project } = await api.createProject(name, instructions);
+    setState((current) => ({ projects: [project, ...current.projects] }));
+    return project;
+  } catch { toast(t('errGeneric')); return null; }
+}
+
 export async function openChat(id: string, push = true) {
   if (state.streaming) stop();
-  setState({ chatId: id, messages: [], loadingChat: true, notFound: false, shared: null });
+  setState({ page: null, chatId: id, messages: [], loadingChat: true, notFound: false, shared: null });
   if (push) go(`/c/${id}`);
   closeSidebarOnMobile();
   try {
@@ -346,7 +411,10 @@ export async function send(text: string, files: OutgoingFile[] = [], options: { 
   };
 
   try {
-    await streamChat({ chatId: state.chatId ?? undefined, text: clean, mode: state.mode, attachments: files.map(({ name, type, data }) => ({ name, type, data })), replaces: options.replaces }, onEvent, controller.signal);
+    // A first message on a project page starts the chat inside that project.
+    const projectId = !state.chatId && state.page === 'project' && state.projectId ? state.projectId : undefined;
+    if (projectId) setState({ page: null });
+    await streamChat({ chatId: state.chatId ?? undefined, text: clean, mode: state.mode, attachments: files.map(({ name, type, data }) => ({ name, type, data })), replaces: options.replaces, projectId }, onEvent, controller.signal);
   } catch (error) {
     const code = error instanceof ApiError ? error.code : 'NETWORK';
     if (options.replaces && (code === 'HAS_RESULTS' || code === 'NOT_LAST')) {

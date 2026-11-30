@@ -39,7 +39,7 @@ export function imageInstruction(card: Pick<MediaCard, 'kind' | 'prompt' | 'styl
   }
   return [
     card.prompt,
-    withReferences ? 'The attached photos show the real product or subject: keep its shape, colors, logo and any printed text exactly.' : '',
+    withReferences ? 'The attached images are the reference: keep the real product, building or layout exactly as shown (shape, proportions, colors, logo, printed text); a floor plan or sketch is the exact layout to build in 3D. Change only what the request asks.' : '',
     'One finished image. No random text, no watermark, no invented logos. Physically believable light and shadows.',
   ].filter(Boolean).join('\n');
 }

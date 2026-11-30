@@ -16,6 +16,7 @@ export interface ChatRow {
   share_id: string | null;
   summary: string | null;
   brand_kit: unknown;
+  project_id?: string | null;
   created_at: Date;
   updated_at: Date;
 }

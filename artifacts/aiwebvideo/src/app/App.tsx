@@ -4,20 +4,17 @@ import { Composer } from './components/Composer';
 import { AssistantMessage, UserMessage } from './components/Message';
 import { AuthModal } from './components/AuthModal';
 import { CheckoutModal } from './components/Checkout';
+import { ConnectorsPage, FeaturesPage, HelpPage, PricingPage, ProjectPage, ProjectsPage } from './components/Pages';
 import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
-import { IconArrowUpRight, IconArticle, IconBag, IconCup, IconHome, IconLink, IconNew, IconRoom, IconSidebar } from './icons';
+import { IconNew, IconSidebar } from './icons';
+import { FEATURES, FOR_YOU, type Feature, type Starter } from './features';
+import { STARTER_ICONS, StarterCard } from './components/Starter';
 import { t, useT } from './i18n';
 import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
 import { completeGoogleRedirect } from './google';
 
-type StarterIcon = 'bag' | 'cup' | 'article' | 'room' | 'link' | 'home';
-interface Starter { icon: StarterIcon; title: string; from: string; meta: string; prompt: string }
 interface PageData { path?: string; heading?: string; starter?: Starter | null }
-
-const STARTER_ICONS: Record<StarterIcon, typeof IconLink> = {
-  bag: IconBag, cup: IconCup, article: IconArticle, room: IconRoom, link: IconLink, home: IconHome,
-};
 
 /** What the server rendered for this entry URL (its heading and lead card). Only used while still on that URL. */
 function readPageData(): PageData {
@@ -28,41 +25,32 @@ function readPageData(): PageData {
   } catch { return {}; }
 }
 
-function StarterCard({ starter, lead, index }: { starter: Starter; lead?: boolean; index: number }) {
-  const Icon = STARTER_ICONS[starter.icon] ?? IconLink;
-  return (
-    <button className={`starter${lead ? ' starter--lead' : ''}`} style={{ animationDelay: `${index * 45}ms` }} onClick={() => setDraft(starter.prompt)}>
-      <span className="starter__icon"><Icon size={18} /></span>
-      <span className="starter__text">
-        <span className="starter__title">{starter.title}</span>
-        <span className="starter__from">{starter.from}</span>
-      </span>
-      <span className="starter__meta">{starter.meta}</span>
-      <IconArrowUpRight size={16} className="starter__go" />
-    </button>
-  );
-}
 
 function Empty() {
   useT();
   const page = readPageData();
-  const defaults: Starter[] = [
-    { icon: 'bag', title: t('s1Title'), from: t('s1From'), meta: t('s1Meta'), prompt: t('s1Prompt') },
-    { icon: 'cup', title: t('s2Title'), from: t('s2From'), meta: t('s2Meta'), prompt: t('s2Prompt') },
-    { icon: 'article', title: t('s3Title'), from: t('s3From'), meta: t('s3Meta'), prompt: t('s3Prompt') },
-    { icon: 'room', title: t('s4Title'), from: t('s4From'), meta: t('s4Meta'), prompt: t('s4Prompt') },
-  ];
+  const [tab, setTab] = useState<Feature['id'] | 'for-you'>('for-you');
   const lead = page.starter && STARTER_ICONS[page.starter.icon] ? page.starter : null;
-  // An entry page leads with its own card; the defaults fill the row without repeating the same kind.
-  const cards = lead ? [lead, ...defaults.filter((card) => card.icon !== lead.icon).slice(0, 3)] : defaults;
+  const base = tab === 'for-you' ? FOR_YOU : FEATURES.find((feature) => feature.id === tab)?.starters ?? FOR_YOU;
+  // An entry page leads with its own card; the rest of the row never repeats the same kind.
+  const cards = lead && tab === 'for-you' ? [lead, ...base.filter((card) => card.icon !== lead.icon).slice(0, 3)] : base;
   return (
     <div className="empty">
       <div className="empty__hero">
         <Mark size={44} className="empty__mark" />
         <h1 className="empty__title">{page.heading || t('tagline')}</h1>
       </div>
-      <div className="starters">
-        {cards.map((card, index) => <StarterCard key={card.title} starter={card} lead={Boolean(lead) && index === 0} index={index} />)}
+      <div className="empty__below">
+        <div className="tabs" role="tablist" aria-label={t('features')}>
+          <button role="tab" aria-selected={tab === 'for-you'} className="tab" onClick={() => setTab('for-you')}>{t('forYou')}</button>
+          {FEATURES.map((feature) => {
+            const Icon = STARTER_ICONS[feature.icon];
+            return <button key={feature.id} role="tab" aria-selected={tab === feature.id} className="tab" onClick={() => setTab(feature.id)}><Icon size={15} />{feature.name}</button>;
+          })}
+        </div>
+        <div className="starters" key={tab}>
+          {cards.map((card, index) => <StarterCard key={`${tab}-${card.title}`} starter={card} lead={Boolean(lead) && tab === 'for-you' && index === 0} index={index} />)}
+        </div>
       </div>
     </div>
   );
@@ -106,7 +94,9 @@ function Topbar() {
   const me = useStore((s) => s.me);
   const chats = useStore((s) => s.chats);
   const chatId = useStore((s) => s.chatId);
-  const title = chats.find((chat) => chat.id === chatId)?.title ?? '';
+  const page = useStore((s) => s.page);
+  const pageTitles: Record<string, string> = { features: t('features'), pricing: t('pricing'), help: t('help'), projects: t('projects'), project: t('projects'), connectors: t('connectors') };
+  const title = chats.find((chat) => chat.id === chatId)?.title ?? (page ? pageTitles[page] : '');
   return (
     <header className="topbar">
       {!sidebar && (
@@ -138,7 +128,7 @@ function Modals() {
   if (modal.type === 'auth') return <AuthModal />;
   if (modal.type === 'upgrade') return <UpgradeModal topup={modal.topup} />;
   if (modal.type === 'checkout') return <CheckoutModal product={modal.product} />;
-  if (modal.type === 'settings') return <SettingsModal />;
+  if (modal.type === 'settings') return <SettingsModal tab={modal.tab} />;
   if (modal.type === 'legal') return <LegalModal id={modal.id} />;
   if (modal.type === 'thanks') return <ThanksModal before={modal.before} />;
   if (modal.type === 'invite') return <InviteModal />;
@@ -152,7 +142,15 @@ export function App() {
   const notFound = useStore((s) => s.notFound);
   const shared = useStore((s) => s.shared);
   const online = useStore((s) => s.online);
+  const page = useStore((s) => s.page);
+  const projectId = useStore((s) => s.projectId);
   const chatOpen = messages.length > 0 || loading;
+  const pageView = page === 'features' ? <FeaturesPage />
+    : page === 'pricing' ? <PricingPage />
+      : page === 'help' ? <HelpPage />
+        : page === 'projects' ? <ProjectsPage />
+          : page === 'connectors' ? <ConnectorsPage />
+            : page === 'project' && projectId ? <ProjectPage key={projectId} id={projectId} /> : null;
 
   useEffect(() => {
     applyTheme(readTheme());
@@ -209,12 +207,12 @@ export function App() {
       <main className="main">
         {!online && <div className="offline" role="status">{t('offline')}</div>}
         <Topbar />
-        {notFound ? <div className="center-note">{t('notFound')}</div> : chatOpen ? <Thread /> : <Empty />}
+        {notFound ? <div className="center-note">{t('notFound')}</div> : pageView && !chatOpen ? pageView : chatOpen ? <Thread /> : <Empty />}
         {/* Like ChatGPT and Claude inside a chat: the message box always sits at the bottom, before and after the
             first message, so it never moves. */}
         {shared ? (
           <div className="made-with"><button className="btn btn--primary" onClick={() => { newChat(); }}>{t('makeOne')}</button></div>
-        ) : !notFound && (
+        ) : !notFound && (!pageView || chatOpen || page === 'project') && (
           <div className="dock"><Composer autoFocus={!chatOpen && window.matchMedia('(min-width: 900px)').matches} /></div>
         )}
       </main>

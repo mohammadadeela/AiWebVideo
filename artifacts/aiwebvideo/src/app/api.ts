@@ -100,6 +100,16 @@ export const api = {
   updateChat: (id: string, patch: { title?: string; pinned?: boolean }) => request(`/api/chats/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteChat: (id: string) => request(`/api/chats/${id}`, { method: 'DELETE' }),
   plans: () => request<Catalog>('/api/plans'),
+  projects: () => request<{ projects: Array<{ id: string; name: string; instructions: string; updatedAt: string; chats: number }> }>('/api/projects'),
+  createProject: (name: string, instructions: string) => request<{ project: { id: string; name: string; instructions: string; updatedAt: string; chats: number } }>('/api/projects', { method: 'POST', body: JSON.stringify({ name, instructions }) }),
+  project: (id: string) => request<{ project: { id: string; name: string; instructions: string; updatedAt: string }; chats: ChatSummary[] }>(`/api/projects/${id}`),
+  updateProject: (id: string, patch: { name?: string; instructions?: string }) => request(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteProject: (id: string) => request(`/api/projects/${id}`, { method: 'DELETE' }),
+  moveChat: (id: string, projectId: string | null) => request(`/api/chats/${id}/project`, { method: 'POST', body: JSON.stringify({ projectId }) }),
+  usage: (days = 30) => request<{ days: number; total: number; groups: Array<{ label: string; spent: number; count: number }>; daily: Array<{ day: string; spent: number }>; recent: Array<{ units: number; label: string; refund: boolean; at: string }> }>(`/api/account/usage?days=${days}`),
+  deleteAllChats: () => request<{ ok: boolean; deleted: number }>('/api/account/delete-chats', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }),
+  connectorRequests: () => request<{ requested: string[] }>('/api/connectors/requests'),
+  requestConnector: (id: string) => request<{ ok: boolean }>(`/api/connectors/${id}/request`, { method: 'POST', body: '{}' }),
   checkoutConfig: () => request<CheckoutConfig>('/api/paypal-card/config'),
   /** One-time top-up order: 'card' for the card fields, 'paypal' for the PayPal button. */
   topupOrder: (plan: string, source: 'card' | 'paypal') => request<CardOrder>('/api/paypal-card/orders', { method: 'POST', body: JSON.stringify({ plan, source }) }),
@@ -136,7 +146,7 @@ export type StreamEvent = { event: string; data: Record<string, unknown> };
  * was produced and charges only for that.
  */
 export async function streamChat(
-  body: { chatId?: string; text: string; mode: 'fast' | 'pro'; attachments: Array<{ name: string; type: string; data: string }>; replaces?: string },
+  body: { chatId?: string; text: string; mode: 'fast' | 'pro'; attachments: Array<{ name: string; type: string; data: string }>; replaces?: string; projectId?: string },
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {

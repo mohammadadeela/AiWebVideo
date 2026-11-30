@@ -45,6 +45,13 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/me') return json(res, 200, signedIn ? { user: { id: 'u1', email: 'mohammad@example.com', plan: 'free', isAdmin: false }, credits: Number(env.CREDITS || 2450), freeMessagesLeft: 7, prices } : { user: null, credits: 0, guest: { messagesLeft: 6, linkReadsLeft: 2 }, starterCredits: 250, prices });
   if (p === '/api/auth/code/request') return json(res, 200, { sent: true, expiresInSeconds: 600 });
   if (p === '/api/auth/code/verify') return json(res, 200, { ok: true, created: false });
+  if (p === '/api/projects' && req.method === 'POST') return json(res, 201, { project: { id: '99999999-9999-4999-8999-999999999999', name: 'New brand', instructions: '', updatedAt: new Date().toISOString(), chats: 0 } });
+  if (p === '/api/projects') return json(res, 200, { projects: signedIn ? [{ id: '55555555-5555-4555-8555-555555555555', name: 'Lucerne Boutique', instructions: 'Shoe store. Young, sporty tone. End with the SPRING code.', updatedAt: new Date().toISOString(), chats: 3 }] : [] });
+  if (p.startsWith('/api/projects/')) return json(res, 200, { project: { id: p.split('/')[3], name: 'Lucerne Boutique', instructions: 'Shoe store. Young, sporty tone. End with the SPRING code.', updatedAt: new Date().toISOString() }, chats: chats.slice(0, 2) });
+  if (p === '/api/connectors/requests') return json(res, 200, { requested: ['instagram'] });
+  if (p.startsWith('/api/connectors/')) return json(res, 200, { ok: true });
+  if (p === '/api/account/usage') return json(res, 200, { days: 30, total: 5400, groups: [{ label: 'Videos', spent: 3600, count: 2 }, { label: 'Chat', spent: 1240, count: 118 }, { label: 'Images and voice', spent: 400, count: 5 }, { label: 'Reading links', spent: 160, count: 16 }], daily: Array.from({ length: 14 }, (_, n) => ({ day: new Date(Date.now() - (13 - n) * 864e5).toISOString().slice(0, 10), spent: [0, 120, 40, 1800, 60, 0, 220, 90, 1800, 30, 0, 640, 300, 140][n] })), recent: [{ units: -1800, label: 'Videos', refund: false, at: new Date().toISOString() }, { units: -10, label: 'Chat', refund: false, at: new Date().toISOString() }, { units: 80, label: 'Images and voice', refund: true, at: new Date().toISOString() }] });
+  if (p === '/api/account/delete-chats') return json(res, 200, { ok: true, deleted: 4 });
   if (p === '/api/chats') return json(res, 200, { chats });
   if (p.startsWith('/api/chats/')) return json(res, 200, { chat: { id: p.split('/')[3], title: 'Sneaker TikTok ad', pinned: false, shareId: null }, messages: thread });
   if (p === '/api/health') return json(res, 200, { commit: 'abc1234', builtAt: '' });

@@ -29,16 +29,18 @@ test('there is one user-facing page: no separate pricing, dashboard, studio, pro
   assert.ok(!existsSync(path.join(web, 'src/App.tsx')), 'the old router is gone');
 });
 
-test('the app routes are the chat, a shared result and legal overlays only', () => {
+test('the app routes are the chat, a shared result, legal overlays and the in-app pages (owner, Nov 2026)', () => {
   assert.deepEqual(parseRoute('/'), { name: 'home' });
   assert.deepEqual(parseRoute('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), { name: 'chat', id: '0b6f3c1e-1d2a-4f5b-9c7d-112233445566' });
   assert.deepEqual(parseRoute('/share/AbCdEf123_'), { name: 'share', id: 'AbCdEf123_' });
   assert.deepEqual(parseRoute('/terms'), { name: 'legal', id: 'terms' });
   assert.deepEqual(parseRoute('/product-video-generator'), { name: 'home' }, 'SEO entry pages render the same app');
+  for (const page of ['features', 'pricing', 'help', 'projects', 'connectors']) assert.deepEqual(parseRoute(`/${page}`), { name: 'page', page });
+  assert.deepEqual(parseRoute('/projects/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), { name: 'project', id: '0b6f3c1e-1d2a-4f5b-9c7d-112233445566' });
 });
 
 test('every retired page answers with a permanent redirect into the app', () => {
-  for (const old of ['/pricing', '/dashboard', '/profile', '/features', '/how-it-works', '/examples', '/studio', '/studio/project/abc', '/guides/whatever', '/website-video-generator', '/ai-interior-design-generator', '/refund-policy']) {
+  for (const old of ['/dashboard', '/profile', '/faq', '/how-it-works', '/examples', '/studio', '/studio/project/abc', '/guides/whatever', '/website-video-generator', '/ai-interior-design-generator', '/refund-policy']) {
     const target = legacyRedirect(old);
     assert.ok(target, old);
     assert.ok(isKnownPage(target!), `${old} -> ${target} must be a live page`);
@@ -46,6 +48,7 @@ test('every retired page answers with a permanent redirect into the app', () => 
   assert.equal(legacyRedirect('/'), null);
   assert.equal(legacyRedirect('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), null);
   for (const target of Object.values(LEGACY_REDIRECTS)) assert.ok(isKnownPage(target), target);
+  for (const page of ['/features', '/pricing', '/help', '/connectors']) assert.equal(legacyRedirect(page), null, `${page} is a live page now`);
 });
 
 test('the app server sends 301s and serves the page with no-cache so a deploy shows at once', () => {
@@ -63,7 +66,7 @@ test('entry pages have their own title, description, heading and lead card; priv
     assert.ok(page.index, pagePath);
     assert.ok(page.title.includes('Linklest'), pagePath);
     assert.ok(page.description.length >= 50 && page.description.length <= 200, `${pagePath} description length`);
-    if (pagePath !== '/' && !['/terms', '/privacy', '/refund'].includes(pagePath)) {
+    if (pagePath !== '/' && !['/terms', '/privacy', '/refund', '/features', '/pricing', '/help', '/connectors'].includes(pagePath)) {
       assert.ok(page.heading, `${pagePath} heading`);
       assert.ok(page.starter?.prompt && page.starter.title.length <= 24, `${pagePath} starter`);
     }
@@ -99,7 +102,8 @@ test('robots, sitemap and llms.txt describe the one-page product', () => {
   assert.match(robots, /Sitemap: https:\/\/linklest\.com\/sitemap\.xml/);
   const sitemap = buildSitemapXml('https://linklest.com');
   assert.doesNotMatch(sitemap, /hreflang|\/ar</);
-  assert.doesNotMatch(sitemap, /pricing|dashboard|studio/);
+  assert.doesNotMatch(sitemap, /dashboard|studio|\/projects/);
+  for (const page of ['/features', '/pricing', '/help']) assert.match(sitemap, new RegExp(`linklest\\.com${page}<`));
   const summary = buildAiSummary('https://linklest.com');
   assert.match(summary, /^# Linklest/);
   assert.doesNotMatch(summary, /Linkreel|AiWebVideo/i);
