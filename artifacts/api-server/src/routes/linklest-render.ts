@@ -16,7 +16,10 @@ import { PLAN_IDS, PRODUCTS, TOPUP_IDS, checkoutTotalUsd, currentPlanOf, isUpgra
 import type { MediaCard, StoryboardCard, VideoCard } from '../linklest/cards.js';
 import { makeImage, makeVoice, type Reference } from '../linklest/media.js';
 import { getPricing } from '../linklest/pricing.js';
-import { signAssetTree } from '../lib/asset-access.js';
+import { STARTER_CREDITS_DISPLAY } from '../lib/growth-offers.js';
+import { signAssetTree, signPrivateAssetUrl } from '../lib/asset-access.js';
+import { notifyAutomations } from '../linklest/connectors.js';
+import { publicSiteUrl } from '../lib/brand.js';
 import { query as dbQuery } from '../lib/pool.js';
 
 /**
@@ -196,6 +199,9 @@ async function refresh(messageId: string, card: StoryboardCard): Promise<{ card:
     if (row && !row.cards.some((existing) => existing.id === video.id)) {
       await appendCard(messageId, video);
       await touchChat(row.chat_id, { thumbnailUrl: `${asset.storage_url}` });
+      // Connected automations (Zapier, Make, webhooks) get the finished video once.
+      const owner = (job as { user_id?: string | null }).user_id;
+      if (owner) notifyAutomations(owner, { event: 'video.ready', title: card.title, url: `${publicSiteUrl()}${signPrivateAssetUrl(asset.storage_url, 7 * 24 * 3600)}`, chatUrl: `${publicSiteUrl()}/c/${row.chat_id}` });
     }
     return { card: ready, video };
   }
@@ -328,6 +334,8 @@ router.post('/chat/media', requireAuth, async (req, res) => {
       const made = card.kind === 'voice' ? await makeVoice(message.chat_id, card) : await makeImage(message.chat_id, card, references);
       const ready: MediaCard = { ...card, state: 'ready', outputs: made.outputs };
       await updateCard(message.id, card.id, ready);
+      const output = made.outputs[0]?.url;
+      if (output) notifyAutomations(userId, { event: card.kind === 'voice' ? 'voice.ready' : 'image.ready', title: card.title, url: `${publicSiteUrl()}${signPrivateAssetUrl(output, 7 * 24 * 3600)}`, chatUrl: `${publicSiteUrl()}/c/${message.chat_id}` });
       await touchChat(message.chat_id);
       await dbQuery(
         'INSERT INTO ai_usage (user_id, chat_id, message_id, action, model, cost_usd, credits_charged) VALUES ($1,$2,$3,$4,$5,$6,$7)',
@@ -375,6 +383,8 @@ export interface CatalogPlan {
   price: number;
   credits: number;
   popular: boolean;
+  /** How many times the credits of a free account (the starter credits): "10× more usage than Free". */
+  usageVsFree: number;
   /** This account is on it now. */
   current: boolean;
   /** It can be chosen now: no plan yet, or a bigger plan than the current one. */
@@ -401,6 +411,7 @@ export function catalog(current: { plan: string; autoRenew: boolean; periodEnd: 
     price: checkoutTotalUsd(PRODUCTS[id].amountUsd),
     credits: visible(PRODUCTS[id].credits),
     popular: id === 'lk_pro',
+    usageVsFree: Math.round(visible(PRODUCTS[id].credits) / Math.max(1, STARTER_CREDITS_DISPLAY)),
     current: current?.plan === id,
     available: !renewing || (renewing !== id && isUpgrade(renewing, id)),
     points: PLAN_COPY[id].points,

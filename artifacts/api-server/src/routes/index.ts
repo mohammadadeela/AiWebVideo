@@ -19,6 +19,7 @@ import productReferenceRouter from './product-reference.js';
 import eventsRouter from './events.js';
 import linklestRouter from './linklest.js';
 import linklestProjectsRouter from './linklest-projects.js';
+import linklestConnectorsRouter from './linklest-connectors.js';
 import * as path from 'path';
 import * as fs from 'fs';
 import { Readable } from 'node:stream';
@@ -142,6 +143,7 @@ router.post('/csp-report', express.json({ type: ['application/csp-report', 'appl
 // Linklest AI core (one-page chat). Mounted before the legacy wrapper below, which rescales credit numbers.
 router.use(linklestRouter);
 router.use(linklestProjectsRouter);
+router.use(linklestConnectorsRouter);
 
 router.use((req, res, next) => {
   if (req.path.startsWith('/admin') || req.path.startsWith('/growth')) {

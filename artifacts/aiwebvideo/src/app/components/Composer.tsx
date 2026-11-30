@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconCheck, IconChevron, IconClose, IconFile, IconMic, IconPlus, IconSend, IconStop } from '../icons';
+import { IconBag, IconCheck, IconChevron, IconClose, IconFile, IconMic, IconPlug, IconPlus, IconSend, IconStop } from '../icons';
 import { t, useT, type Key } from '../i18n';
-import { Menu, useMenu } from './Menu';
+import { Menu, MenuItem, useMenu } from './Menu';
 import { api } from '../api';
-import { send, setMode, stop, toast, useStore, type OutgoingFile } from '../store';
+import { openModal, openPage, send, setMode, stop, toast, useStore, type OutgoingFile } from '../store';
 import { findLink, ideasFor, withoutLink, LINK_IDEAS, type LinkKind } from '../../../../api-server/src/linklest/links';
 
 export { findLink };
@@ -65,6 +65,27 @@ function ModelPicker() {
               <span className="model__cost">{option.cost === 1 ? t('modeCost', { n: 1 }) : t('modeCostMany', { n: option.cost })}</span>
             </button>
           ))}
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+/** "+": add photos and files, or pick a product from a connected store. */
+function AddMenu({ disabled, onFiles }: { disabled: boolean; onFiles: () => void }) {
+  useT();
+  const menu = useMenu();
+  const signedIn = useStore((s) => Boolean(s.me?.user));
+  const hasStore = useStore((s) => s.connections.some((item) => item.connected && (item.id === 'shopify' || item.id === 'woocommerce')));
+  return (
+    <div className="addmenu" ref={menu.ref}>
+      <button className="icon-btn" aria-haspopup="menu" aria-expanded={menu.open} aria-label={t('attach')} title={t('attach')} onClick={() => menu.setOpen(!menu.open)}><IconPlus /></button>
+      {menu.open && (
+        <Menu style={{ bottom: 40, insetInlineStart: 0, minWidth: 240 }}>
+          <MenuItem onClick={() => { menu.setOpen(false); if (!disabled) onFiles(); }}><IconFile size={17} />{t('addFiles')}</MenuItem>
+          <MenuItem onClick={() => { menu.setOpen(false); if (!signedIn) { openModal({ type: 'auth', reason: 'signup' }); return; } openModal({ type: 'products' }); }}><IconBag size={17} />{t('fromMyStore')}{!hasStore && <span className="menu__hint">{t('connect')}</span>}</MenuItem>
+          <div className="menu__sep" />
+          <MenuItem onClick={() => { menu.setOpen(false); openPage('connectors'); }}><IconPlug size={17} />{t('connectApps')}</MenuItem>
         </Menu>
       )}
     </div>
@@ -244,7 +265,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
             }
           }} />
         <div className="composer__bar">
-          <button className="icon-btn" onClick={() => fileInput.current?.click()} aria-label={t('attach')} title={t('attach')} disabled={files.length >= MAX_FILES}><IconPlus /></button>
+          <AddMenu disabled={files.length >= MAX_FILES} onFiles={() => fileInput.current?.click()} />
           <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
             onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ''; }} />
           <ModelPicker />

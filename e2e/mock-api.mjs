@@ -2,8 +2,8 @@
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40 }) {
-const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay) };
+export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '' }) {
+const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps };
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, video: { 8: 1100, 15: 1800, 30: 3300 } };
 const now = Date.now();
@@ -34,6 +34,9 @@ thread.push(
   { id: 'm6', role: 'assistant', text: 'Here are both. Edit the words if you like, then press Create.', thinking: '', thinkingMs: 1200, cards: [
     { id: 'md1', type: 'media', kind: 'image', title: 'Tree Runners hero shot', prompt: 'The white Tree Runner on wet city asphalt at golden hour, low angle, soft reflections, shallow depth of field.', format: '1:1', style: '', language: 'en', credits: 80, state: 'ready', outputs: [{ type: 'image', url: img }] },
     { id: 'md2', type: 'media', kind: 'voice', title: 'Voiceover', prompt: 'Light as air, made from trees. Try them today.', format: '1:1', style: 'warm and upbeat', language: 'en', credits: 20, state: 'draft', outputs: [] },
+  ], attachments: [], status: 'done' },
+  { id: 'm7', role: 'assistant', text: 'Your video is ready.', thinking: '', thinkingMs: null, cards: [
+    { id: 'video-j1', type: 'video', jobId: '77777777-7777-4777-8777-777777777777', url: '/api/assets/77777777-7777-4777-8777-777777777777/final.mp4', downloadUrl: '/api/assets/77777777-7777-4777-8777-777777777777/final.mp4', poster: '', format: '9:16', seconds: 15, title: 'Tree Runners ad' },
   ], attachments: [], status: 'done' },
 );
 let renderProgress = 0;
@@ -68,6 +71,7 @@ const FAKE_PAYPAL = `(function () {
   };
 })();`;
 function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); }
+const connected = new Set(env.CONNECTED ? String(env.CONNECTED).split(',') : []);
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -79,6 +83,17 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/projects') return json(res, 200, { projects: signedIn ? [{ id: '55555555-5555-4555-8555-555555555555', name: 'Lucerne Boutique', instructions: 'Shoe store. Young, sporty tone. End with the SPRING code.', updatedAt: new Date().toISOString(), chats: 3 }] : [] });
   if (p.startsWith('/api/projects/')) return json(res, 200, { project: { id: p.split('/')[3], name: 'Lucerne Boutique', instructions: 'Shoe store. Young, sporty tone. End with the SPRING code.', updatedAt: new Date().toISOString() }, chats: chats.slice(0, 2) });
   if (p === '/api/connectors/requests') return json(res, 200, { requested: ['instagram'] });
+  if (p === '/api/connectors' && req.method === 'GET') {
+    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
+    return json(res, 200, { providers: ids.map((id) => ({ id, state: ['instagram', 'facebook', 'tiktok', 'canva'].includes(id) ? 'needs_approval' : 'ready', connected: connected.has(id), label: id === 'shopify' ? 'Lucerne Boutique' : connected.has(id) ? 'hooks.zapier.com' : '', error: null })), requested: ['instagram'] });
+  }
+  if (p === '/api/connectors/products') return json(res, 200, connected.has('shopify') ? { connected: true, errors: [], products: [
+    { id: '1', title: 'Air Runner sneakers', url: 'https://lucerne.example/products/air-runner', image: null, price: '89.00', store: 'Lucerne Boutique' },
+    { id: '2', title: 'Leather loafers', url: 'https://lucerne.example/products/loafers', image: null, price: '120.00', store: 'Lucerne Boutique' },
+  ] } : { connected: false, errors: [], products: [] });
+  if (p === '/api/connectors/shopify' && req.method === 'POST') { connected.add('shopify'); return json(res, 200, { ok: true, label: 'Lucerne Boutique' }); }
+  if (p.startsWith('/api/connectors/hook/') && req.method === 'POST' && !p.endsWith('/send')) { connected.add(p.split('/')[4]); return json(res, 200, { ok: true, label: 'hooks.zapier.com' }); }
+  if (req.method === 'DELETE' && p.startsWith('/api/connectors/')) { connected.delete(p.split('/')[3]); return json(res, 200, { ok: true }); }
   if (p.startsWith('/api/connectors/')) return json(res, 200, { ok: true });
   if (p === '/api/account/usage') return json(res, 200, { days: 30, total: 5400, groups: [{ label: 'Videos', spent: 3600, count: 2 }, { label: 'Chat', spent: 1240, count: 118 }, { label: 'Images and voice', spent: 400, count: 5 }, { label: 'Reading links', spent: 160, count: 16 }], daily: Array.from({ length: 14 }, (_, n) => ({ day: new Date(Date.now() - (13 - n) * 864e5).toISOString().slice(0, 10), spent: [0, 120, 40, 1800, 60, 0, 220, 90, 1800, 30, 0, 640, 300, 140][n] })), recent: [{ units: -1800, label: 'Videos', refund: false, at: new Date().toISOString() }, { units: -10, label: 'Chat', refund: false, at: new Date().toISOString() }, { units: 80, label: 'Images and voice', refund: true, at: new Date().toISOString() }] });
   if (p === '/api/account/delete-chats') return json(res, 200, { ok: true, deleted: 4 });
@@ -87,7 +102,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/health') return json(res, 200, { commit: 'abc1234', builtAt: '' });
   if (p === '/api/plans') {
     const pro = Boolean(env.PRO);
-    const plan = (id, name, tagline, price, credits, popular, points) => ({ id, name, tagline, price, credits, popular, current: pro && id === 'lk_plus', available: !pro || id !== 'lk_plus', points });
+    const plan = (id, name, tagline, price, credits, popular, points) => ({ id, name, tagline, price, credits, popular, usageVsFree: Math.round(credits / 250), current: pro && id === 'lk_plus', available: !pro || id !== 'lk_plus', points });
     return json(res, 200, { plans: [
       plan('lk_plus', 'Plus', 'For trying ideas every week', 9.99, 2500, false, ['Videos, images and voiceovers', 'Fast and Pro AI', 'Projects for each brand', 'Credits renew every month']),
       plan('lk_pro', 'Pro', 'For brands that post often', 24.99, 7000, true, ['Everything in Plus', '2.8× the credits of Plus', 'Lower price per credit', 'Extra credits when you run out']),

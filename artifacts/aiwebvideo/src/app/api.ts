@@ -29,7 +29,7 @@ export interface Me {
 }
 
 /** The catalog (from the products PayPal charges): prices include the payment fee. */
-export interface CatalogPlan { id: string; name: string; tagline: string; price: number; credits: number; popular: boolean; current: boolean; available: boolean; points: string[] }
+export interface CatalogPlan { id: string; name: string; tagline: string; price: number; credits: number; popular: boolean; usageVsFree: number; current: boolean; available: boolean; points: string[] }
 export interface CatalogTopup { id: string; price: number; credits: number }
 export interface CurrentPlanInfo { id: string; name: string; price: number; credits: number; autoRenew: boolean; periodEnd: string | null; legacy: boolean }
 export interface Catalog { plans: CatalogPlan[]; topups: CatalogTopup[]; member: boolean; currentPlan: CurrentPlanInfo | null }
@@ -112,6 +112,15 @@ export const api = {
   usage: (days = 30) => request<{ days: number; total: number; groups: Array<{ label: string; spent: number; count: number }>; daily: Array<{ day: string; spent: number }>; recent: Array<{ units: number; label: string; refund: boolean; at: string }> }>(`/api/account/usage?days=${days}`),
   deleteAllChats: () => request<{ ok: boolean; deleted: number }>('/api/account/delete-chats', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }),
   connectorRequests: () => request<{ requested: string[] }>('/api/connectors/requests'),
+  connectors: () => request<{ providers: Array<{ id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null }>; requested: string[] }>('/api/connectors'),
+  connectShopify: (shop: string, token: string) => request<{ ok: boolean; label: string }>('/api/connectors/shopify', { method: 'POST', body: JSON.stringify({ shop, token }) }),
+  connectWoo: (url: string, key: string, secret: string) => request<{ ok: boolean; label: string }>('/api/connectors/woocommerce', { method: 'POST', body: JSON.stringify({ url, key, secret }) }),
+  connectHook: (provider: string, url: string) => request<{ ok: boolean; label: string }>(`/api/connectors/hook/${provider}`, { method: 'POST', body: JSON.stringify({ url }) }),
+  disconnect: (provider: string) => request<{ ok: boolean }>(`/api/connectors/${provider}`, { method: 'DELETE' }),
+  storeProducts: () => request<{ products: Array<{ id: string; title: string; url: string; image: string | null; price: string | null; store: string }>; errors: string[]; connected: boolean }>('/api/connectors/products'),
+  saveToDrive: (url: string, title: string, kind: 'video' | 'image' | 'audio') => request<{ ok: boolean; link: string }>('/api/connectors/google_drive/save', { method: 'POST', body: JSON.stringify({ url, title, kind }) }),
+  uploadToYouTube: (url: string, title: string) => request<{ ok: boolean; link: string }>('/api/connectors/youtube/upload', { method: 'POST', body: JSON.stringify({ url, title, kind: 'video' }) }),
+  sendToHook: (provider: string, url: string, title: string, kind: 'video' | 'image' | 'audio') => request<{ ok: boolean }>(`/api/connectors/hook/${provider}/send`, { method: 'POST', body: JSON.stringify({ url, title, kind }) }),
   requestConnector: (id: string) => request<{ ok: boolean }>(`/api/connectors/${id}/request`, { method: 'POST', body: '{}' }),
   checkoutConfig: () => request<CheckoutConfig>('/api/paypal-card/config'),
   /** One-time top-up order: 'card' for the card fields, 'paypal' for the PayPal button. */

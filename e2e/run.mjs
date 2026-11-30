@@ -111,6 +111,11 @@ test('members: the current plan shows, bigger plans say Upgrade, and out of cred
   const { page } = await open(await site({ signedIn: true, credits: 600, pro: true }), '/c/11111111-1111-4111-8111-111111111111');
   assert.match(await page.locator('.meter').innerText(), /Plus/i);
   await page.locator('.card__foot .btn--primary').first().click();
+  // Running out opens the window by itself: add credits first, bigger plans below.
+  await page.waitForSelector('.modal .pack');
+  assert.match(await page.locator('.modal').innerText(), /Need more credits\?[\s\S]*You need 1,200 more credits/);
+  assert.match(await page.locator('.modal').innerText(), /more usage than Free/);
+  await page.locator('.modal__close').click();
   await page.waitForSelector('.notice .btn--primary:has-text("credits ·")');
   assert.match(await page.locator('.notice').innerText(), /You need 1,200 more credits/);
   assert.match(await page.locator('.notice .btn--primary').innerText(), /Get 2,000 credits · \$9\.99/);
@@ -130,8 +135,45 @@ test('members: the current plan shows, bigger plans say Upgrade, and out of cred
 test('free accounts that run out are asked to choose a plan, not to buy credits', async () => {
   const { page } = await open(await site({ signedIn: true, credits: 600 }), '/c/11111111-1111-4111-8111-111111111111');
   await page.locator('.card__foot .btn--primary').first().click();
+  await page.waitForSelector('.modal .plan');
+  assert.match(await page.locator('.modal').innerText(), /Choose your plan/);
+  assert.match(await page.locator('.modal').innerText(), /10× more usage than Free/);
+  assert.equal(await page.locator('.modal .pack').count(), 0, 'credits come with a plan');
+  await page.locator('.modal__close').click();
   await page.waitForSelector('.notice .btn--primary:has-text("Choose a plan")');
   assert.doesNotMatch(await page.locator('.notice').innerText(), /Get [\d,]+ credits/);
+});
+
+test('connectors: connect a store and a Zap, pick a product from the chat box, send a result', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }), '/connectors');
+  await page.waitForSelector('.app');
+  assert.match(await page.locator('.page--connectors').innerText(), /Shopify[\s\S]*Zapier[\s\S]*Instagram/);
+  await page.locator('.app:has-text("Shopify") .btn--primary').click();
+  await page.locator('.connect-modal input').first().fill('lucerne.myshopify.com');
+  await page.locator('.connect-modal input[type=password]').fill('shpat_0123456789abcdef');
+  await page.locator('.connect-modal button[type=submit]').click();
+  await page.waitForSelector('.modal', { state: 'detached' });
+  await page.waitForSelector('.app--on:has-text("Lucerne Boutique")');
+  await page.locator('.app:has-text("Zapier") .btn--primary').click();
+  await page.locator('.connect-modal input').fill('https://hooks.zapier.com/hooks/catch/1/abc/');
+  await page.locator('.connect-modal button[type=submit]').click();
+  await page.waitForSelector('.app--on:has-text("Zapier")');
+  assert.equal(await page.locator('.app:has-text("Instagram") .btn--primary').count(), 0, 'Instagram is requested, not faked');
+  await page.goto(page.url().replace('/connectors', '/'));
+  await page.locator('.composer [aria-label="Attach"]').click();
+  await page.locator('.menu__item:has-text("From my store")').click();
+  await page.locator('.product:has-text("Air Runner")').click();
+  await page.waitForSelector('.link-chip');
+  assert.equal(await page.locator('.composer textarea').inputValue(), 'https://lucerne.example/products/air-runner');
+  assert.deepEqual(errors, []);
+});
+
+test('finished videos offer Send to the connected apps', async () => {
+  const { page } = await open(await site({ signedIn: true, connected: 'zapier,google_drive' }), '/c/11111111-1111-4111-8111-111111111111');
+  const card = page.locator('.video-card').first();
+  await card.waitFor();
+  await card.locator('.sendto .btn').click();
+  assert.match(await page.locator('.sendto .menu').innerText(), /Save to Google Drive[\s\S]*Zapier/);
 });
 
 test('signing in closes the window at once and removes the sign-up card', async () => {

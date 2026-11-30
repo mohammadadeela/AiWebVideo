@@ -8,19 +8,25 @@ import { t } from './i18n';
 export type Modal =
   | null
   | { type: 'auth'; reason?: 'signup' | 'login' | 'limit' }
-  | { type: 'upgrade'; topup?: boolean }
+  | { type: 'upgrade'; topup?: boolean; needed?: number }
   | { type: 'checkout'; product: string }
   | { type: 'settings'; tab?: 'general' | 'account' | 'usage' | 'billing' | 'data' }
   | { type: 'legal'; id: 'terms' | 'privacy' | 'refund' }
   | { type: 'thanks'; before: number }
   | { type: 'invite' }
-  | { type: 'billing' };
+  | { type: 'billing' }
+  | { type: 'connect'; provider: string }
+  | { type: 'products' };
 
 /** Full pages shown in the main area instead of a chat. */
 export type Page = 'features' | 'pricing' | 'help' | 'projects' | 'project' | 'connectors';
 export interface Project { id: string; name: string; instructions: string; updatedAt: string; chats: number }
 
+export interface Connection { id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null }
+
 export interface State {
+  /** Connected apps (loaded with the account): stores for the product picker, Drive/YouTube/automations for "Send to". */
+  connections: Connection[];
   page: Page | null;
   /** The project open on the project page, or the project a new chat will start in. */
   projectId: string | null;
@@ -37,6 +43,8 @@ export interface State {
   sidebar: boolean;
   modal: Modal;
   toast: string | null;
+  /** An optional button on the toast ("Open" after saving to Drive). */
+  toastAction: { label: string; onClick: () => void } | null;
   draft: string;
   draftVersion: number;
   online: boolean;
@@ -45,6 +53,7 @@ export interface State {
 const desktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 900px)').matches;
 
 let state: State = {
+  connections: [],
   page: null,
   projectId: null,
   projects: [],
@@ -60,6 +69,7 @@ let state: State = {
   sidebar: Boolean(desktop) && readSidebarPreference(),
   modal: null,
   toast: null,
+  toastAction: null,
   draft: '',
   draftVersion: 0,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -86,10 +96,10 @@ function updateMessage(id: string, patch: Partial<Message> | ((message: Message)
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function toast(text: string) {
+export function toast(text: string, action: { label: string; onClick: () => void } | null = null) {
   clearTimeout(toastTimer);
-  setState({ toast: text });
-  toastTimer = setTimeout(() => setState({ toast: null }), 2600);
+  setState({ toast: text, toastAction: action });
+  toastTimer = setTimeout(() => setState({ toast: null, toastAction: null }), action ? 8000 : 2600);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -159,6 +169,7 @@ export async function loadMe() {
     setState({ me, mode: me.user ? state.mode : 'fast' });
     if (me.user) void claimStoredReferral();
     if (me.user && !state.projects.length) void loadProjects();
+    if (me.user) void loadConnections();
   } catch { /* offline or server restarting: keep what we have */ }
 }
 
@@ -222,6 +233,15 @@ export function openProject(id: string, push = true) {
   setState({ page: 'project', projectId: id, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1 });
   if (push) go(`/projects/${id}`);
   closeSidebarOnMobile();
+}
+
+export async function loadConnections(): Promise<Connection[]> {
+  if (!state.me?.user) return [];
+  try {
+    const { providers } = await api.connectors();
+    setState({ connections: providers });
+    return providers;
+  } catch { return state.connections; }
 }
 
 export async function loadProjects(): Promise<Project[]> {
@@ -384,6 +404,7 @@ export async function send(text: string, files: OutgoingFile[] = [], options: { 
         break;
       case 'card':
         updateMessage(messageId, (message) => ({ cards: [...message.cards, data as unknown as ChatCard], thinkingLive: false }));
+        if ((data as { type?: string; code?: string }).code === 'out_of_credits') outOfCredits(Number((data as { needed?: number }).needed ?? 0));
         break;
       case 'cost':
         setState((current) => current.me ? {
@@ -475,11 +496,22 @@ export async function rate(messageId: string, value: 1 | -1, reason?: string) {
 
 const polling = new Set<string>();
 
+/**
+ * Out of credits: the notice stays in the chat, and the window to continue opens by itself. Members see "add
+ * credits" first and bigger plans below; everyone else sees the plans (credits come with a plan).
+ */
+export function outOfCredits(needed = 0) {
+  if (!state.me?.user || state.modal) return;
+  const shortfall = Math.max(0, needed - (state.me?.credits ?? 0));
+  openModal({ type: 'upgrade', topup: Boolean(state.me.subscription), ...(shortfall ? { needed: shortfall } : {}) });
+}
+
 /** Create an image, room redesign or voiceover from its card (the click is the confirmation; price on the button). */
 export async function createMedia(messageId: string, card: MediaCard, edits: { prompt?: string; style?: string }) {
   if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
   if ((state.me?.credits ?? 0) < card.credits) {
     updateMessage(messageId, (message) => ({ cards: [...message.cards.filter((c) => c.type !== 'notice'), { id: `notice-${card.id}`, type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: state.me?.credits ?? 0, needed: card.credits }] }));
+    outOfCredits(card.credits);
     return;
   }
   replaceCard(messageId, { ...card, ...edits, state: 'making' });
@@ -492,6 +524,7 @@ export async function createMedia(messageId: string, card: MediaCard, edits: { p
     const code = error instanceof ApiError ? error.code : 'NETWORK';
     if (code === 'INSUFFICIENT_CREDITS') {
       updateMessage(messageId, (message) => ({ cards: [...message.cards, { id: `notice-${card.id}`, type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: state.me?.credits ?? 0, needed: card.credits }] }));
+      outOfCredits(card.credits);
     } else toast(t(code === 'NETWORK' ? 'errNetwork' : 'errGeneric'));
   }
 }
@@ -500,6 +533,7 @@ export async function createVideo(messageId: string, card: StoryboardCard) {
   if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
   if ((state.me?.credits ?? 0) < card.credits) {
     updateMessage(messageId, (message) => ({ cards: [...message.cards.filter((c) => c.type !== 'notice'), { id: `notice-${card.id}`, type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: state.me?.credits ?? 0, needed: card.credits }] }));
+    outOfCredits(card.credits);
     return;
   }
   replaceCard(messageId, { ...card, state: 'rendering', progress: 2 });
@@ -513,6 +547,7 @@ export async function createVideo(messageId: string, card: StoryboardCard) {
     if (code === 'INSUFFICIENT_CREDITS') {
       replaceCard(messageId, { ...card, state: 'draft' });
       updateMessage(messageId, (message) => ({ cards: [...message.cards, { id: `notice-${card.id}`, type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: state.me?.credits ?? 0, needed: card.credits }] }));
+      outOfCredits(card.credits);
     } else {
       replaceCard(messageId, { ...card, state: 'draft' });
       toast(t(code === 'NETWORK' ? 'errNetwork' : 'errGeneric'));

@@ -5,6 +5,7 @@ import { AssistantMessage, UserMessage } from './components/Message';
 import { AuthModal } from './components/AuthModal';
 import { CheckoutModal } from './components/Checkout';
 import { ConnectorsPage, FeaturesPage, HelpPage, PricingPage, ProjectPage, ProjectsPage } from './components/Pages';
+import { ConnectModal, ProductsModal } from './components/Connect';
 import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
 import { IconNew, IconSidebar } from './icons';
@@ -119,20 +120,23 @@ function Topbar() {
 
 function Toast() {
   const text = useStore((s) => s.toast);
-  return text ? <div className="toast" role="status">{text}</div> : null;
+  const action = useStore((s) => s.toastAction);
+  return text ? <div className="toast" role="status">{text}{action && <button className="toast__action" onClick={action.onClick}>{action.label}</button>}</div> : null;
 }
 
 function Modals() {
   const modal = useStore((s) => s.modal);
   if (!modal) return null;
   if (modal.type === 'auth') return <AuthModal />;
-  if (modal.type === 'upgrade') return <UpgradeModal topup={modal.topup} />;
+  if (modal.type === 'upgrade') return <UpgradeModal topup={modal.topup} needed={modal.needed} />;
   if (modal.type === 'checkout') return <CheckoutModal product={modal.product} />;
   if (modal.type === 'settings') return <SettingsModal tab={modal.tab} />;
   if (modal.type === 'legal') return <LegalModal id={modal.id} />;
   if (modal.type === 'thanks') return <ThanksModal before={modal.before} />;
   if (modal.type === 'invite') return <InviteModal />;
   if (modal.type === 'billing') return <BillingModal />;
+  if (modal.type === 'connect') return <ConnectModal provider={modal.provider} />;
+  if (modal.type === 'products') return <ProductsModal />;
   return null;
 }
 

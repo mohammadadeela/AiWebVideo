@@ -3,7 +3,8 @@ import { api, type Catalog, type ChatSummary } from '../api';
 import { FEATURES, type Feature } from '../features';
 import { t, useT } from '../i18n';
 import { IconArrowRight, IconCheck, IconFolder, IconPlug, IconSparkle } from '../icons';
-import { createProject, loadProjects, openChat, openModal, openPage, openProject, startWith, toast, useStore } from '../store';
+import { createProject, loadConnections, loadProjects, openChat, openModal, openPage, openProject, startWith, toast, useStore } from '../store';
+import { PROVIDER_INFO, ProviderLogo, connectProvider, providerInfo, type ProviderKind } from './Connect';
 import { Mark } from './Logo';
 import { CurrentPlanBanner, PlanCards, TopupCards } from './Dialogs';
 import { prewarmCheckout } from './Checkout';
@@ -416,37 +417,93 @@ const WORKS_TODAY: Array<{ name: string; body: string }> = [
   { name: 'Photos & PDFs', body: 'Attach product photos, rooms, floor plans, menus.' },
 ];
 
-const NEXT: Array<{ id: string; name: string; body: string }> = [
-  { id: 'shopify', name: 'Shopify', body: 'Pick products from your store catalog.' },
-  { id: 'woocommerce', name: 'WooCommerce', body: 'Your products without copying links.' },
-  { id: 'instagram', name: 'Instagram', body: 'Post Reels straight from the chat.' },
-  { id: 'tiktok', name: 'TikTok', body: 'Publish to your TikTok account.' },
-  { id: 'youtube', name: 'YouTube Shorts', body: 'Upload Shorts with title and tags.' },
-  { id: 'facebook', name: 'Facebook Page', body: 'Schedule posts and videos.' },
-  { id: 'google_drive', name: 'Google Drive', body: 'Save every video and image to a folder.' },
-  { id: 'canva', name: 'Canva', body: 'Open designs to edit further.' },
-  { id: 'zapier', name: 'Zapier', body: 'Start a video when a product is added.' },
-];
-
 export function ConnectorsPage() {
   useT();
   const me = useStore((s) => s.me);
+  const connections = useStore((s) => s.connections);
   const [requested, setRequested] = useState<string[]>([]);
-  useEffect(() => { if (me?.user) api.connectorRequests().then((data) => setRequested(data.requested)).catch(() => undefined); }, [me?.user?.id]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!me?.user) { setLoaded(true); return; }
+    void loadConnections().finally(() => setLoaded(true));
+    api.connectorRequests().then((data) => setRequested(data.requested)).catch(() => undefined);
+  }, [me?.user?.id]);
+  // Back from Google sign-in: say how it went, then clean the address.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const done = params.get('connected');
+    const failed = params.get('connect');
+    if (!done && !failed) return;
+    if (done) toast(t('connectedTo', { name: providerInfo(done)?.name ?? done }));
+    else toast(t(failed === 'cancelled' ? 'connectCancelled' : 'connectFailed'));
+    window.history.replaceState(window.history.state, '', '/connectors');
+  }, []);
   const ask = async (id: string) => {
     if (!me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
     setRequested((current) => [...new Set([...current, id])]);
     try { await api.requestConnector(id); toast(t('connectorRequested')); } catch { toast(t('errGeneric')); }
   };
+  const disconnect = async (id: string) => {
+    try { await api.disconnect(id); await loadConnections(); toast(t('disconnected')); } catch { toast(t('errGeneric')); }
+  };
+  const stateOf = (id: string) => connections.find((item) => item.id === id);
+  const groups: Array<{ title: string; sub: string; kinds: ProviderKind[] }> = [
+    { title: t('groupStores'), sub: t('groupStoresSub'), kinds: ['store'] },
+    { title: t('groupSave'), sub: t('groupSaveSub'), kinds: ['google', 'hook'] },
+    { title: t('groupSocial'), sub: t('groupSocialSub'), kinds: ['approval'] },
+  ];
+  const connectedCount = connections.filter((item) => item.connected).length;
   return (
     <PageShell className="page--connectors">
       <header className="page-head">
         <span className="eyebrow">{t('connectors')}</span>
         <h1>{t('connectorsTitle')}</h1>
         <p>{t('connectorsSub')}</p>
+        {me?.user && loaded && <p className="connectors-count">{connectedCount ? t('appsConnected', { n: connectedCount }) : t('noAppsYet')}</p>}
       </header>
+      {groups.map((group) => (
+        <Reveal key={group.title} className="pricing-block">
+          <h2>{group.title}</h2>
+          <p className="muted">{group.sub}</p>
+          <div className="app-grid">
+            {PROVIDER_INFO.filter((info) => group.kinds.includes(info.kind)).map((info) => {
+              const connection = stateOf(info.id);
+              const connected = Boolean(connection?.connected);
+              const waiting = info.kind === 'approval' || (info.kind === 'google' && connection?.state !== 'ready' && Boolean(me?.user));
+              const asked = requested.includes(info.id);
+              return (
+                <div key={info.id} className={`app ${connected ? 'app--on' : ''}`}>
+                  <div className="app__top">
+                    <ProviderLogo info={info} />
+                    <div className="app__name">
+                      <strong>{info.name}</strong>
+                      {connected ? <span className="pill pill--on"><IconCheck size={12} /> {connection?.label || t('connectedShort')}</span>
+                        : waiting ? <span className="pill">{t('comingSoon')}</span> : null}
+                    </div>
+                  </div>
+                  <p>{info.body}</p>
+                  {connection?.error && connected && <p className="app__error">{t('lastSendFailed')}: {connection.error}</p>}
+                  <div className="app__actions">
+                    {connected ? (
+                      <>
+                        {info.kind === 'store' && <button className="btn btn--sm btn--line" onClick={() => openModal({ type: 'products' })}>{t('seeProducts')}</button>}
+                        <button className="btn btn--sm btn--ghost" onClick={() => void disconnect(info.id)}>{t('disconnect')}</button>
+                      </>
+                    ) : waiting ? (
+                      <button className={`btn btn--sm ${asked ? 'btn--ghost' : 'btn--line'}`} disabled={asked} onClick={() => void ask(info.id)}>{asked ? t('requested') : t('requestIt')}</button>
+                    ) : (
+                      <button className="btn btn--sm btn--primary" onClick={() => connectProvider(info.id, connection)}>{t('connect')}</button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Reveal>
+      ))}
       <Reveal className="pricing-block">
         <h2><IconCheck size={18} /> {t('worksToday')}</h2>
+        <p className="muted">{t('worksTodaySub')}</p>
         <div className="connector-grid">
           {WORKS_TODAY.map((item) => (
             <div key={item.name} className="connector connector--on"><strong>{item.name}</strong><span>{item.body}</span><em>{t('readyNow')}</em></div>
@@ -460,21 +517,6 @@ export function ConnectorsPage() {
           {FEATURES.map((feature, index) => (
             <StarterCard key={feature.id} index={index} starter={{ icon: feature.icon, title: feature.name, from: feature.steps[0], meta: t('use'), prompt: feature.prompt }} onPick={(starter) => startWith(starter.prompt)} />
           ))}
-        </div>
-      </Reveal>
-      <Reveal className="pricing-block">
-        <h2><IconPlug size={18} /> {t('comingNext')}</h2>
-        <p className="muted">{t('comingNextSub')}</p>
-        <div className="connector-grid">
-          {NEXT.map((item) => {
-            const asked = requested.includes(item.id);
-            return (
-              <div key={item.id} className="connector">
-                <strong>{item.name}</strong><span>{item.body}</span>
-                <button className={`btn btn--sm ${asked ? 'btn--ghost' : 'btn--line'}`} disabled={asked} onClick={() => void ask(item.id)}>{asked ? t('requested') : t('requestIt')}</button>
-              </div>
-            );
-          })}
         </div>
       </Reveal>
     </PageShell>

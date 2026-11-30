@@ -42,6 +42,7 @@ export function PlanCards({ catalog }: { catalog: Catalog | null }) {
           <div className="plan__name">{plan.name}</div>
           <div className="plan__tagline">{plan.tagline}</div>
           <div className="plan__price">${plan.price}<small>{t('perMonth')}</small></div>
+          <div className="plan__usage">{t('usageVsFree', { n: plan.usageVsFree })}</div>
           <div className="plan__credits">{t('credits', { n: plan.credits.toLocaleString('en-US') })}<small>{t('everyMonthShort')}</small></div>
           <ul>{plan.points.map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}</ul>
           <button className={`btn btn--block ${plan.current ? 'btn--ghost' : plan.popular ? 'btn--primary' : 'btn--line'}`} disabled={plan.current || !plan.available} onClick={() => void checkout(plan.id)}>
@@ -87,7 +88,7 @@ export function CurrentPlanBanner({ catalog }: { catalog: Catalog | null }) {
   );
 }
 
-export function UpgradeModal({ topup = false }: { topup?: boolean }) {
+export function UpgradeModal({ topup = false, needed = 0 }: { topup?: boolean; needed?: number }) {
   useT();
   const me = useStore((s) => s.me);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -100,7 +101,7 @@ export function UpgradeModal({ topup = false }: { topup?: boolean }) {
     <Modal onClose={closeModal} wide label={t('plansTitle')}>
       <div className="plans-head">
         <h2 className="modal__title">{member ? (topup ? t('outOfPlanCredits') : t('upgradeTitle')) : t('plansTitle')}</h2>
-        <p className="modal__sub">{member ? t('memberSub') : t('plansSub')}</p>
+        <p className="modal__sub">{needed > 0 ? `${t('needMore', { n: needed.toLocaleString('en-US') })}. ` : ''}{member ? t('memberSub') : t('plansSub')}</p>
       </div>
       <CurrentPlanBanner catalog={catalog} />
       {member && topup && (

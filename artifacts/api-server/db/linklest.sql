@@ -161,3 +161,19 @@ CREATE TABLE IF NOT EXISTS site_visits (
   PRIMARY KEY (day, visitor)
 );
 CREATE INDEX IF NOT EXISTS site_visits_day_idx ON site_visits(day);
+
+-- Connected apps (Nov 2026): one row per person and app. Secrets (tokens, keys, webhook addresses) are encrypted with
+-- AES-256-GCM before they are stored and are never sent to the browser.
+CREATE TABLE IF NOT EXISTS connections (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider    TEXT NOT NULL,
+  label       TEXT NOT NULL DEFAULT '',
+  settings    JSONB NOT NULL DEFAULT '{}'::jsonb,
+  secret      TEXT,
+  status      TEXT NOT NULL DEFAULT 'connected',
+  last_error  TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, provider)
+);

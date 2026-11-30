@@ -4,6 +4,7 @@ import { IconCheck, IconCopy, IconDownload, IconExternal, IconMic, IconShare } f
 import { t, useT, type Key } from '../i18n';
 import { checkout, createMedia, createVideo, getState, openModal, send, shareChat, toast, useStore } from '../store';
 import { api, type Catalog } from '../api';
+import { SendTo } from './Connect';
 
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { /* ignore */ }
@@ -170,6 +171,7 @@ function MediaView({ card, messageId, readOnly }: { card: MediaCard; messageId: 
           {card.outputs.map((output) => (
             <a key={output.url} className="btn btn--primary" href={`${output.url}${output.url.includes('?') ? '&' : '?'}download=1`} download><IconDownload size={17} />{t('download')}</a>
           ))}
+          {!readOnly && card.outputs[0] && <SendTo url={card.outputs[0].url} title={card.title || label} kind={card.outputs[0].type === 'audio' ? 'audio' : 'image'} />}
         </div>
       )}
       {!readOnly && card.state === 'draft' && (
@@ -187,7 +189,7 @@ function MediaView({ card, messageId, readOnly }: { card: MediaCard; messageId: 
   );
 }
 
-function VideoView({ card }: { card: VideoCard }) {
+function VideoView({ card, readOnly }: { card: VideoCard; readOnly: boolean }) {
   useT();
   const portrait = card.format === '9:16';
   return (
@@ -203,6 +205,7 @@ function VideoView({ card }: { card: VideoCard }) {
           if (navigator.share) await navigator.share({ title: card.title, url }).catch(() => null);
           else await copy(url);
         }}><IconShare size={17} />{t('share')}</button>
+        {!readOnly && <SendTo url={card.url} title={card.title} kind="video" />}
         <span className="card__meta" style={{ marginInlineStart: 'auto' }}>{card.format} · {t('seconds', { n: card.seconds })}</span>
       </div>
     </div>
@@ -270,7 +273,7 @@ export function Card({ card, messageId, readOnly = false }: { card: ChatCard; me
     case 'hooks': return <HooksView card={card} readOnly={readOnly} />;
     case 'script': return <ScriptView card={card} />;
     case 'storyboard': return <StoryboardView card={card} messageId={messageId} readOnly={readOnly} />;
-    case 'video': return <VideoView card={card} />;
+    case 'video': return <VideoView card={card} readOnly={readOnly} />;
     case 'media': return <MediaView card={card} messageId={messageId} readOnly={readOnly} />;
     case 'notice': return readOnly ? null : <NoticeView card={card} />;
     default: return null;
