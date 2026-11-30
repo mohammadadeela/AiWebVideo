@@ -129,3 +129,28 @@
 
 - كل رسالة عندها سقف تكلفة = نص اللي بتدفعه، يعني ما في رسالة بتخسّرك.
 - المشتركين القدام (خطة 40.99$) بيضلّوا يتجددوا على نفس السعر والرصيد، وما بيتأثروا.
+
+## 13. الربط مع التطبيقات (Connectors) — شو شغّال وشو بدّه منك
+
+**شغّال من أول ما ترفع التحديث (ما بدّه شي منك):**
+- **Shopify و WooCommerce:** الزبون بحط عنوان متجره ومفتاح القراءة، وبصير يختار منتجاته من زر **+ ← From my store** جوّا الشات بدل ما ينسخ روابط.
+- **Zapier و Make و Webhook:** الزبون بحط رابط، ونحنا بنبعت عليه كل فيديو أو صورة أو صوت بيخلص (مع رابط تحميل صالح 7 أيام). من هناك بيوصلها لأي تطبيق بدّه ياه.
+- المفاتيح مشفّرة في قاعدة البيانات وما بتطلع للمتصفح أبداً، وما في طلب بيروح لعناوين داخلية.
+
+**Google Drive و YouTube — بدّهم خطوة منك (حوالي 15 دقيقة، مجاني):**
+1. افتح https://console.cloud.google.com ← أنشئ مشروع اسمه Linklest.
+2. **APIs & Services ← Library:** فعّل **Google Drive API** و **YouTube Data API v3**.
+3. **OAuth consent screen:** نوع External، اسم التطبيق Linklest، الإيميل تبعك، وأضف الصلاحيات `drive.file` و `youtube.upload`.
+4. **Credentials ← Create credentials ← OAuth client ID ← Web application**، وحط في Authorized redirect URIs:
+   `https://linklest.com/api/connectors/google/callback`
+5. انسخ Client ID و Client secret وحطّهم على السيرفر في `.env.local`:
+   `GOOGLE_OAUTH_CLIENT_ID=...` و `GOOGLE_OAUTH_CLIENT_SECRET=...` وبعدها `pm2 restart aiwebvideo-web`.
+- **ملاحظة:** طول ما التطبيق بوضع Testing، بس الإيميلات اللي بتضيفها كـ Test users بيقدروا يربطوا. لحتى يقدر أي حد، اضغط **Publish app**؛ صلاحية YouTube upload بتحتاج مراجعة من Google (أسبوع إلى كم أسبوع). Drive (`drive.file`) عادة بتمرق بدون مراجعة طويلة.
+- **توصيتنا:** اعملها هلأ، لأنها أكتر شي بيطلبوه أصحاب المحتوى.
+
+**Instagram و Facebook و TikTok و Canva — بدّهم موافقة من المنصّة نفسها:**
+- **Instagram/Facebook:** حساب Meta for Developers، تطبيق Business، وتقديم **App Review** لصلاحيات النشر (`instagram_content_publish`، `pages_manage_posts`) مع فيديو بيشرح الاستخدام وسياسة خصوصية. المدة عادة 2–6 أسابيع.
+- **TikTok:** حساب TikTok for Developers، تفعيل **Content Posting API** ومراجعة التطبيق (أسابيع).
+- **Canva:** طلب انضمام لبرنامج **Canva Connect** ومراجعة.
+- لحتى توافق المنصّات، الزبون بيشوف "Coming soon" وزر **Request** — وإنت بتشوف كم واحد طلب كل منصة، فبتعرف بأيها تبلّش.
+- **توصيتنا:** ابدأ بـ Instagram/Facebook (أكتر طلب)، وأنا بكمّل الكود أول ما يكون عندك التطبيق.
