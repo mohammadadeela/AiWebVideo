@@ -74,6 +74,8 @@ router.get('/me', tryAuth, async (req, res) => {
       voice: pricing.voice,
       linkRead: pricing.linkRead,
       freeDaily: pricing.freeDailyMessages,
+      siteBuild: pricing.siteBuild,
+      siteEdit: pricing.siteEdit,
       video: { 8: videoPrice(8, true), 15: videoPrice(15, true), 30: videoPrice(30, true) },
     };
     if (req.user) {
@@ -391,6 +393,7 @@ router.post('/chat', tryAuth, async (req, res) => {
           plan: req.user?.plan ?? 'free',
           pricing,
           hasPhotos: attachments.some((file) => file.type.startsWith('image/')) || (await chatPhotos(chat.id, 1)).length > 0,
+          chatSites: async () => (await query<{ id: string; title: string; kind: string }>('SELECT id, title, kind FROM sites WHERE chat_id = $1 ORDER BY updated_at DESC LIMIT 5', [chat.id]).catch(() => ({ rows: [] as Array<{ id: string; title: string; kind: string }> }))).rows,
           allowLinkRead: async () => {
             if (!owner.userId) {
               const usage = await usageToday(guestKeys);

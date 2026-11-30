@@ -5,7 +5,7 @@ import path from 'node:path';
 export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false }) {
 const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '' };
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
-const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, video: { 8: 1100, 15: 1800, 30: 3300 } };
+const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, siteBuild: 800, siteEdit: 500, video: { 8: 1100, 15: 1800, 30: 3300 } };
 const now = Date.now();
 const chats = signedIn ? [
   { id: '11111111-1111-4111-8111-111111111111', title: 'Sneaker TikTok ad', pinned: false, thumbnail_url: null, updated_at: new Date(now - 3600e3).toISOString() },
@@ -34,6 +34,12 @@ thread.push(
   { id: 'm6', role: 'assistant', text: 'Here are both. Edit the words if you like, then press Create.', thinking: '', thinkingMs: 1200, cards: [
     { id: 'md1', type: 'media', kind: 'image', title: 'Tree Runners hero shot', prompt: 'The white Tree Runner on wet city asphalt at golden hour, low angle, soft reflections, shallow depth of field.', format: '1:1', style: '', language: 'en', credits: 80, state: 'ready', outputs: [{ type: 'image', url: img }] },
     { id: 'md2', type: 'media', kind: 'voice', title: 'Voiceover', prompt: 'Light as air, made from trees. Try them today.', format: '1:1', style: 'warm and upbeat', language: 'en', credits: 20, state: 'draft', outputs: [] },
+  ], attachments: [], status: 'done' },
+  { id: 'm8', role: 'assistant', text: 'Here is the plan for your store website.', thinking: '', thinkingMs: null, cards: [
+    { id: 'site-draft', type: 'site', mode: 'build', kind: 'website', title: 'Lucerne Shoes', brief: 'An online store for a shoe boutique in Jerusalem: new arrivals, men and women, product pages with sizes, cart and checkout, store hours and WhatsApp contact.', style: 'warm editorial, cream and deep olive, big product photography', pages: ['Home', 'Shop', 'Product', 'Cart', 'Checkout', 'About'], features: ['Cart and checkout', 'Size picker', 'Search and filters', 'Dark mode', 'WhatsApp button'], language: 'en', credits: 800, state: 'draft' },
+  ], attachments: [], status: 'done' },
+  { id: 'm9', role: 'assistant', text: 'Your website is ready.', thinking: '', thinkingMs: null, cards: [
+    { id: 'site-ready', type: 'site', mode: 'build', kind: 'website', title: 'Lucerne Shoes', brief: 'x', style: '', pages: [], features: [], language: 'en', credits: 800, state: 'ready', siteId: '33333333-3333-4333-8333-333333333333', version: 2, files: ['index.html', 'styles.css', 'app.js'], notes: 'A warm editorial store with a cart that works. Try asking for a lookbook page next.' },
   ], attachments: [], status: 'done' },
   { id: 'm7', role: 'assistant', text: 'Your video is ready.', thinking: '', thinkingMs: null, cards: [
     { id: 'video-j1', type: 'video', jobId: '77777777-7777-4777-8777-777777777777', url: '/api/assets/77777777-7777-4777-8777-777777777777/final.mp4', downloadUrl: '/api/assets/77777777-7777-4777-8777-777777777777/final.mp4', poster: '', format: '9:16', seconds: 15, title: 'Tree Runners ad' },
@@ -71,6 +77,7 @@ const FAKE_PAYPAL = `(function () {
   };
 })();`;
 function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); }
+const SITE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lucerne Shoes</title><style>body{margin:0;font-family:Georgia,serif;background:#f6f1e7;color:#2f3a22}header{display:flex;justify-content:space-between;padding:22px 48px;font:600 15px system-ui}h1{font-size:64px;line-height:1;margin:80px 48px 16px;letter-spacing:-.03em}p{margin:0 48px;font:18px/1.6 system-ui;max-width:520px;color:#5a6450}a.cta{display:inline-block;margin:28px 48px;padding:14px 26px;border-radius:999px;background:#2f3a22;color:#f6f1e7;font:600 15px system-ui;text-decoration:none}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:40px 48px}.grid div{aspect-ratio:4/5;border-radius:18px;background:linear-gradient(135deg,#d9cdb4,#b8a988)}</style></head><body><header><span>LUCERNE</span><span>Shop · About · Cart (0)</span></header><h1>Walk in quiet luxury.</h1><p>Handmade leather shoes from our Jerusalem boutique. Free delivery over 300 ₪.</p><a class="cta" href="#">Shop new arrivals</a><div class="grid"><div></div><div></div><div></div></div></body></html>';
 const connected = new Set(env.CONNECTED ? String(env.CONNECTED).split(',') : []);
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -87,6 +94,21 @@ const server = http.createServer(async (req, res) => {
     { name: 'menu.pdf', type: 'application/pdf', url: '/og-image.png?pdf', kind: 'upload', chatId: 'c2', chatTitle: 'Café Reel ideas', at: new Date().toISOString() },
     { name: 'Hero shot.png', type: 'image/png', url: '/og-image.png?made', kind: 'made', chatId: 'c1', chatTitle: 'Sneaker TikTok ad', at: new Date().toISOString() },
   ] });
+  if (p.startsWith('/api/sites/') && p.endsWith('/zip')) { res.writeHead(200, { 'Content-Type': 'application/zip' }); res.end('PK'); return; }
+  if (p.startsWith('/api/sites/preview/')) { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(SITE_HTML); return; }
+  if (/^\/api\/sites\/[0-9a-f-]{36}$/.test(p)) return json(res, 200, { site: { id: p.split('/')[3], title: 'Lucerne Shoes', kind: 'website', version: 2, published: null, publishedVersion: null }, version: 2, files: { 'index.html': SITE_HTML, 'styles.css': 'body { font-family: Georgia, serif; }', 'app.js': 'console.log("cart");' }, assets: [], notes: '', preview: '/api/sites/preview/token/', versions: [{ version: 2, request: 'Add a lookbook', at: new Date().toISOString() }, { version: 1, request: 'Store', at: new Date().toISOString() }] });
+  if (p.endsWith('/publish') && p.startsWith('/api/sites/')) return json(res, 200, { ok: true, url: 'https://linklest.com/s/abc123/' });
+  if (p === '/api/sites/run' && req.method === 'POST') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const events = [['card', { id: 'site-draft', type: 'site', mode: 'build', kind: 'website', title: 'Lucerne Shoes', brief: 'x', style: '', pages: [], features: [], language: 'en', credits: 800, state: 'building' }], ['thinking', { text: 'Warm editorial look for a shoe boutique: cream, olive, serif headings.' }], ['file', { path: 'index.html' }], ['chunk', { path: 'index.html', text: SITE_HTML.slice(0, 400) }], ['chunk', { path: 'index.html', text: SITE_HTML.slice(400) }], ['filedone', { path: 'index.html', bytes: SITE_HTML.length }], ['file', { path: 'styles.css' }]];
+    let i = 0;
+    const timer = setInterval(() => {
+      if (i < events.length) { res.write(`event: ${events[i][0]}\ndata: ${JSON.stringify(events[i][1])}\n\n`); i += 1; return; }
+      if (i === events.length + 6) { res.write(`event: done\ndata: ${JSON.stringify({ card: { id: 'site-draft', type: 'site', mode: 'build', kind: 'website', title: 'Lucerne Shoes', brief: 'x', style: '', pages: [], features: [], language: 'en', credits: 800, state: 'ready', siteId: '33333333-3333-4333-8333-333333333333', version: 1, files: ['index.html'], notes: 'Done.' }, credits: 1650 })}\n\n`); clearInterval(timer); res.end(); return; }
+      i += 1;
+    }, Number(env.SITE_DELAY || 120));
+    return;
+  }
   if (p === '/api/marketing') return json(res, 200, { heading: 'Made with Linklest', description: '', videos: { examples: [], showcase: [
     { id: 'g1', url: '/og-image.png', posterUrl: null, caption: 'Sneaker ad for TikTok', overlayText: null, kind: 'image', feature: 'video' },
     { id: 'g2', url: '/og-image.png?2', posterUrl: null, caption: 'Japandi living room', overlayText: null, kind: 'image', feature: 'interior' },

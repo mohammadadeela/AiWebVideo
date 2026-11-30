@@ -177,3 +177,33 @@ CREATE TABLE IF NOT EXISTS connections (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (user_id, provider)
 );
+
+-- Websites and apps built in the chat (Nov 2026). Text files live in each version; photos the build made or the
+-- person attached are stored under the site id in media storage and listed in `assets` (path in the site → file).
+CREATE TABLE IF NOT EXISTS sites (
+  id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chat_id            UUID REFERENCES chats(id) ON DELETE SET NULL,
+  kind               TEXT NOT NULL DEFAULT 'website',
+  title              TEXT NOT NULL DEFAULT '',
+  current_version    INTEGER NOT NULL DEFAULT 0,
+  published_slug     TEXT UNIQUE,
+  published_version  INTEGER,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS sites_user_idx ON sites (user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS sites_chat_idx ON sites (chat_id);
+
+CREATE TABLE IF NOT EXISTS site_versions (
+  site_id     UUID NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  version     INTEGER NOT NULL,
+  files       JSONB NOT NULL DEFAULT '{}'::jsonb,
+  assets      JSONB NOT NULL DEFAULT '{}'::jsonb,
+  request     TEXT NOT NULL DEFAULT '',
+  notes       TEXT NOT NULL DEFAULT '',
+  model       TEXT,
+  cost_usd    NUMERIC(10,4) NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (site_id, version)
+);

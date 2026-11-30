@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { videoCreditQuote } from '../lib/credits.js';
 import { UNITS_PER_INTERNAL, getVisibleCredits } from './credits.js';
 import { pageDataBlock, readPage, PageReadError } from './page-reader.js';
-import type { ChatCard, HooksCard, LinkCard, MediaCard, MediaKind, ScriptCard, StoryboardCard, StoryboardScene, VideoFormat } from './cards.js';
+import type { ChatCard, HooksCard, LinkCard, MediaCard, MediaKind, ScriptCard, SiteCard, StoryboardCard, StoryboardScene, VideoFormat } from './cards.js';
 import type { LinklestPricing } from './pricing.js';
 
 /**
@@ -23,6 +23,8 @@ export interface ToolContext {
   allowLinkRead: () => Promise<'ok' | 'signup' | 'upgrade'>;
   /** Whether photos were attached earlier in this chat (room redesigns need one). */
   hasPhotos?: boolean;
+  /** Websites and apps already built in this chat (for changes). */
+  chatSites?: () => Promise<Array<{ id: string; title: string; kind: string }>>;
   status: (id: string, text: string, done: boolean) => void;
 }
 
@@ -138,12 +140,41 @@ export const TOOL_DECLARATIONS = [
     },
   },
   {
+    name: 'plan_site',
+    description: 'Propose a complete website or app to build (landing page, store, portfolio, restaurant, booking, SaaS, dashboard, mobile app…) as an editable card with its fixed price and a Build button. The builder writes a finished, beautiful, working product with a live preview, code and download. Use the facts of a link read in this chat and photos the user attached. The user confirms on the card; never say it is being built before that.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        kind: S('What to build', { enum: ['website', 'app'] }),
+        title: S('Short name of the site or app'),
+        brief: S('A rich brief: who it is for, what it must do, the sections or flows, the tone, the real names, products and prices you know'),
+        style: S('Visual direction in a few words, chosen for the subject, e.g. warm editorial with olive and cream, bold neon night-club, calm clinical white and teal'),
+        pages: { type: 'ARRAY', items: S('A page or screen name'), description: 'Pages (website) or screens (app), 1 to 8' },
+        features: { type: 'ARRAY', items: S('A must-have feature'), description: 'Key features, 2 to 8, e.g. cart and checkout, booking form, 3D product view, dark mode' },
+        language: S('Language of the on-screen text, e.g. en, ar'),
+      },
+      required: ['kind', 'title', 'brief'],
+    },
+  },
+  {
+    name: 'change_site',
+    description: 'Propose a change to a website or app already built in this chat (e.g. new section, other colors, add a page, fix something). Shows the change with its fixed price and an Apply button; the result is a new version with a live preview.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        change: S('The exact change to make, concrete and complete'),
+        site: S('Title of the site to change when this chat has more than one'),
+      },
+      required: ['change'],
+    },
+  },
+  {
     name: 'estimate_cost',
     description: 'The fixed credit price of a generation before proposing it.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        kind: S('What to price', { enum: ['video', 'image', 'room', 'voice'] }),
+        kind: S('What to price', { enum: ['video', 'image', 'room', 'voice', 'site', 'site_change'] }),
         seconds: N('Video length', { enum: [8, 15, 30] }),
         voice: { type: 'BOOLEAN', description: 'Video with voiceover' },
       },
@@ -200,6 +231,25 @@ export function normalizeStoryboard(args: Record<string, unknown>, id: string = 
     scenes: scenes.length ? scenes : [{ seconds, visual: 'A clean, premium shot of the subject.', onScreen: '', voice: '' }],
     sourceUrl,
     credits: videoPrice(seconds, voice),
+    state: 'draft',
+  };
+}
+
+/** A website or app draft with a server-owned price; everything bounded. */
+export function normalizeSite(args: Record<string, unknown>, pricing: LinklestPricing, id: string = randomUUID()): SiteCard {
+  const list = (value: unknown, max: number, length: number) => (Array.isArray(value) ? value : []).map((item) => str(item, length)).filter(Boolean).slice(0, max);
+  return {
+    id,
+    type: 'site',
+    mode: 'build',
+    kind: args.kind === 'app' ? 'app' : 'website',
+    title: str(args.title, 80) || (args.kind === 'app' ? 'App' : 'Website'),
+    brief: str(args.brief, 3000),
+    style: str(args.style, 160),
+    pages: list(args.pages, 8, 40),
+    features: list(args.features, 8, 80),
+    language: str(args.language, 10) || 'en',
+    credits: pricing.siteBuild,
     state: 'draft',
   };
 }
@@ -317,8 +367,28 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
       if (!card.prompt) return { response: { error: kind === 'voice' ? 'Write the script first.' : 'Describe what to make.' } };
       return { response: { shown: true, credits: card.credits, note: 'The card shows the price and a Create button. Say one short sentence; do not claim it is being made.' }, card };
     }
+    case 'plan_site': {
+      const card = normalizeSite(args, ctx.pricing);
+      if (!card.brief) return { response: { error: 'Describe what to build first.' } };
+      return { response: { shown: true, credits: card.credits, note: 'The card shows the plan, the price and a Build button. Say one short sentence; do not claim it is being built.' }, card };
+    }
+    case 'change_site': {
+      const sites = ctx.chatSites ? await ctx.chatSites() : [];
+      if (!sites.length) return { response: { error: 'No website or app has been built in this chat yet. Offer to build one with plan_site.' } };
+      const wanted = str(args.site, 80).toLowerCase();
+      const site = (wanted && sites.find((item) => item.title.toLowerCase().includes(wanted))) || sites[0];
+      const change = str(args.change, 2000);
+      if (!change) return { response: { error: 'Say what to change.' } };
+      const card: SiteCard = {
+        id: randomUUID(), type: 'site', mode: 'change', kind: site.kind === 'app' ? 'app' : 'website', title: site.title, brief: change,
+        style: '', pages: [], features: [], language: '', credits: ctx.pricing.siteEdit, state: 'draft', siteId: site.id,
+      };
+      return { response: { shown: true, credits: card.credits, note: 'The card shows the change, its price and an Apply button. One short sentence.' }, card };
+    }
     case 'estimate_cost': {
-      const kind = str(args.kind, 10);
+      const kind = str(args.kind, 12);
+      if (kind === 'site') return { response: { credits: ctx.pricing.siteBuild } };
+      if (kind === 'site_change') return { response: { credits: ctx.pricing.siteEdit } };
       if (kind === 'image' || kind === 'room') return { response: { credits: ctx.pricing.image } };
       if (kind === 'voice') return { response: { credits: ctx.pricing.voice } };
       const seconds = [8, 15, 30].includes(Number(args.seconds)) ? Number(args.seconds) : 15;

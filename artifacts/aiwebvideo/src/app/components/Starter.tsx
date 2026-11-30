@@ -1,10 +1,10 @@
-import { IconArrowUpRight, IconArticle, IconBag, IconBuilding, IconCup, IconHome, IconImage, IconLink, IconMic2, IconRoom, IconVideo } from '../icons';
+import { IconArrowUpRight, IconArticle, IconBag, IconBuilding, IconCup, IconHome, IconImage, IconLink, IconMic2, IconRoom, IconVideo, IconGlobe, IconPhone } from '../icons';
 import type { Starter, StarterIcon } from '../features';
 import { setDraft } from '../store';
 
 export const STARTER_ICONS: Record<StarterIcon, typeof IconLink> = {
   bag: IconBag, cup: IconCup, article: IconArticle, room: IconRoom, link: IconLink, home: IconHome,
-  building: IconBuilding, image: IconImage, video: IconVideo, voice: IconMic2,
+  building: IconBuilding, image: IconImage, video: IconVideo, voice: IconMic2, globe: IconGlobe, phone: IconPhone,
 };
 
 

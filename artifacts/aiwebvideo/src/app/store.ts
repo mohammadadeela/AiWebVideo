@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { api, ApiError, streamChat, type Attachment, type ChatSummary, type Me, type Message, type StreamEvent } from './api';
-import type { ChatCard, MediaCard, StoryboardCard } from '../../../api-server/src/linklest/cards';
+import { api, ApiError, streamChat, streamSite, type Attachment, type ChatSummary, type Me, type Message, type StreamEvent } from './api';
+import type { ChatCard, MediaCard, SiteCard, StoryboardCard } from '../../../api-server/src/linklest/cards';
 import { t } from './i18n';
 
 /** App state in one small store (no framework): the page subscribes with useStore(selector). */
@@ -25,7 +25,12 @@ export interface Project { id: string; name: string; instructions: string; updat
 
 export interface Connection { id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null }
 
+/** A site being built right now: what the person watches (thinking, each file as it is written, photos). */
+export interface SiteLive { thinking: string; files: Array<{ path: string; bytes: number; done: boolean }>; images: { total: number; done: number }; preview: string | null; text: Record<string, string> }
+
 export interface State {
+  /** Live progress of builds, by card id. */
+  siteLive: Record<string, SiteLive>;
   /** Connected apps (loaded with the account): stores for the product picker, Drive/YouTube/automations for "Send to". */
   connections: Connection[];
   /** Files picked from "My files", on their way into the chat box. */
@@ -57,6 +62,7 @@ export interface State {
 const desktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 900px)').matches;
 
 let state: State = {
+  siteLive: {},
   connections: [],
   attach: [],
   attachVersion: 0,
@@ -515,6 +521,61 @@ export function outOfCredits(needed = 0) {
   openModal({ type: 'upgrade', topup: Boolean(state.me.subscription), ...(shortfall ? { needed: shortfall } : {}) });
 }
 
+function updateLive(cardId: string, change: (live: SiteLive) => SiteLive) {
+  setState((current) => {
+    const live = current.siteLive[cardId] ?? { thinking: '', files: [], images: { total: 0, done: 0 }, preview: null, text: {} };
+    return { siteLive: { ...current.siteLive, [cardId]: change(live) } };
+  });
+}
+
+/** Build a planned website or app, or apply a planned change (the click is the confirmation; price on the button). */
+export async function runSite(messageId: string, card: SiteCard, edits: { brief?: string; style?: string; title?: string } = {}) {
+  if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
+  if ((state.me?.credits ?? 0) < card.credits) {
+    updateMessage(messageId, (message) => ({ cards: [...message.cards.filter((c) => c.type !== 'notice'), { id: `notice-${card.id}`, type: 'notice', kind: 'upgrade', code: 'out_of_credits', credits: state.me?.credits ?? 0, needed: card.credits }] }));
+    outOfCredits(card.credits);
+    return;
+  }
+  replaceCard(messageId, { ...card, ...edits, state: 'building', error: undefined });
+  updateLive(card.id, () => ({ thinking: '', files: [], images: { total: 0, done: 0 }, preview: null, text: {} }));
+  try {
+    await streamSite({ messageId, cardId: card.id, card: edits }, ({ event, data }) => {
+      if (event === 'thinking') updateLive(card.id, (live) => ({ ...live, thinking: (live.thinking + String(data.text ?? '')).slice(-4000) }));
+      else if (event === 'chunk') updateLive(card.id, (live) => ({ ...live, text: { ...live.text, [String(data.path)]: (live.text[String(data.path)] ?? '') + String(data.text ?? '') } }));
+      else if (event === 'file') updateLive(card.id, (live) => ({ ...live, files: [...live.files.filter((file) => file.path !== data.path), { path: String(data.path), bytes: 0, done: false }] }));
+      else if (event === 'progress') updateLive(card.id, (live) => ({ ...live, files: live.files.map((file) => (file.path === data.path ? { ...file, bytes: Number(data.bytes) } : file)) }));
+      else if (event === 'filedone') updateLive(card.id, (live) => ({ ...live, files: live.files.map((file) => (file.path === data.path ? { ...file, bytes: Number(data.bytes), done: true } : file)) }));
+      else if (event === 'images') updateLive(card.id, (live) => ({ ...live, images: { total: Number(data.count), done: 0 } }));
+      else if (event === 'image') updateLive(card.id, (live) => ({ ...live, images: { ...live.images, done: live.images.done + 1 } }));
+      else if (event === 'credits') setState((current) => (current.me ? { me: { ...current.me, credits: Number(data.credits) } } : {}));
+      else if (event === 'done' || event === 'error') {
+        if (data.card) replaceCard(messageId, data.card as SiteCard);
+        if (typeof data.credits === 'number') setState((current) => (current.me ? { me: { ...current.me, credits: Number(data.credits) } } : {}));
+        if (event === 'done' && typeof data.preview === 'string') updateLive(card.id, (live) => ({ ...live, preview: String(data.preview) }));
+        if (event === 'error') toast(String(data.message ?? t('errGeneric')));
+      }
+    });
+  } catch (error) {
+    const code = error instanceof ApiError ? error.code : 'NETWORK';
+    // The connection dropped mid-build: the build goes on on the server, so wait for its result.
+    if (code === 'NETWORK' && state.chatId) { toast(t('siteStillBuilding')); pollSite(state.chatId, messageId, card.id); return; }
+    replaceCard(messageId, { ...card, state: 'draft' });
+    if (code === 'INSUFFICIENT_CREDITS') outOfCredits(card.credits);
+    else toast(error instanceof ApiError && error.message && error.message !== 'error' && code !== 'NETWORK' ? error.message : t(code === 'NETWORK' ? 'errNetwork' : 'errGeneric'));
+  }
+}
+
+/** Re-read the chat until a build that lost its connection is finished (up to 12 minutes). */
+function pollSite(chatId: string, messageId: string, cardId: string, tries = 0) {
+  if (tries > 72) return;
+  setTimeout(async () => {
+    const data = await api.chat(chatId).catch(() => null);
+    const card = data?.messages.find((message) => message.id === messageId)?.cards.find((item) => item.id === cardId);
+    if (card && card.type === 'site' && card.state !== 'building') { replaceCard(messageId, card); return; }
+    pollSite(chatId, messageId, cardId, tries + 1);
+  }, 10_000);
+}
+
 /** Create an image, room redesign or voiceover from its card (the click is the confirmation; price on the button). */
 export async function createMedia(messageId: string, card: MediaCard, edits: { prompt?: string; style?: string }) {
   if (!state.me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
@@ -595,6 +656,7 @@ function resumeRenders(messages: Message[]) {
   for (const message of messages) {
     for (const card of message.cards ?? []) {
       if (card.type === 'storyboard' && card.state === 'rendering') pollRender(message.id, card.id);
+      if (card.type === 'site' && card.state === 'building' && state.chatId) pollSite(state.chatId, message.id, card.id);
     }
   }
 }

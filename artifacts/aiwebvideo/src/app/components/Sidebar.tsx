@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark } from './Logo';
 import { Menu, MenuItem, useMenu } from './Menu';
-import { IconFolder, IconGallery, IconImage, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconSparkle, IconVideo } from '../icons';
+import { IconFolder, IconGallery, IconGlobe, IconImage, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconSparkle, IconVideo } from '../icons';
 import { t, useT } from '../i18n';
-import { CREATE_IMAGE_PROMPT, CREATE_VIDEO_PROMPT } from '../features';
+import { CREATE_IMAGE_PROMPT, CREATE_VIDEO_PROMPT, BUILD_SITE_PROMPT } from '../features';
 import { api, type ChatSummary } from '../api';
 import { deleteChat, loadChats, loadProjects, newChat, openChat, openModal, openPage, openProject, pinChat, renameChat, shareChat, startWith, toast, toggleSidebar, useStore } from '../store';
 
@@ -166,6 +166,7 @@ export function Sidebar() {
           </div>
           <button className="nav-item" onClick={() => startWith(CREATE_IMAGE_PROMPT)}><IconImage size={18} />{t('createImage')}</button>
           <button className="nav-item" onClick={() => startWith(CREATE_VIDEO_PROMPT)}><IconVideo size={18} />{t('createVideo')}</button>
+          <button className="nav-item" onClick={() => startWith(BUILD_SITE_PROMPT)}><IconGlobe size={18} />{t('buildSite')}</button>
           <button className="nav-item" aria-current={page === 'examples' ? 'page' : undefined} onClick={() => openPage('examples')}><IconGallery size={18} />{t('examples')}</button>
           <button className="nav-item" aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => openPage('projects')}><IconFolder size={18} />{t('projects')}</button>
           <button className="nav-item" aria-current={page === 'connectors' ? 'page' : undefined} onClick={() => openPage('connectors')}><IconPlug size={18} />{t('connectors')}</button>

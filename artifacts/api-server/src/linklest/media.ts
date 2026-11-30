@@ -45,7 +45,7 @@ export function imageInstruction(card: Pick<MediaCard, 'kind' | 'prompt' | 'styl
 }
 
 /** One image from the image model: an instruction, up to three reference photos, a frame shape. */
-export async function generateImage(instruction: string, references: Reference[], format: string): Promise<{ data: Buffer; model: string; costUsd: number }> {
+export async function generateImage(instruction: string, references: Reference[], format: string, size: '1K' | '2K' = '2K'): Promise<{ data: Buffer; model: string; costUsd: number }> {
   const model = modelFor('image');
   const input: Array<{ type: 'image'; data: string; mime_type: string } | { type: 'text'; text: string }> = references.slice(0, 3).map((reference) => ({
     type: 'image' as const,
@@ -56,11 +56,12 @@ export async function generateImage(instruction: string, references: Reference[]
   const output = await ai().interactions.create({
     model,
     input,
-    response_format: { type: 'image', aspect_ratio: format, image_size: '2K' },
+    response_format: { type: 'image', aspect_ratio: format, image_size: size },
   } as never) as unknown as { output_image?: { data?: string } };
   const data = output.output_image?.data;
   if (!data) throw new Error('The image model returned no image.');
-  return { data: Buffer.from(data, 'base64'), model, costUsd: imageCostUsd(model, references.slice(0, 3).length, instruction.length) };
+  const cost = imageCostUsd(model, references.slice(0, 3).length, instruction.length);
+  return { data: Buffer.from(data, 'base64'), model, costUsd: size === '1K' ? cost * 0.75 : cost };
 }
 
 export async function makeImage(chatId: string, card: MediaCard, references: Reference[]): Promise<MadeMedia> {

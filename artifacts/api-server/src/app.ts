@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
 import router from './routes/index.js';
+import { publishedSites } from './routes/linklest-sites.js';
 import { logger } from './lib/logger.js';
 import { BASELINE_CSP, buildCsp } from './lib/csp.js';
 import {
@@ -105,6 +106,8 @@ app.use((req, _res, next) => {
 
 // Routes
 app.use('/api', router);
+// Published websites and apps people built (/s/<slug>/), served in a sandbox.
+app.use('/s', publishedSites);
 
 app.get('/robots.txt', (_req, res) => {
   res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400').type('text/plain').send(buildRobotsTxt(publicUrl));

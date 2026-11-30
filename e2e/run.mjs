@@ -208,6 +208,27 @@ test('Examples: a gallery in the sidebar; open one and start your own from it', 
   assert.deepEqual(errors, []);
 });
 
+test('websites: a plan with its price, a live build you can watch, then preview, code and versions', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }), '/c/11111111-1111-4111-8111-111111111111');
+  const draft = page.locator('.site--draft').first();
+  await draft.waitFor();
+  assert.match(await draft.innerText(), /Lucerne Shoes[\s\S]*Cart and checkout[\s\S]*Build · 800 credits/);
+  const ready = page.locator('.site--ready').first();
+  await ready.locator('.site-frame iframe').waitFor();
+  assert.equal(await ready.locator('.site-frame iframe').getAttribute('sandbox'), 'allow-scripts allow-forms allow-popups allow-modals allow-downloads', 'the preview never shares Linklest\'s origin');
+  await ready.locator('.site-devices button[title="Phone"]').click();
+  assert.equal(await ready.locator('.site-frame--phone').count(), 1);
+  await ready.locator('.site-tabs button:has-text("Code")').click();
+  await ready.locator('.site-code pre').waitFor();
+  assert.match(await ready.locator('.site-code__files').innerText(), /index\.html[\s\S]*app\.js[\s\S]*styles\.css/);
+  assert.match(await ready.locator('.site-versions').innerText(), /Version 2[\s\S]*Version 1/);
+  await draft.locator('.card__foot .btn--primary').click();
+  await page.waitForSelector('.site--building .site-files li');
+  await page.waitForSelector('.site--building iframe[srcdoc]');
+  await page.waitForSelector('.site-ready', { timeout: 8000 });
+  assert.deepEqual(errors, []);
+});
+
 test('signing in closes the window at once and removes the sign-up card', async () => {
   const { page } = await open(await site());
   await page.getByRole('button', { name: 'Log in' }).click();

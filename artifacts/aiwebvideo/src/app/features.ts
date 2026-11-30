@@ -4,12 +4,12 @@
  * Prompts that end with ": " wait for the person's link; "I will attach" prompts wait for a photo or drawing.
  */
 
-export type StarterIcon = 'bag' | 'cup' | 'article' | 'room' | 'link' | 'home' | 'building' | 'image' | 'video' | 'voice';
+export type StarterIcon = 'bag' | 'cup' | 'article' | 'room' | 'link' | 'home' | 'building' | 'image' | 'video' | 'voice' | 'globe' | 'phone';
 
 export interface Starter { icon: StarterIcon; title: string; from: string; meta: string; prompt: string }
 
 export interface Feature {
-  id: 'video' | 'product' | 'interior' | 'architecture' | 'realestate' | 'voice';
+  id: 'video' | 'product' | 'interior' | 'architecture' | 'realestate' | 'voice' | 'sites';
   icon: StarterIcon;
   name: string;
   title: string;
@@ -96,6 +96,21 @@ export const FEATURES: Feature[] = [
     ],
   },
   {
+    id: 'sites',
+    icon: 'globe',
+    name: 'Websites & apps',
+    title: 'Describe it. Get a beautiful website or app.',
+    body: 'A complete, working website or mobile app from a few words: design, copy, photos, animation and code. Watch it being built, try it live on computer and phone, change anything by asking, then publish or download the code.',
+    steps: ['Say what you want to build', 'Check the plan and its price', 'Watch it being built and try it live', 'Ask for changes, publish or download'],
+    prompt: 'Build me a website for ',
+    starters: [
+      { icon: 'globe', title: 'Store website', from: 'for your shop', meta: 'Website', prompt: 'Build me a beautiful online store website for my shoe shop, with products, cart and checkout.' },
+      { icon: 'phone', title: 'Mobile app', from: 'for bookings', meta: 'App', prompt: 'Build me a mobile app for booking appointments at my barber shop.' },
+      { icon: 'globe', title: 'Landing page', from: 'from your link', meta: 'Website', prompt: 'Build a landing page for this product: ' },
+      { icon: 'globe', title: 'Portfolio', from: 'with 3D and motion', meta: 'Website', prompt: 'Build me a portfolio website with 3D and smooth animations for a designer.' },
+    ],
+  },
+  {
     id: 'voice',
     icon: 'voice',
     name: 'Voice & copy',
@@ -122,3 +137,4 @@ export const FOR_YOU: Starter[] = [
 
 export const CREATE_IMAGE_PROMPT = 'Create an image: ';
 export const CREATE_VIDEO_PROMPT = 'Make a 15-second video from this link: ';
+export const BUILD_SITE_PROMPT = 'Build me a website for ';

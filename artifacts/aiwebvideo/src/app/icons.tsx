@@ -42,6 +42,12 @@ export const IconRoom = (p: IconProps) => <Icon {...p}><path d="M5 11V8a3 3 0 0 
 export const IconLink = (p: IconProps) => <Icon {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Icon>;
 export const IconHome = (p: IconProps) => <Icon {...p}><path d="M4 11 12 4l8 7" /><path d="M6 9.5V19a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9.5" /><path d="M10 20v-5h4v5" /></Icon>;
 export const IconArrowUpRight = (p: IconProps) => <Icon {...p}><path d="M7 17 17 7" /><path d="M8 7h9v9" /></Icon>;
+export const IconGlobe = (p: IconProps) => <Icon {...p}><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17" /><path d="M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5S9.6 5.8 12 3.5Z" /></Icon>;
+export const IconPhone = (p: IconProps) => <Icon {...p}><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M10.5 18.5h3" /></Icon>;
+export const IconTablet = (p: IconProps) => <Icon {...p}><rect x="4.5" y="3" width="15" height="18" rx="2.5" /><path d="M10.5 18h3" /></Icon>;
+export const IconMonitor = (p: IconProps) => <Icon {...p}><rect x="2.5" y="4" width="19" height="12.5" rx="2" /><path d="M8.5 20.5h7" /><path d="M12 16.5v4" /></Icon>;
+export const IconCode = (p: IconProps) => <Icon {...p}><path d="m8.5 8-4 4 4 4" /><path d="m15.5 8 4 4-4 4" /><path d="m13.5 5-3 14" /></Icon>;
+export const IconRocket = (p: IconProps) => <Icon {...p}><path d="M5.5 15.5c-1.5 1.2-2 3.8-2 5 1.2 0 3.8-.5 5-2" /><path d="M14.5 4.5c2.8-1.2 5-1 5-1s.2 2.2-1 5c-1.4 3.2-5 6.3-8 7.8l-2.8-2.8c1.5-3 4.6-6.6 7.8-8Z" /><path d="M9 10.5 5.5 10l2-3h4" /><path d="m13.5 15 .5 3.5 3-2v-4" /><circle cx="15.5" cy="8.5" r="1.3" /></Icon>;
 export const IconGallery = (p: IconProps) => <Icon {...p}><rect x="3.5" y="3.5" width="7.5" height="10" rx="2" /><rect x="13" y="3.5" width="7.5" height="6" rx="2" /><rect x="13" y="11.5" width="7.5" height="9" rx="2" /><rect x="3.5" y="15.5" width="7.5" height="5" rx="2" /></Icon>;
 export const IconBolt = (p: IconProps) => <Icon {...p}><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12l1-8z" /></Icon>;
 export const IconLock = (p: IconProps) => <Icon {...p}><rect x="5" y="11" width="14" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Icon>;

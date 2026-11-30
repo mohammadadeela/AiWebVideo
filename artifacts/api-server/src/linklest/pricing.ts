@@ -22,6 +22,9 @@ export interface LinklestPricing {
   /** Generations (Phase 4 tools). */
   image: number;
   voice: number;
+  /** A whole website or app (strongest model + up to 4 photos), and one change to it. */
+  siteBuild: number;
+  siteEdit: number;
   /** Extra credits, in percent, on an account's first purchase. 0 = off (the default since Nov 2026). */
   firstPurchaseBonus: number;
   /** Invite friends: credits for each of the two people when the invited friend makes a first purchase. 0 = off (default). */
@@ -38,6 +41,8 @@ export const DEFAULT_PRICING: LinklestPricing = {
   guestLinkReads: 2,
   image: 80,
   voice: 20,
+  siteBuild: 800,
+  siteEdit: 500,
   // Owner, Nov 2026: plans and top-ups only, no other offers.
   firstPurchaseBonus: 0,
   referralReward: 0,
@@ -52,6 +57,8 @@ const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
   guestLinkReads: [0, 20],
   image: [0, 5000],
   voice: [0, 5000],
+  siteBuild: [0, 20000],
+  siteEdit: [0, 20000],
   firstPurchaseBonus: [0, 100],
   referralReward: [0, 5000],
 };

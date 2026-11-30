@@ -21,6 +21,7 @@ import linklestRouter from './linklest.js';
 import linklestProjectsRouter from './linklest-projects.js';
 import linklestConnectorsRouter from './linklest-connectors.js';
 import linklestShowcaseRouter from './linklest-showcase.js';
+import linklestSitesRouter from './linklest-sites.js';
 import * as path from 'path';
 import * as fs from 'fs';
 import { Readable } from 'node:stream';
@@ -146,6 +147,7 @@ router.use(linklestRouter);
 router.use(linklestProjectsRouter);
 router.use(linklestConnectorsRouter);
 router.use(linklestShowcaseRouter);
+router.use(linklestSitesRouter);
 
 router.use((req, res, next) => {
   if (req.path.startsWith('/admin') || req.path.startsWith('/growth')) {

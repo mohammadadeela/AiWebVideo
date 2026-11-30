@@ -5,6 +5,7 @@ import { t, useT, type Key } from '../i18n';
 import { checkout, createMedia, createVideo, getState, openModal, send, shareChat, toast, useStore } from '../store';
 import { api, type Catalog } from '../api';
 import { SendTo } from './Connect';
+import { SiteView } from './Site';
 
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { /* ignore */ }
@@ -275,6 +276,7 @@ export function Card({ card, messageId, readOnly = false }: { card: ChatCard; me
     case 'storyboard': return <StoryboardView card={card} messageId={messageId} readOnly={readOnly} />;
     case 'video': return <VideoView card={card} readOnly={readOnly} />;
     case 'media': return <MediaView card={card} messageId={messageId} readOnly={readOnly} />;
+    case 'site': return <SiteView card={card} messageId={messageId} readOnly={readOnly} />;
     case 'notice': return readOnly ? null : <NoticeView card={card} />;
     default: return null;
   }

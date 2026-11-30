@@ -108,7 +108,32 @@ export interface MediaCard {
   error?: string;
 }
 
-export type ChatCard = LinkCard | HooksCard | ScriptCard | StoryboardCard | VideoCard | NoticeCard | MediaCard;
+/**
+ * A website or app: planned by the AI as a draft with a fixed price, built only when the person presses Build.
+ * 'change' cards apply a described change to a site already built in this chat (a new version).
+ */
+export interface SiteCard {
+  id: string;
+  type: 'site';
+  mode: 'build' | 'change';
+  kind: 'website' | 'app';
+  title: string;
+  /** What to build, or the change to make (editable before Build). */
+  brief: string;
+  style: string;
+  pages: string[];
+  features: string[];
+  language: string;
+  credits: number;
+  state: 'draft' | 'building' | 'ready' | 'failed';
+  siteId?: string;
+  version?: number;
+  files?: string[];
+  notes?: string;
+  error?: string;
+}
+
+export type ChatCard = LinkCard | HooksCard | ScriptCard | StoryboardCard | VideoCard | NoticeCard | MediaCard | SiteCard;
 
 /** Server-sent events of one chat turn, in the order they can arrive. */
 export type ChatEvent =

@@ -10,6 +10,8 @@ export interface Prices {
   voice: number;
   linkRead: number;
   freeDaily: number;
+  siteBuild?: number;
+  siteEdit?: number;
   video: Record<string, number>;
 }
 
@@ -113,6 +115,9 @@ export const api = {
   deleteAllChats: () => request<{ ok: boolean; deleted: number }>('/api/account/delete-chats', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }),
   connectorRequests: () => request<{ requested: string[] }>('/api/connectors/requests'),
   files: () => request<{ files: Array<{ name: string; type: string; url: string; kind: 'upload' | 'made'; chatId: string; chatTitle: string; at: string }> }>('/api/account/files'),
+  site: (id: string, version?: number) => request<SiteInfo>(`/api/sites/${id}${version ? `?version=${version}` : ''}`),
+  siteRestore: (id: string, version: number) => request<{ ok: boolean; version: number; preview: string }>(`/api/sites/${id}/restore`, { method: 'POST', body: JSON.stringify({ version }) }),
+  sitePublish: (id: string, on: boolean) => request<{ ok: boolean; url: string | null }>(`/api/sites/${id}/publish`, { method: 'POST', body: JSON.stringify({ on }) }),
   connectors: () => request<{ providers: Array<{ id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null }>; requested: string[] }>('/api/connectors'),
   connectShopify: (shop: string, token: string) => request<{ ok: boolean; label: string }>('/api/connectors/shopify', { method: 'POST', body: JSON.stringify({ shop, token }) }),
   connectWoo: (url: string, key: string, secret: string) => request<{ ok: boolean; label: string }>('/api/connectors/woocommerce', { method: 'POST', body: JSON.stringify({ url, key, secret }) }),
@@ -206,6 +211,59 @@ export async function streamChat(
     }
   } catch (error) {
     if ((error as Error).name !== 'AbortError') throw new ApiError(0, 'NETWORK', 'network');
+  }
+}
+
+export interface SiteInfo {
+  site: { id: string; title: string; kind: string; version: number; published: string | null; publishedVersion: number | null };
+  version: number;
+  files: Record<string, string>;
+  assets: string[];
+  notes: string;
+  preview: string;
+  versions: Array<{ version: number; request: string; at: string }>;
+}
+
+/** Build a planned site (or apply a planned change), streamed: thinking, files as they are written, photos, done. */
+export async function streamSite(body: { messageId: string; cardId: string; card?: { brief?: string; style?: string; title?: string } }, onEvent: (event: StreamEvent) => void): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch('/api/sites/run', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'network');
+  }
+  if (!response.ok || !response.body) {
+    const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(response.status, String(payload.code ?? 'ERROR'), String(payload.error ?? 'error'));
+  }
+  // Already built (a second tab or a double tap): the card comes back as plain JSON.
+  if (!/event-stream/.test(response.headers.get('Content-Type') ?? '')) {
+    const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    onEvent({ event: 'done', data: payload });
+    return;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let boundary = buffer.indexOf('\n\n');
+      while (boundary !== -1) {
+        const parsed = parseEvent(buffer.slice(0, boundary));
+        buffer = buffer.slice(boundary + 2);
+        if (parsed) onEvent(parsed);
+        boundary = buffer.indexOf('\n\n');
+      }
+    }
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'network');
   }
 }
 

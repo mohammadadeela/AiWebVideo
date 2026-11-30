@@ -124,6 +124,16 @@ export function FeatureVisual({ id }: { id: Feature['id'] }) {
           <Shot {...P('estate-bedroom', 'Bedroom')} ratio="16 / 9" />
         </div>
       );
+    case 'sites':
+      return (
+        <div className="sc sc--sites">
+          <div className="sc-browser">
+            <div className="site-frame__bar"><i /><i /><i /><span>lucerne-shoes.linklest.site</span></div>
+            <Shot {...P('estate-living', 'Your website')} ratio="16 / 10" />
+          </div>
+          <div className="sc-phone sc-phone--small"><Shot {...P('product-photo', 'Your app')} ratio="9 / 16" /></div>
+        </div>
+      );
     case 'voice':
       return (
         <div className="sc sc--voice">
