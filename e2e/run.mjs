@@ -203,6 +203,7 @@ test('Examples: a gallery in the sidebar; open one and start your own from it', 
   await page.waitForSelector('.ex-view');
   await page.locator('.ex-view .btn--primary').click();
   await page.waitForSelector('.ex-view', { state: 'detached' });
+  await page.waitForFunction(() => (document.querySelector('.composer textarea'))?.value.includes('Redesign'), null, { timeout: 5000 }).catch(() => undefined);
   assert.match(await page.locator('.composer textarea').inputValue(), /Redesign my room in this style: Japandi living room/);
   assert.deepEqual(errors, []);
 });
