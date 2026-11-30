@@ -1,7 +1,7 @@
 # UX spec (Linklest one page)
 
 Status: **Live** = in the Phase 2 build · **P3/P4/P5** = phase that ships it. Events are sent to `/api/events`
-(wired in P4 with the A/B flags). Every label is in `src/app/i18n.ts` (EN + AR); every icon is an own SVG.
+(wired in P4 with the A/B flags). Every label is in `src/app/i18n.ts` (English only: one worldwide site); every icon is an own SVG.
 
 Shared states for every button: default · hover (surface tint) · focus (2 px accent ring, `:focus-visible`) · pressed
 (scale .98) · disabled (40% ink, no pointer) · loading (spinner replaces icon, label kept for screen readers).
@@ -31,7 +31,7 @@ Touch targets ≥ 44 px on mobile. Errors: one short sentence + one action, as a
 | Copy | Copies the answer text; icon turns to a check for 1.5 s | Live |
 | Regenerate | Last answer only; re-runs at the same price ("Regenerate · 1 credit" tooltip) | Live |
 | 👍 / 👎 | Toggle; 👎 shows three one-tap reasons (Wrong · Not helpful · Too long); saved for admin | Live |
-| Suggestion chips | 2–3 next steps from the model ("Make it 15 s", "Arabic voiceover"); click sends it | Live |
+| Suggestion chips | 2–3 next steps from the model ("Make it 15 s", "Add a voiceover"); click sends it | Live |
 | Edit my message | Pencil on hover → edit in place → resend (branches from there) | P3 |
 | Continue | Shown when a stream was cut by the network | P3 |
 | Share | In the chat menu (sidebar), makes a read-only `/share/:id` link | Live |
@@ -62,7 +62,7 @@ Touch targets ≥ 44 px on mobile. Errors: one short sentence + one action, as a
 | Chat menu | Rename (inline), Pin, Share, Delete (confirm dialog) | Enter/Esc | Live |
 | Credits meter | "N credits" (signed in) / "N free messages left" (visitor) | — | Live |
 | Upgrade | Opens the upgrade modal (the only place besides the money moments) | — | Live |
-| Account menu | Settings, Billing (upgrade modal), Invite friends, Language, Help, Log out | — | Live |
+| Account menu | Settings, Billing, Invite friends, Help, Log out | — | Live |
 | Collapse | Hides the sidebar; on mobile it is a drawer behind the menu button | — | Live |
 
 ## Modals
@@ -73,7 +73,7 @@ All: centred on desktop, bottom sheet on mobile, focus trapped, Esc and backdrop
 | --- | --- | --- |
 | Sign up / Log in | Google · email → 6-digit code; the chat continues where it was | Live |
 | Upgrade | First-purchase bonus line (when eligible), Free vs Pro (≤ 5 rows), 3 top-ups with "+N bonus", 3 FAQ; prices from `/api/plans` = the PayPal total, fee included; PayPal in 2 clicks; monthly/annual toggle | Live (annual: owner decision §4) |
-| Settings | Account, Language EN/AR, Theme light/dark/system, Help, legal links, version (commit) | Live (export / delete account P4) |
+| Settings | Account, Theme dark (default)/light/system, Help, legal links, version (commit) | Live (export / delete account P4) |
 | Billing | Plan, credits history, invoices, buy credits, Cancel in one click | P4 |
 | Invite friends | Mark, "You both get N credits when a friend makes their first purchase.", the link with Copy, Share (phones), "N joined with your link" | Live |
 | Welcome after payment | "Welcome to Pro" / "Credits added", the new balance (waits up to 30 s for the verified payment), "Start creating" | Live |
@@ -81,6 +81,7 @@ All: centred on desktop, bottom sheet on mobile, focus trapped, Esc and backdrop
 
 ## Empty state
 
-Logo mark, tagline (≤ 6 words), composer, 4 idea cards (what you paste → what you get): "Shoe store → TikTok ad",
-"Café page → Reel", "Article → Explainer", "Room photo → Redesign". Signed out: **Log in** and **Sign up free** top right. On SEO entry
+Logo mark, tagline (≤ 6 words) and 4 idea cards (what you paste → what you get): "Shoe store → TikTok ad",
+"Café page → Reel", "Article → Explainer", "Room photo → Redesign". The message box is docked at the bottom, exactly
+where it stays during the chat (it never moves). Signed out: **Log in** and **Sign up free** top right. On SEO entry
 URLs the first chip is the page's own example. Nothing else above the fold (≤ 12 words). Live.
