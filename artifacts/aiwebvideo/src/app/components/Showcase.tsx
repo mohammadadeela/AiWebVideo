@@ -36,7 +36,7 @@ function Shot({ src, caption, ratio, made = false, style }: { src?: string; capt
 function BeforeAfter({ before, after }: { before?: string; after?: string }) {
   const [split, setSplit] = useState(50);
   return (
-    <div className="compare" style={{ ['--split' as string]: `${split}%` }}>
+    <div className="compare" style={{ '--split': `${split}%` } as CSSProperties}>
       <Shot src={before} caption="Before" ratio="4 / 3" />
       <div className="compare__after"><Shot src={after} caption="After · Japandi" ratio="4 / 3" made /></div>
       <span className="compare__line" aria-hidden />

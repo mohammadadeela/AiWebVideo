@@ -135,7 +135,7 @@ export const api = {
   savedCards: () => request<{ methods: Array<{ id: string; brand: string; lastDigits: string; expiry: string | null }> }>('/api/paypal-card/methods'),
   removeCard: (id: string) => request<{ deleted: true }>(`/api/paypal-card/methods/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** Card payments with a saved card, or a new card the customer chose to keep. */
-  topupOrderWith: (plan: string, options: { source: 'card' | 'saved_card' | 'paypal'; paymentMethodId?: string; saveCard?: boolean }) => request<CardOrder & { payerActionRequired?: boolean; payerActionUrl?: string | null }>('/api/paypal-card/orders', { method: 'POST', body: JSON.stringify({ plan, ...options }) }),
+  topupOrderWith: (plan: string, options: { source: 'card' | 'saved_card' | 'paypal' | 'google_pay'; paymentMethodId?: string; saveCard?: boolean }) => request<CardOrder & { payerActionRequired?: boolean; payerActionUrl?: string | null }>('/api/paypal-card/orders', { method: 'POST', body: JSON.stringify({ plan, ...options }) }),
   planCardOrderWith: (plan: string, options: { source: 'card' | 'saved_card'; paymentMethodId?: string }) => request<CardOrder & { payerActionRequired?: boolean; payerActionUrl?: string | null }>('/api/paypal-card/subscription-orders', { method: 'POST', body: JSON.stringify({ plan, ...options }) }),
   resumeSubscription: (id: string) => request<{ ok: boolean }>(`/api/paypal/subscriptions/${id}/resume`, { method: 'POST', body: '{}' }),
   confirmSubscription: (subscriptionId: string) => request<{ ok: boolean; active: boolean; plan: string }>('/api/paypal/subscriptions/confirm', { method: 'POST', body: JSON.stringify({ subscriptionId }) }),

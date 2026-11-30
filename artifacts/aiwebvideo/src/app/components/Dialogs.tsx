@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Modal } from './Modal';
 import { Mark } from './Logo';
 import { IconBolt, IconCheck, IconLock, IconRetry } from '../icons';
@@ -62,7 +62,7 @@ export function PlanCards({ catalog }: { catalog: Catalog | null }) {
           <Price value={plan.price} />
           <div className="plan__credits"><strong>{plan.credits.toLocaleString('en-US')}</strong> {t('creditsEveryMonth')}</div>
           <div className="plan__meter" role="img" aria-label={t('usageVsFree', { n: plan.usageVsFree })}>
-            <span style={{ ['--fill' as string]: `${Math.max(6, Math.round((plan.credits / most) * 100))}%` }} />
+            <span style={{ '--fill': `${Math.max(6, Math.round((plan.credits / most) * 100))}%` } as CSSProperties} />
           </div>
           <div className="plan__usage">{t('usageVsFree', { n: plan.usageVsFree })}</div>
           <button className={`btn btn--block plan__cta ${plan.current ? 'btn--ghost' : plan.popular ? 'btn--primary' : 'btn--line'}`} disabled={plan.current || !plan.available} onClick={() => void checkout(plan.id)}>
