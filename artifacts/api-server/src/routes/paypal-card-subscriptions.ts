@@ -13,7 +13,7 @@ import {
   sendSubscriptionPaymentFailedEmail,
 } from '../lib/mailer.js';
 import { CREDIT_DISPLAY_MULTIPLIER } from '../lib/growth-offers.js';
-import { PLAN_IDS, PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, assertNoActivePlan, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment } from './paypal.js';
+import { PLAN_IDS, PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, assertCanSubscribe, currentPlanOf, retireOtherPlans, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment } from './paypal.js';
 import { validateEmbeddedCompletedOrder } from './paypal-card-settlement.js';
 import { BRAND } from '../lib/brand.js';
 
@@ -428,6 +428,9 @@ async function finalizeInitialSubscription(userId: string, orderId: string) {
       plan: product.plan,
       reason: `Started ${product.name} card subscription ${orderId}`,
     });
+    // An upgrade: the previous plan stops renewing (it keeps its paid month).
+    const started = await query<{ id: string }>("SELECT id FROM subscriptions WHERE user_id=$1 AND last_provider_order_id=$2 LIMIT 1", [userId, orderId]);
+    await retireOtherPlans(userId, { localId: started.rows[0]?.id ?? null }).catch((error) => logger.warn({ err: error, userId }, 'old plan not retired yet'));
     await billingNotification(`receipt:managed-sub:${orderId}`, userId, 'subscription_initial', (email) =>
       sendSubscriptionStartedEmail({
         to: email,
@@ -457,7 +460,7 @@ paypalCardSubscriptionRouter.post('/subscription-orders', requireAuth, async (re
     }
     await ensureManagedSubscriptionSchema();
     const input = createSchema.parse(req.body);
-    await assertNoActivePlan(req.user!.id);
+    await assertCanSubscribe(req.user!.id, input.plan);
     const product = PRODUCTS[input.plan] as SubscriptionProduct;
     if (input.expectedAmountUsd !== undefined && Math.abs(input.expectedAmountUsd - product.amountUsd) > 0.005) {
       throw new AppError('The subscription price changed. Review the current price and try again.', 409, 'PRICE_CHANGED');
@@ -599,6 +602,26 @@ paypalManagedSubscriptionRouter.post('/subscriptions/:id/cancel', requireAuth, a
         periodEnd: subscription.current_period_end?.toISOString().slice(0, 10) ?? null,
       }),
     );
+    res.json({ ok: true });
+  } catch (error) { sendError(res, error); }
+});
+
+/** Turn auto-renew back on for a card plan that was cancelled but has not ended yet (same card, same price). */
+paypalManagedSubscriptionRouter.post('/subscriptions/:id/resume', requireAuth, async (req, res) => {
+  try {
+    await ensureManagedSubscriptionSchema();
+    const id = z.string().uuid().parse(req.params.id);
+    const current = await currentPlanOf(req.user!.id);
+    if (current && current.autoRenew && current.id !== id) throw new AppError('Another plan is already renewing.', 409, 'ALREADY_SUBSCRIBED');
+    const updated = await query(
+      `UPDATE subscriptions SET auto_renew=true,status='active',provider_status='ACTIVE',updated_at=NOW()
+        WHERE id=$1 AND user_id=$2 AND billing_source='paypal_card' AND payment_method_id IS NOT NULL
+          AND current_period_end > NOW()`,
+      [id, req.user!.id],
+    );
+    if (!updated.rowCount) {
+      throw new AppError('This plan cannot be turned back on. Choose a plan again when it ends.', 409, 'CANNOT_RESUME');
+    }
     res.json({ ok: true });
   } catch (error) { sendError(res, error); }
 });

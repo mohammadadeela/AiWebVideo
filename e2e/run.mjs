@@ -83,7 +83,7 @@ test('phones: nothing wider than the screen at 320 and 390 px', async () => {
   }
 });
 
-test('plans: three monthly plans with real PayPal totals, one most popular, no countdown; checkout opens in the page', async () => {
+test('plans: three monthly plans with real PayPal totals, no video counts, no countdown; checkout opens complete', async () => {
   const { page, errors } = await open(await site({ signedIn: true }));
   await page.locator('.meter .btn').click();
   await page.waitForSelector('.plan:has-text("$24.99")');
@@ -92,25 +92,46 @@ test('plans: three monthly plans with real PayPal totals, one most popular, no c
   assert.match(text, /\$49\.99/);
   assert.match(text, /Most popular/);
   assert.match(text, /7,000 credits/);
-  assert.doesNotMatch(text, /expires|left only|hurry|countdown|first purchase/i);
+  assert.doesNotMatch(text, /videos?\b.*≈|≈ \d+ videos?|messages ·|expires|left only|hurry|countdown|first purchase/i);
+  assert.doesNotMatch(text, /Add credits now/, 'free accounts are not offered top-ups');
   await page.locator('.plan--popular .btn').click();
-  await page.waitForSelector('.checkout');
-  assert.match(await page.locator('.checkout').innerText(), /7,000 credits/);
-  assert.match(page.url(), /^http:\/\/127\.0\.0\.1|localhost/, 'still on the site, never sent to a PayPal page');
-  await page.waitForSelector('.checkout__error');
-  assert.match(await page.locator('.checkout__error').innerText(), /Nothing was charged/);
+  // The window appears only when the payment fields are in place.
+  await page.waitForSelector('.modal-backdrop:not(.modal-backdrop--preparing) .co');
+  assert.equal(await page.locator('[data-fake-field="1234 1234 1234 1234"]').count(), 1, 'card number field is ready when the window shows');
+  assert.match(await page.locator('.co__summary').innerText(), /7,000/);
+  assert.match(await page.locator('.co__buy').innerText(), /Subscribe · \$24\.99\/mo/);
+  assert.match(page.url(), /^http:\/\/127\.0\.0\.1/, 'still on the site, never sent to a PayPal page');
+  await page.locator('.co__buy').click();
+  await page.waitForSelector('.co__done');
+  await page.waitForSelector('.thanks');
   assert.deepEqual(errors, []);
 });
 
-test('out of credits: the card names the gap and recommends the top-up that covers it', async () => {
-  const { page } = await open(await site({ signedIn: true, credits: 600 }), '/c/11111111-1111-4111-8111-111111111111');
+test('members: the current plan shows, bigger plans say Upgrade, and out of credits offers the covering top-up', async () => {
+  const { page } = await open(await site({ signedIn: true, credits: 600, pro: true }), '/c/11111111-1111-4111-8111-111111111111');
+  assert.match(await page.locator('.meter').innerText(), /Plus/i);
   await page.locator('.card__foot .btn--primary').first().click();
   await page.waitForSelector('.notice .btn--primary:has-text("credits ·")');
   assert.match(await page.locator('.notice').innerText(), /You need 1,200 more credits/);
   assert.match(await page.locator('.notice .btn--primary').innerText(), /Get 2,000 credits · \$9\.99/);
+  assert.match(await page.locator('.notice').innerText(), /Upgrade plan/);
   await page.locator('.notice .btn--primary').click();
-  await page.waitForSelector('.checkout');
-  assert.match(await page.locator('.checkout').innerText(), /One-time payment/);
+  await page.waitForSelector('.modal-backdrop:not(.modal-backdrop--preparing) .co');
+  assert.match(await page.locator('.co').innerText(), /VISA|Visa/, 'the saved card is offered');
+  assert.match(await page.locator('.co__buy').innerText(), /Pay \$9\.99/);
+  await page.locator('.checkout__back, .modal__close').first().click().catch(() => undefined);
+  await page.goto(page.url());
+  await page.locator('.meter .btn').click();
+  await page.waitForSelector('.plan-banner');
+  assert.match(await page.locator('.plan-banner').innerText(), /You are on Plus/);
+  assert.match(await page.locator('.plan--popular .btn').innerText(), /Upgrade to Pro/);
+});
+
+test('free accounts that run out are asked to choose a plan, not to buy credits', async () => {
+  const { page } = await open(await site({ signedIn: true, credits: 600 }), '/c/11111111-1111-4111-8111-111111111111');
+  await page.locator('.card__foot .btn--primary').first().click();
+  await page.waitForSelector('.notice .btn--primary:has-text("Choose a plan")');
+  assert.doesNotMatch(await page.locator('.notice').innerText(), /Get [\d,]+ credits/);
 });
 
 test('signing in closes the window at once and removes the sign-up card', async () => {

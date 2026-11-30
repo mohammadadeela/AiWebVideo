@@ -227,7 +227,8 @@ test('billing: plan, credits and payments in one modal; cancel is one honest ste
   const dialogs = read('src/app/components/Dialogs.tsx');
   assert.match(dialogs, /export function BillingModal/);
   assert.match(dialogs, /api\.cancelSubscription\(active\.id\)/);
-  assert.match(dialogs, /t\('cancelConfirm', \{ d: end \}\)/);
+  assert.match(dialogs, /t\('autoRenewOffConfirm', \{ d: end \}\)/);
+  assert.match(dialogs, /role="switch"/, 'auto-renew is one switch');
   const i18n = read('src/app/i18n.ts');
   assert.match(i18n, /cancelConfirm: 'Cancel your plan\? You keep it and your credits until \{d\}\.'/);
   assert.doesNotMatch(i18n, /are you sure you want to lose|you will lose|we'll miss you/i, 'no guilt copy');

@@ -14,7 +14,8 @@ import { sendVerificationCodeEmail, sendWelcomeEmail } from '../lib/mailer.js';
 import { STARTER_CREDITS_DISPLAY } from '../lib/growth-offers.js';
 import { settleGrowthCredits } from './growth.js';
 import { BRAND, publicSiteUrl } from '../lib/brand.js';
-import { chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
+import { UNITS_PER_INTERNAL, chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
+import { PLAN_IDS, PRODUCTS, currentPlanOf } from './paypal.js';
 import { getPricing, messagePrice, turnBudgetUsd, type ChatMode } from '../linklest/pricing.js';
 import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday } from '../linklest/guest.js';
 import { runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
@@ -82,7 +83,8 @@ router.get('/me', tryAuth, async (req, res) => {
       await settleReferralRewards(req.user.id).catch((error) => logger.warn({ error }, 'invite rewards not settled'));
       const guestId = readGuest(req);
       if (guestId) await claimGuestChats(guestId, req.user.id).catch(() => 0);
-      const [credits, usage, bonus] = await Promise.all([getVisibleCredits(req.user.id), usageToday([accountKey(req.user.id)]), firstPurchaseBonusFor(req.user.id)]);
+      const [credits, usage, bonus, plan] = await Promise.all([getVisibleCredits(req.user.id), usageToday([accountKey(req.user.id)]), firstPurchaseBonusFor(req.user.id), currentPlanOf(req.user.id)]);
+      const planProduct = plan ? (PRODUCTS as Record<string, { name: string; credits: number }>)[plan.plan] : null;
       res.json({
         user: { id: req.user.id, email: req.user.email, plan: req.user.plan, isAdmin: req.user.isAdmin },
         credits,
@@ -90,6 +92,14 @@ router.get('/me', tryAuth, async (req, res) => {
         starterCredits: STARTER_CREDITS_DISPLAY,
         firstPurchaseBonus: bonus,
         referralReward: pricing.referralReward,
+        // The plan this account is on now (renewing, or cancelled but still inside its paid month).
+        subscription: plan ? {
+          id: plan.plan,
+          name: (PLAN_IDS as readonly string[]).includes(plan.plan) ? planProduct?.name ?? 'Plan' : plan.plan === 'agency' ? 'Agency' : 'Pro',
+          credits: (planProduct?.credits ?? 0) * UNITS_PER_INTERNAL,
+          autoRenew: plan.autoRenew,
+          periodEnd: plan.periodEnd,
+        } : null,
         prices,
       });
       return;

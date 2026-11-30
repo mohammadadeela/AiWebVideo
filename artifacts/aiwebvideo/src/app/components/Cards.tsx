@@ -234,21 +234,28 @@ function NoticeView({ card }: { card: NoticeCard }) {
     );
   }
   if (card.kind === 'upgrade') {
-    // Out of credits: the smallest top-up that covers what is missing is the one-click answer (top-ups exist for
-    // exactly this moment); plans are one quiet link away. The work stays saved; after paying the person is right here.
+    // Out of credits. Members: the top-up that covers what is missing, or a bigger plan. Everyone else: choose a plan
+    // (credits come with a plan). The work stays saved; after paying the person is right here.
     const shortfall = Math.max(0, (card.needed ?? 0) - (card.credits ?? me?.credits ?? 0));
-    const pack = plans?.topups.find((item) => item.credits >= shortfall) ?? plans?.topups[plans.topups.length - 1] ?? null;
+    const member = Boolean(plans?.member);
+    const pack = member ? plans?.topups.find((item) => item.credits >= shortfall) ?? plans?.topups[plans.topups.length - 1] ?? null : null;
     return (
       <div className="card notice">
         <div className="notice__text">
           <div className="notice__title">{shortfall > 0 ? t('needMore', { n: shortfall.toLocaleString('en-US') }) : t('outTitle')}</div>
-          <div className="notice__body">{t('outBody')}</div>
+          <div className="notice__body">{member ? t('outBodyMember') : t('outBodyFree')}</div>
         </div>
         <div className="notice__actions">
-          <button className="btn btn--primary" disabled={!pack || busy} onClick={async () => { if (!pack) return; setBusy(true); await checkout(pack.id); setBusy(false); }}>
-            {pack ? t('getCreditsFor', { n: pack.credits.toLocaleString('en-US'), price: `$${pack.price}` }) : t('buyCredits')}
-          </button>
-          <button className="btn btn--ghost" onClick={() => openModal({ type: 'upgrade' })}>{t('seePlans')}</button>
+          {member ? (
+            <>
+              <button className="btn btn--primary" disabled={!pack || busy} onClick={async () => { if (!pack) return; setBusy(true); await checkout(pack.id); setBusy(false); }}>
+                {pack ? t('getCreditsFor', { n: pack.credits.toLocaleString('en-US'), price: `$${pack.price}` }) : t('buyCredits')}
+              </button>
+              <button className="btn btn--ghost" onClick={() => openModal({ type: 'upgrade' })}>{t('upgradePlan')}</button>
+            </>
+          ) : (
+            <button className="btn btn--primary" disabled={!plans} onClick={() => openModal({ type: 'upgrade' })}>{t('choosePlan')}</button>
+          )}
           <button className="link notice__more" onClick={() => setHidden(true)}>{t('notNow')}</button>
         </div>
       </div>

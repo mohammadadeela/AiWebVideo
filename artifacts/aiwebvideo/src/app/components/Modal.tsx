@@ -3,7 +3,7 @@ import { IconClose } from '../icons';
 import { t } from '../i18n';
 
 /** One modal style for everything (a bottom sheet on phones). Esc and the backdrop close it; focus stays inside. */
-export function Modal({ onClose, children, wide = false, label }: { onClose: () => void; children: ReactNode; wide?: boolean; label: string }) {
+export function Modal({ onClose, children, wide = false, label, className = '', preparing }: { onClose: () => void; children: ReactNode; wide?: boolean; label: string; className?: string; preparing?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -31,8 +31,10 @@ export function Modal({ onClose, children, wide = false, label }: { onClose: () 
     };
   }, [onClose]);
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={ref} className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={label}>
+    <div className={`modal-backdrop${preparing ? ' modal-backdrop--preparing' : ''}`} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      {/* While something essential loads (the payment fields), only a small status shows; the window appears complete. */}
+      {preparing && <div className="modal-preparing" role="status">{preparing}</div>}
+      <div ref={ref} className={`modal ${wide ? 'modal--wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={label} aria-hidden={preparing ? true : undefined}>
         <button className="icon-btn modal__close" onClick={onClose} aria-label={t('close')}><IconClose /></button>
         {children}
       </div>

@@ -12,10 +12,10 @@ import { normalizeMedia, normalizeStoryboard, videoPrice } from '../linklest/too
 import { chatLinkImages, chatPhotos, claimDraftCard, findOwnedMessage, touchChat, updateCard, appendCard } from '../linklest/store.js';
 import { readPage, PageReadError } from '../linklest/page-reader.js';
 import { readPublicUrl } from '../lib/external-reference.js';
-import { PLAN_IDS, PRODUCTS, TOPUP_IDS, checkoutTotalUsd, type PlanId, type TopupId } from './paypal.js';
+import { PLAN_IDS, PRODUCTS, TOPUP_IDS, checkoutTotalUsd, currentPlanOf, isUpgrade, type PlanId, type TopupId } from './paypal.js';
 import type { MediaCard, StoryboardCard, VideoCard } from '../linklest/cards.js';
 import { makeImage, makeVoice, type Reference } from '../linklest/media.js';
-import { DEFAULT_PRICING, getPricing } from '../linklest/pricing.js';
+import { getPricing } from '../linklest/pricing.js';
 import { signAssetTree } from '../lib/asset-access.js';
 import { query as dbQuery } from '../lib/pool.js';
 
@@ -370,57 +370,69 @@ router.get('/chat/render/:messageId/:cardId', requireAuth, async (req, res) => {
 export interface CatalogPlan {
   id: PlanId;
   name: string;
+  tagline: string;
   /** What the customer pays each month, payment fee included. */
   price: number;
   credits: number;
-  /** About how many 15-second videos with voice the credits make. */
-  videos: number;
-  /** About how many Fast messages the credits pay for. */
-  messages: number;
   popular: boolean;
+  /** This account is on it now. */
   current: boolean;
+  /** It can be chosen now: no plan yet, or a bigger plan than the current one. */
+  available: boolean;
+  points: string[];
 }
 
-export interface CatalogTopup { id: TopupId; price: number; credits: number; videos: number }
+export interface CatalogTopup { id: TopupId; price: number; credits: number }
 
-const PLAN_POINTS: Record<PlanId, string[]> = {
-  lk_plus: ['Every tool: videos, images, voice', 'Fast and Pro AI', 'Credits renew monthly'],
-  lk_pro: ['Everything in Plus', '2.8× the credits of Plus', 'Best for weekly posting'],
-  lk_max: ['Everything in Pro', '6× the credits of Plus', 'Lowest price per credit'],
+const PLAN_COPY: Record<PlanId, { tagline: string; points: string[] }> = {
+  lk_plus: { tagline: 'For trying ideas every week', points: ['Videos, images and voiceovers', 'Fast and Pro AI', 'Projects for each brand', 'Credits renew every month'] },
+  lk_pro: { tagline: 'For brands that post often', points: ['Everything in Plus', '2.8× the credits of Plus', 'Lower price per credit', 'Extra credits when you run out'] },
+  lk_max: { tagline: 'For agencies and teams', points: ['Everything in Pro', '6× the credits of Plus', 'Lowest price per credit', 'Extra credits when you run out'] },
 };
 
-/** The plans and top-ups, straight from the products PayPal charges and grants (no copy of prices in the browser). */
-export function catalog(currentPlan: string | null) {
-  const perVideo = videoPrice(15, true);
+/** The plans and top-ups for this account, straight from the products PayPal charges and grants. */
+export function catalog(current: { plan: string; autoRenew: boolean; periodEnd: Date | null } | null) {
   const visible = (internal: number) => internal * UNITS_PER_INTERNAL;
+  const renewing = current && current.autoRenew ? current.plan : null;
   const plans: CatalogPlan[] = PLAN_IDS.map((id) => ({
     id,
     name: PRODUCTS[id].name,
+    tagline: PLAN_COPY[id].tagline,
     price: checkoutTotalUsd(PRODUCTS[id].amountUsd),
     credits: visible(PRODUCTS[id].credits),
-    videos: Math.max(1, Math.floor(visible(PRODUCTS[id].credits) / perVideo)),
-    messages: Math.floor(visible(PRODUCTS[id].credits) / DEFAULT_PRICING.chatFast),
     popular: id === 'lk_pro',
-    current: currentPlan === id,
+    current: current?.plan === id,
+    available: !renewing || (renewing !== id && isUpgrade(renewing, id)),
+    points: PLAN_COPY[id].points,
   }));
   const topups: CatalogTopup[] = TOPUP_IDS.map((id) => ({
     id,
     price: checkoutTotalUsd(PRODUCTS[id].amountUsd),
     credits: visible(PRODUCTS[id].credits),
-    videos: Math.floor(visible(PRODUCTS[id].credits) / perVideo),
   }));
+  const currentProduct = current ? (PRODUCTS as Record<string, { name: string; amountUsd: number; credits: number; mode: string }>)[current.plan] : null;
   return {
-    plans: plans.map((plan) => ({ ...plan, points: PLAN_POINTS[plan.id] })),
+    plans,
     topups,
-    /** Someone on a plan bought before Nov 2026 keeps it until they change it. */
-    legacyPlan: Boolean(currentPlan && currentPlan !== 'free' && !(PLAN_IDS as readonly string[]).includes(currentPlan)),
+    /** Top-ups are for members (someone on a plan). */
+    member: Boolean(current),
+    currentPlan: current && currentProduct ? {
+      id: current.plan,
+      name: (PLAN_IDS as readonly string[]).includes(current.plan) ? currentProduct.name : current.plan === 'agency' ? 'Agency' : 'Pro',
+      price: checkoutTotalUsd(currentProduct.amountUsd),
+      credits: visible(currentProduct.credits),
+      autoRenew: current.autoRenew,
+      periodEnd: current.periodEnd,
+      legacy: !(PLAN_IDS as readonly string[]).includes(current.plan),
+    } : null,
   };
 }
 
 router.get('/plans', tryAuth, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json(catalog(req.user?.plan ?? null));
+    const current = req.user ? await currentPlanOf(req.user.id) : null;
+    res.json(catalog(current));
   } catch (error) {
     sendError(res, error);
   }

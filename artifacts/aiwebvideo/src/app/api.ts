@@ -23,13 +23,16 @@ export interface Me {
   firstPurchaseBonus?: number;
   /** Credits each person gets when an invited friend buys (0 = invites are off). */
   referralReward?: number;
+  /** The plan this account is on now (renewing, or cancelled but still inside its paid month). */
+  subscription?: { id: string; name: string; credits: number; autoRenew: boolean; periodEnd: string | null } | null;
   prices: Prices;
 }
 
 /** The catalog (from the products PayPal charges): prices include the payment fee. */
-export interface CatalogPlan { id: string; name: string; price: number; credits: number; videos: number; messages: number; popular: boolean; current: boolean; points: string[] }
-export interface CatalogTopup { id: string; price: number; credits: number; videos: number }
-export interface Catalog { plans: CatalogPlan[]; topups: CatalogTopup[]; legacyPlan: boolean }
+export interface CatalogPlan { id: string; name: string; tagline: string; price: number; credits: number; popular: boolean; current: boolean; available: boolean; points: string[] }
+export interface CatalogTopup { id: string; price: number; credits: number }
+export interface CurrentPlanInfo { id: string; name: string; price: number; credits: number; autoRenew: boolean; periodEnd: string | null; legacy: boolean }
+export interface Catalog { plans: CatalogPlan[]; topups: CatalogTopup[]; member: boolean; currentPlan: CurrentPlanInfo | null }
 /** @deprecated name kept for older imports */
 export type Plans = Catalog;
 
@@ -119,8 +122,14 @@ export const api = {
   capturePlanCardOrder: (orderId: string) => request<CaptureResult>(`/api/paypal-card/subscription-orders/${encodeURIComponent(orderId)}/capture`, { method: 'POST', body: '{}' }),
   /** Monthly plan approved in the PayPal button: the server creates the subscription and returns its id. */
   planSubscription: (plan: string) => request<{ subscriptionId: string }>('/api/paypal/checkout', { method: 'POST', body: JSON.stringify({ plan }) }),
+  savedCards: () => request<{ methods: Array<{ id: string; brand: string; lastDigits: string; expiry: string | null }> }>('/api/paypal-card/methods'),
+  removeCard: (id: string) => request<{ deleted: true }>(`/api/paypal-card/methods/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** Card payments with a saved card, or a new card the customer chose to keep. */
+  topupOrderWith: (plan: string, options: { source: 'card' | 'saved_card' | 'paypal'; paymentMethodId?: string; saveCard?: boolean }) => request<CardOrder & { payerActionRequired?: boolean; payerActionUrl?: string | null }>('/api/paypal-card/orders', { method: 'POST', body: JSON.stringify({ plan, ...options }) }),
+  planCardOrderWith: (plan: string, options: { source: 'card' | 'saved_card'; paymentMethodId?: string }) => request<CardOrder & { payerActionRequired?: boolean; payerActionUrl?: string | null }>('/api/paypal-card/subscription-orders', { method: 'POST', body: JSON.stringify({ plan, ...options }) }),
+  resumeSubscription: (id: string) => request<{ ok: boolean }>(`/api/paypal/subscriptions/${id}/resume`, { method: 'POST', body: '{}' }),
   confirmSubscription: (subscriptionId: string) => request<{ ok: boolean; active: boolean; plan: string }>('/api/paypal/subscriptions/confirm', { method: 'POST', body: JSON.stringify({ subscriptionId }) }),
-  subscriptions: () => request<{ subscriptions: Array<{ id: string; plan: string; status: string; autoRenew: boolean; currentPeriodEnd: string | null }> }>('/api/paypal/subscriptions'),
+  subscriptions: () => request<{ subscriptions: Array<{ id: string; plan: string; status: string; autoRenew: boolean; currentPeriodEnd: string | null; source?: 'card' | 'paypal'; card?: { brand: string; lastDigits: string } | null }> }>('/api/paypal/subscriptions'),
   billingHistory: () => request<{ payments: Array<{ id: string; kind: string; amountUsd: number; creditsGranted: number; status: string; createdAt: string }> }>('/api/paypal/billing-history'),
   cancelSubscription: (id: string) => request<{ ok: boolean }>(`/api/paypal/subscriptions/${id}/cancel`, { method: 'POST', body: '{}' }),
   referral: () => request<{ code: string; link: string; reward: number; joined: number; rewarded: number }>('/api/referral'),

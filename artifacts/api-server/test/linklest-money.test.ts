@@ -148,7 +148,7 @@ test('no countdowns and no extra offers: plans and top-ups only, with honest wor
   assert.equal(DEFAULT_PRICING.firstPurchaseBonus, 0);
   assert.equal(DEFAULT_PRICING.referralReward, 0);
   const { catalog } = await import('../src/routes/linklest-render.js');
-  assert.deepEqual(Object.keys(catalog(null)).sort(), ['legacyPlan', 'plans', 'topups']);
+  assert.deepEqual(Object.keys(catalog(null)).sort(), ['currentPlan', 'member', 'plans', 'topups']);
   const dialogs = source('../../aiwebvideo/src/app/components/Dialogs.tsx');
   assert.doesNotMatch(dialogs + source('../../aiwebvideo/src/app/i18n.ts') + source('../../aiwebvideo/src/app/components/Checkout.tsx'), /countdown|only \d+ left|hurry|limited time/i);
 });

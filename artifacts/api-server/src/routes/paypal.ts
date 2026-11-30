@@ -50,16 +50,78 @@ export const PRODUCTS = {
   lk_topup_l: { ...BILLING_CREDIT_PRODUCTS.lk_topup_l, mode: 'payment', amountUsd: 18.75, name: '4,500 Credits' },
 } as const;
 
-/**
- * One monthly plan per account: a second subscription would bill twice. Someone who wants another plan cancels the
- * current one in Billing (it stays until the period ends) and then picks the new one.
- */
-export async function assertNoActivePlan(userId: string): Promise<void> {
-  const { rows } = await query<{ count: number }>(
-    "SELECT COUNT(*)::int AS count FROM subscriptions WHERE user_id=$1 AND status='active' AND auto_renew=true",
+export interface CurrentPlan { id: string; plan: string; paypalSubscriptionId: string | null; source: string; autoRenew: boolean; periodEnd: Date | null }
+
+/** The plan this account is on now: renewing, or cancelled but still inside the paid month. */
+export async function currentPlanOf(userId: string): Promise<CurrentPlan | null> {
+  const { rows } = await query<{ id: string; plan: string; paypal_subscription_id: string | null; billing_source: string | null; auto_renew: boolean; current_period_end: Date | null }>(
+    `SELECT id, plan, paypal_subscription_id, billing_source, auto_renew, current_period_end FROM subscriptions
+      WHERE user_id = $1 AND (
+        (status = 'active' AND (current_period_end IS NULL OR current_period_end > NOW() - INTERVAL '3 days'))
+        OR (status = 'cancelled' AND current_period_end > NOW()))
+      ORDER BY (status = 'active' AND auto_renew) DESC, updated_at DESC LIMIT 1`,
     [userId],
-  );
-  if ((rows[0]?.count ?? 0) > 0) throw new AppError('You already have a monthly plan. Cancel it in Billing before choosing another.', 409, 'ALREADY_SUBSCRIBED');
+  ).catch(() => ({ rows: [] as never[] }));
+  const row = rows[0];
+  return row ? { id: row.id, plan: row.plan, paypalSubscriptionId: row.paypal_subscription_id, source: row.billing_source ?? 'paypal_subscription', autoRenew: row.auto_renew, periodEnd: row.current_period_end } : null;
+}
+
+/** Monthly credits of a plan (internal), for comparing plans; unknown plans count as 0. */
+function planCredits(plan: string): number {
+  const product = (PRODUCTS as Record<string, { credits: number; mode: string }>)[plan];
+  return product && product.mode === 'subscription' ? product.credits : 0;
+}
+
+/** True when moving from `current` to `target` is an upgrade (more credits), or the current plan is from before Nov 2026. */
+export function isUpgrade(current: string, target: string): boolean {
+  if (!(PLAN_IDS as readonly string[]).includes(current)) return true;
+  return planCredits(target) > planCredits(current);
+}
+
+/**
+ * One monthly plan per account, and a plan can only be changed upwards. A new plan starts today with its full credits;
+ * the previous plan then stops renewing automatically (retireOtherPlans), so nobody is ever billed twice a month.
+ */
+export async function assertCanSubscribe(userId: string, target: string): Promise<void> {
+  const current = await currentPlanOf(userId);
+  if (!current || !current.autoRenew) return;
+  if (current.plan === target) throw new AppError('You are already on this plan.', 409, 'ALREADY_SUBSCRIBED');
+  if (!isUpgrade(current.plan, target)) throw new AppError('You can move to a bigger plan, or buy credits when yours run out.', 409, 'ALREADY_SUBSCRIBED');
+}
+
+/** @deprecated kept for callers that only need the old rule */
+export async function assertNoActivePlan(userId: string, target = ''): Promise<void> {
+  await assertCanSubscribe(userId, target);
+}
+
+/** Top-ups are for members: someone on a plan whose credits ran out. Everyone else chooses a plan first. */
+export async function assertCanTopUp(userId: string): Promise<void> {
+  if (!(await currentPlanOf(userId))) throw new AppError('Credits are added to a plan. Choose a plan first.', 403, 'PLAN_REQUIRED');
+}
+
+/**
+ * After a new plan is active, every other renewing plan of the account stops renewing (it keeps its paid month and
+ * the credits it already gave). Safe to call more than once.
+ */
+export async function retireOtherPlans(userId: string, keep: { paypalSubscriptionId?: string | null; localId?: string | null }): Promise<number> {
+  const { rows } = await query<{ id: string; paypal_subscription_id: string | null; billing_source: string | null }>(
+    `SELECT id, paypal_subscription_id, billing_source FROM subscriptions
+      WHERE user_id = $1 AND status = 'active' AND auto_renew = true
+        AND ($2::text IS NULL OR paypal_subscription_id IS DISTINCT FROM $2)
+        AND ($3::uuid IS NULL OR id <> $3)`,
+    [userId, keep.paypalSubscriptionId ?? null, keep.localId ?? null],
+  ).catch(() => ({ rows: [] as never[] }));
+  let retired = 0;
+  for (const row of rows) {
+    if (row.billing_source !== 'paypal_card' && row.paypal_subscription_id) {
+      await paypalFetch(`/v1/billing/subscriptions/${encodeURIComponent(row.paypal_subscription_id)}/cancel`, { method: 'POST', body: { reason: 'Moved to a bigger plan' } })
+        .catch((error) => logger.warn({ err: error, subscriptionId: row.paypal_subscription_id }, '[paypal] old plan cancel needs a retry'));
+    }
+    await query("UPDATE subscriptions SET auto_renew=false,status='cancelled',provider_status='CANCELLED',updated_at=NOW() WHERE id=$1 AND user_id=$2", [row.id, userId]);
+    retired += 1;
+  }
+  if (retired) logger.info({ userId, retired }, '[paypal] previous plan stops renewing after an upgrade');
+  return retired;
 }
 
 /** What can be bought today. Everything else in PRODUCTS exists only for existing subscribers and payment history. */
@@ -494,7 +556,7 @@ router.post('/checkout', requireAuth, async (req, res) => {
     const runtime = await ensureRuntimeSettings();
 
     if (product.mode === 'subscription') {
-      await assertNoActivePlan(req.user!.id);
+      await assertCanSubscribe(req.user!.id, plan);
       const data = await paypalFetch('/v1/billing/subscriptions', {
         method: 'POST',
         idempotencyKey: `subscription-${req.user!.id}-${plan}-${randomUUID()}`,
@@ -516,6 +578,7 @@ router.post('/checkout', requireAuth, async (req, res) => {
       return;
     }
 
+    await assertCanTopUp(req.user!.id);
     const growth = WELCOME_OFFER_PRODUCTS.has(plan)
       ? await settleGrowthCredits(req.user!.id).catch(() => null)
       : null;
@@ -629,6 +692,7 @@ router.post('/subscriptions/confirm', requireAuth, async (req, res) => {
          provider_status=EXCLUDED.provider_status, updated_at=NOW()`,
       [req.user!.id, subscriptionId, matched.product.plan, active ? 'active' : providerStatus.toLowerCase(), active, dates.start, dates.end, providerStatus],
     );
+    if (active) await retireOtherPlans(req.user!.id, { paypalSubscriptionId: subscriptionId });
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({ ok: true, active, plan: matched.id });
   } catch (error) { sendError(res, error); }
@@ -636,14 +700,23 @@ router.post('/subscriptions/confirm', requireAuth, async (req, res) => {
 
 router.get('/subscriptions', requireAuth, async (req, res) => {
   try {
-    const { rows } = await query<{ id: string; plan: string; status: string; auto_renew: boolean; current_period_start: Date | null; current_period_end: Date | null; last_payment_failed_at: Date | null }>(
-      `SELECT id,plan,status,auto_renew,current_period_start,current_period_end,last_payment_failed_at FROM subscriptions
-       WHERE user_id=$1 ORDER BY (status='active') DESC,updated_at DESC LIMIT 20`, [req.user!.id],
-    );
+    const { rows } = await query<{ id: string; plan: string; status: string; auto_renew: boolean; current_period_start: Date | null; current_period_end: Date | null; last_payment_failed_at: Date | null; billing_source: string | null; brand: string | null; last_digits: string | null }>(
+      `SELECT s.id,s.plan,s.status,s.auto_renew,s.current_period_start,s.current_period_end,s.last_payment_failed_at,s.billing_source,
+              m.brand,m.last_digits
+         FROM subscriptions s LEFT JOIN paypal_saved_payment_methods m ON m.id = s.payment_method_id AND m.user_id = s.user_id
+        WHERE s.user_id=$1 ORDER BY (s.status='active') DESC,s.updated_at DESC LIMIT 20`, [req.user!.id],
+    ).catch(async () => query<{ id: string; plan: string; status: string; auto_renew: boolean; current_period_start: Date | null; current_period_end: Date | null; last_payment_failed_at: Date | null; billing_source: string | null; brand: string | null; last_digits: string | null }>(
+      // Before the saved-card tables exist (fresh install): the same list without the card.
+      `SELECT id,plan,status,auto_renew,current_period_start,current_period_end,last_payment_failed_at,NULL::text AS billing_source,NULL::text AS brand,NULL::text AS last_digits
+         FROM subscriptions WHERE user_id=$1 ORDER BY (status='active') DESC,updated_at DESC LIMIT 20`, [req.user!.id],
+    ));
     res.json({ subscriptions: rows.map((item) => ({
       id: item.id, plan: item.plan, status: item.status, autoRenew: item.auto_renew,
       currentPeriodStart: item.current_period_start, currentPeriodEnd: item.current_period_end,
       lastPaymentFailedAt: item.last_payment_failed_at,
+      // 'paypal_card': renewed by this server from a saved card (can be resumed); otherwise a PayPal subscription.
+      source: item.billing_source === 'paypal_card' ? 'card' : 'paypal',
+      card: item.last_digits ? { brand: item.brand ?? 'CARD', lastDigits: item.last_digits } : null,
     })) });
   } catch (error) { sendError(res, error); }
 });
@@ -923,6 +996,7 @@ router.post('/webhook', async (req, res) => {
              updated_at=NOW()`,
           [userId, subscriptionId, matched.product.plan, active ? 'active' : providerStatus.toLowerCase(), active, dates.start, dates.end, providerStatus],
         );
+        if (active) await retireOtherPlans(userId, { paypalSubscriptionId: subscriptionId });
         return;
       }
 

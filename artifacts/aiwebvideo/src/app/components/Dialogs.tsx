@@ -7,6 +7,7 @@ import { api, type Catalog } from '../api';
 import { checkout, closeModal, loadChats, loadMe, logout, newChat, openModal, openPage, toast, useStore } from '../store';
 import { legalDocs } from '../../../../api-server/src/linklest/legal';
 import { BRAND } from '../../lib/brand';
+import { expiryText, prewarmCheckout } from './Checkout';
 
 /* ------------------------------------------------------------------------------------------------------------ */
 /* Plans: three monthly plans, one marked "Most popular". Top-ups show when credits are low (or were asked for).   */
@@ -24,69 +25,110 @@ export function planName(plan: string | null | undefined): string {
   }
 }
 
+function longDate(value: string | null | undefined): string {
+  if (!value) return '';
+  try { return new Date(value).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }); } catch { return ''; }
+}
+
+/** The three plans as cards, aware of the account's current plan (current, upgrade, or smaller). */
+export function PlanCards({ catalog }: { catalog: Catalog | null }) {
+  useT();
+  const member = Boolean(catalog?.currentPlan?.autoRenew);
+  return (
+    <div className="plans plans--3">
+      {(catalog?.plans ?? []).map((plan) => (
+        <div key={plan.id} className={`plan${plan.popular ? ' plan--popular' : ''}${plan.current ? ' plan--current' : ''}`}>
+          {plan.current ? <span className="plan__ribbon plan__ribbon--current">{t('yourPlan')}</span> : plan.popular && <span className="plan__ribbon">{t('mostPopular')}</span>}
+          <div className="plan__name">{plan.name}</div>
+          <div className="plan__tagline">{plan.tagline}</div>
+          <div className="plan__price">${plan.price}<small>{t('perMonth')}</small></div>
+          <div className="plan__credits">{t('credits', { n: plan.credits.toLocaleString('en-US') })}<small>{t('everyMonthShort')}</small></div>
+          <ul>{plan.points.map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}</ul>
+          <button className={`btn btn--block ${plan.current ? 'btn--ghost' : plan.popular ? 'btn--primary' : 'btn--line'}`} disabled={plan.current || !plan.available} onClick={() => void checkout(plan.id)}>
+            {plan.current ? t('currentPlan') : !plan.available ? t('smallerPlan') : member ? t('upgradeTo', { name: plan.name }) : t('getPlan', { name: plan.name })}
+          </button>
+        </div>
+      ))}
+      {!catalog && [0, 1, 2].map((key) => <div key={key} className="plan plan--skeleton" />)}
+    </div>
+  );
+}
+
+/** Extra credits for members whose plan credits ran out. */
+export function TopupCards({ catalog }: { catalog: Catalog | null }) {
+  useT();
+  return (
+    <div className="packs">
+      {(catalog?.topups ?? []).map((pack, index) => (
+        <button key={pack.id} className={`pack${index === 1 ? ' pack--best' : ''}`} onClick={() => void checkout(pack.id)}>
+          <span className="pack__credits">{pack.credits.toLocaleString('en-US')}</span>
+          <span className="pack__label">{t('credits', { n: '' }).trim()}</span>
+          <strong className="pack__price">${pack.price}</strong>
+          <span className="pack__buy">{t('buy')}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function CurrentPlanBanner({ catalog }: { catalog: Catalog | null }) {
+  useT();
+  const current = catalog?.currentPlan;
+  if (!current) return null;
+  return (
+    <div className="plan-banner">
+      <span className="plan-banner__icon"><Mark size={22} tile /></span>
+      <div className="plan-banner__text">
+        <strong>{t('onPlan', { name: current.name })}</strong>
+        <span>{t('credits', { n: current.credits.toLocaleString('en-US') })}{t('everyMonthShort')} · {current.autoRenew ? t('renewsOn', { d: longDate(current.periodEnd) }) : t('endsOn', { d: longDate(current.periodEnd) })}</span>
+      </div>
+      <button className="link" onClick={() => openModal({ type: 'settings', tab: 'billing' })}>{t('manage')}</button>
+    </div>
+  );
+}
+
 export function UpgradeModal({ topup = false }: { topup?: boolean }) {
   useT();
   const me = useStore((s) => s.me);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   useEffect(() => {
     api.plans().then(setCatalog).catch(() => setCatalog(null));
-  }, []);
-  const low = (me?.credits ?? 0) < (me?.prices.video[15] ?? 0);
-  const [showTopups, setShowTopups] = useState(topup);
-  const onPlan = Boolean(me?.user && me.user.plan !== 'free');
-  const buy = (id: string) => { void checkout(id); };
-
+    if (me?.user) prewarmCheckout();
+  }, [me?.user?.id]);
+  const member = Boolean(catalog?.member);
   return (
     <Modal onClose={closeModal} wide label={t('plansTitle')}>
       <div className="plans-head">
-        <h2 className="modal__title">{showTopups ? t('topUpTitle') : t('plansTitle')}</h2>
-        <p className="modal__sub">{showTopups ? t('topUpSub') : t('plansSub')}</p>
+        <h2 className="modal__title">{member ? (topup ? t('outOfPlanCredits') : t('upgradeTitle')) : t('plansTitle')}</h2>
+        <p className="modal__sub">{member ? t('memberSub') : t('plansSub')}</p>
       </div>
-      {!showTopups ? (
-        <>
-          <div className="plans plans--3">
-            {(catalog?.plans ?? []).map((plan) => (
-              <div key={plan.id} className={`plan${plan.popular ? ' plan--popular' : ''}${plan.current ? ' plan--current' : ''}`}>
-                {plan.popular && <span className="plan__ribbon">{t('mostPopular')}</span>}
-                <div className="plan__name">{plan.name}</div>
-                <div className="plan__price">${plan.price}<small>{t('perMonth')}</small></div>
-                <div className="plan__credits">{t('credits', { n: plan.credits.toLocaleString('en-US') })}<small>{t('everyMonthShort')}</small></div>
-                <div className="plan__value">{plan.videos === 1 ? t('approxVideo') : t('approxVideos', { n: plan.videos })} · {t('approxMessages', { n: plan.messages.toLocaleString('en-US') })}</div>
-                <ul>{plan.points.map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}</ul>
-                <button className={`btn btn--block ${plan.popular ? 'btn--primary' : 'btn--line'}`} disabled={plan.current || (onPlan && !plan.current)} onClick={() => buy(plan.id)}>
-                  {plan.current ? t('currentPlan') : t('getPlan', { name: plan.name })}
-                </button>
-              </div>
-            ))}
-            {!catalog && [0, 1, 2].map((key) => <div key={key} className="plan plan--skeleton" />)}
-          </div>
-          {onPlan && !catalog?.plans.some((plan) => plan.current) && <p className="plans-note">{t('legacyPlanNote', { name: planName(me?.user?.plan) })}</p>}
-          {onPlan && <p className="plans-note">{t('switchPlanNote')} <button className="link" onClick={() => openModal({ type: 'billing' })}>{t('billing')}</button></p>}
-          {(low || topup) && (
-            <button className="plans-topup" onClick={() => setShowTopups(true)}>
-              <span><strong>{t('outShort')}</strong> {t('topUpLine', { price: catalog ? `$${catalog.topups[0]?.price}` : '' })}</span>
-              <span aria-hidden="true">→</span>
-            </button>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="packs">
-            {(catalog?.topups ?? []).map((pack, index) => (
-              <button key={pack.id} className={`pack${index === 1 ? ' pack--best' : ''}`} onClick={() => buy(pack.id)}>
-                <span className="pack__credits">{pack.credits.toLocaleString('en-US')}</span>
-                <span className="pack__label">{t('credits', { n: '' }).trim()}</span>
-                <strong className="pack__price">${pack.price}</strong>
-                <span className="pack__videos">{pack.videos >= 1 ? (pack.videos === 1 ? t('approxVideo') : t('approxVideos', { n: pack.videos })) : t('forMessages')}</span>
-              </button>
-            ))}
-          </div>
-          <p className="plans-note">{t('topUpVsPlan')} <button className="link" onClick={() => setShowTopups(false)}>{t('seePlans')}</button></p>
-        </>
+      <CurrentPlanBanner catalog={catalog} />
+      {member && topup && (
+        <section className="plans-section">
+          <div className="section-label">{t('buyCreditsNow')}</div>
+          <TopupCards catalog={catalog} />
+        </section>
       )}
+      <section className="plans-section">
+        {member && topup && <div className="section-label">{t('orUpgrade')}</div>}
+        <PlanCards catalog={catalog} />
+      </section>
+      {member && !topup && (
+        <section className="plans-section">
+          <div className="section-label">{t('buyCreditsNow')}</div>
+          <p className="plans-note">{t('topUpVsPlan')}</p>
+          <TopupCards catalog={catalog} />
+        </section>
+      )}
+      <div className="plans-trust">
+        <span><IconCheck size={14} />{t('trustCancel')}</span>
+        <span><IconCheck size={14} />{t('trustSecure')}</span>
+        <span><IconCheck size={14} />{t('trustInstant')}</span>
+      </div>
       <div className="faq">
         <div className="section-label">{t('faq')}</div>
         <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? '—', video: (me?.prices.video[15] ?? 0).toLocaleString('en-US') })}</p></details>
+        <details><summary>{t('faqUpgradeQ')}</summary><p>{t('faqUpgradeA')}</p></details>
         <details><summary>{t('faqCancelQ')}</summary><p>{t('faqCancelA')}</p></details>
         <details><summary>{t('faqFailQ')}</summary><p>{t('faqFailA')}</p></details>
       </div>
@@ -158,7 +200,7 @@ export function InviteModal() {
 /* ------------------------------------------------------------------------------------------------------------ */
 /* Billing: plan, credits, payments. Cancel is one honest step: no guilt, Pro stays until the period ends.        */
 
-type Subscription = { id: string; plan: string; status: string; autoRenew: boolean; currentPeriodEnd: string | null };
+type Subscription = { id: string; plan: string; status: string; autoRenew: boolean; currentPeriodEnd: string | null; source?: 'card' | 'paypal'; card?: { brand: string; lastDigits: string } | null };
 type Payment = { id: string; kind: string; amountUsd: number; creditsGranted: number; status: string; createdAt: string };
 
 function shortDate(value: string | null): string {
@@ -181,47 +223,96 @@ export function BillingPanel() {
   const me = useStore((s) => s.me);
   const [subs, setSubs] = useState<Subscription[] | null>(null);
   const [payments, setPayments] = useState<Payment[] | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [cards, setCards] = useState<Array<{ id: string; brand: string; lastDigits: string; expiry: string | null }>>([]);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const load = () => {
     api.subscriptions().then((data) => setSubs(data.subscriptions)).catch(() => setSubs([]));
     api.billingHistory().then((data) => setPayments(data.payments.filter((p) => p.status !== 'pending'))).catch(() => setPayments([]));
+    api.plans().then(setCatalog).catch(() => setCatalog(null));
+    api.savedCards().then((data) => setCards(data.methods)).catch(() => setCards([]));
   };
   useEffect(load, []);
   const active = subs?.find((sub) => sub.status === 'active' || (sub.status === 'cancelled' && Boolean(sub.currentPeriodEnd) && new Date(sub.currentPeriodEnd!) > new Date()));
-  const cancel = async () => {
+  const renewing = Boolean(active && active.status === 'active' && active.autoRenew);
+  const end = longDate(active?.currentPeriodEnd ?? null);
+  const current = catalog?.currentPlan;
+  const turnOff = async () => {
     if (!active) return;
     setBusy(true);
-    try { await api.cancelSubscription(active.id); toast(t('cancelledOk')); setConfirming(false); load(); }
+    try { await api.cancelSubscription(active.id); toast(t('autoRenewOffOk', { d: end })); setConfirming(false); load(); void loadMe(); }
     catch { toast(t('errGeneric')); }
     setBusy(false);
   };
-  const end = shortDate(active?.currentPeriodEnd ?? null);
+  const turnOn = async () => {
+    if (!active) return;
+    setBusy(true);
+    try { await api.resumeSubscription(active.id); toast(t('autoRenewOnOk')); load(); void loadMe(); }
+    catch { toast(t('cannotResume')); }
+    setBusy(false);
+  };
+  const removeCard = async (id: string) => {
+    try { await api.removeCard(id); setCards((list) => list.filter((card) => card.id !== id)); toast(t('cardRemoved')); }
+    catch { toast(t('errGeneric')); }
+  };
   return (
-    <>
-      <div className="settings-row">
-        <span>{t('plan')}</span>
-        <span className="billing__plan">
-          {active ? <>{planName(active.plan)} <span className="tag">{active.status === 'active' && active.autoRenew ? t('renewsOn', { d: end }) : t('endsOn', { d: end })}</span></> : t('freePlan')}
-        </span>
-      </div>
-      <div className="settings-row">
-        <span>{t('credits', { n: (me?.credits ?? 0).toLocaleString() })}</span>
-        <button className="btn btn--line btn--sm" onClick={() => openModal({ type: 'upgrade', topup: Boolean(active) })}>{active ? t('buyCredits') : t('seePlans')}</button>
-      </div>
-      {active && active.status === 'active' && active.autoRenew && (
-        confirming ? (
-          <div className="billing__confirm" role="alert">
-            <p>{t('cancelConfirm', { d: end })}</p>
-            <div className="billing__actions">
-              <button className="btn btn--line" onClick={() => setConfirming(false)} disabled={busy}>{t('keepPlan')}</button>
-              <button className="btn btn--danger" onClick={() => void cancel()} disabled={busy}>{t('cancelPlan')}</button>
-            </div>
+    <div className="billing">
+      <div className="billing-plan">
+        <div className="billing-plan__head">
+          <div>
+            <div className="billing-plan__label">{t('currentPlanLabel')}</div>
+            <div className="billing-plan__name">{active ? (current?.name ?? planName(active.plan)) : t('freePlan')}</div>
           </div>
+          {active && current && <div className="billing-plan__price">${current.price}<small>{t('perMonth')}</small></div>}
+        </div>
+        {active ? (
+          <>
+            <div className="billing-plan__facts">
+              <span>{t('credits', { n: (current?.credits ?? 0).toLocaleString('en-US') })}{t('everyMonthShort')}</span>
+              <span>{renewing ? t('renewsOn', { d: end }) : t('endsOn', { d: end })}</span>
+              <span>{active.card ? `${active.card.brand} •••• ${active.card.lastDigits}` : active.source === 'card' ? t('savedCard') : 'PayPal'}</span>
+            </div>
+            <div className="billing-toggle">
+              <div>
+                <strong>{t('autoRenew')}</strong>
+                <span className="muted small">{renewing ? t('autoRenewOnSub', { d: end }) : active.source === 'card' ? t('autoRenewOffCard', { d: end }) : t('autoRenewOffPaypal', { d: end })}</span>
+              </div>
+              <button className={`switch${renewing ? ' is-on' : ''}`} role="switch" aria-checked={renewing} aria-label={t('autoRenew')} disabled={busy || (!renewing && active.source !== 'card')}
+                onClick={() => (renewing ? setConfirming(true) : void turnOn())}><i /></button>
+            </div>
+            {confirming && (
+              <div className="billing__confirm" role="alert">
+                <p>{t('autoRenewOffConfirm', { d: end })}</p>
+                <div className="billing__actions">
+                  <button className="btn btn--line" onClick={() => setConfirming(false)} disabled={busy}>{t('keepPlan')}</button>
+                  <button className="btn btn--danger" onClick={() => void turnOff()} disabled={busy}>{t('turnOff')}</button>
+                </div>
+              </div>
+            )}
+            <div className="billing-plan__actions">
+              <button className="btn btn--primary btn--sm" onClick={() => openModal({ type: 'upgrade' })}>{t('changePlan')}</button>
+              <button className="btn btn--line btn--sm" onClick={() => openModal({ type: 'upgrade', topup: true })}>{t('buyCredits')}</button>
+            </div>
+          </>
         ) : (
-          <button className="link billing__cancel" onClick={() => setConfirming(true)}>{t('cancelPlan')}</button>
-        )
-      )}
+          <div className="billing-plan__actions">
+            <span className="muted small">{t('freePlanSub', { n: (me?.credits ?? 0).toLocaleString('en-US') })}</span>
+            <button className="btn btn--primary btn--sm" onClick={() => openModal({ type: 'upgrade' })}>{t('seePlans')}</button>
+          </div>
+        )}
+      </div>
+
+      <div className="section-label">{t('paymentMethods')}</div>
+      <div className="billing__list">
+        {cards.length === 0 ? <div className="billing__empty">{t('noCards')}</div> : cards.map((card) => (
+          <div key={card.id} className="billing__item">
+            <span><strong>{card.brand}</strong> •••• {card.lastDigits}{card.expiry ? <span className="muted small"> · {expiryText(card.expiry)}</span> : null}</span>
+            <button className="link" onClick={() => void removeCard(card.id)}>{t('remove')}</button>
+          </div>
+        ))}
+      </div>
+
       <div className="section-label">{t('history')}</div>
       <div className="billing__list">
         {payments === null ? <div className="billing__empty">…</div>
@@ -234,7 +325,7 @@ export function BillingPanel() {
           ))}
       </div>
       {me?.user && <p className="billing__note">{t('receiptsEmailed', { email: me.user.email })}</p>}
-    </>
+    </div>
   );
 }
 

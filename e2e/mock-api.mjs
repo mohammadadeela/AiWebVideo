@@ -37,12 +37,42 @@ thread.push(
   ], attachments: [], status: 'done' },
 );
 let renderProgress = 0;
+
+const FAKE_PAYPAL = `(function () {
+  var ns = document.currentScript && document.currentScript.getAttribute('data-namespace') || 'paypal';
+  function field(placeholder) {
+    return { render: function (target) {
+      var el = typeof target === 'string' ? document.querySelector(target) : target;
+      var input = document.createElement('input');
+      input.placeholder = placeholder; input.setAttribute('data-fake-field', placeholder);
+      input.style.cssText = 'width:100%;height:48px;border:0;background:transparent;padding:0 14px;font:16px Inter,sans-serif;color:inherit;outline:none';
+      el.appendChild(input); return Promise.resolve();
+    } };
+  }
+  window[ns] = {
+    FUNDING: { PAYPAL: 'paypal', CARD: 'card' },
+    CardFields: function (opts) { return {
+      isEligible: function () { return true; },
+      NumberField: function (o) { return field(o.placeholder); }, ExpiryField: function (o) { return field(o.placeholder); },
+      CVVField: function (o) { return field(o.placeholder); }, NameField: function (o) { return field(o.placeholder); },
+      submit: function () { return opts.createOrder().then(function (id) { return opts.onApprove({ orderID: id }); }); }
+    }; },
+    Buttons: function (opts) { return {
+      isEligible: function () { return true; },
+      render: function (el) { var b = document.createElement('button'); b.type = 'button'; b.className = 'fake-paypal';
+        b.textContent = opts.fundingSource === 'card' ? 'Debit or Credit Card' : 'PayPal';
+        b.style.cssText = 'width:100%;height:48px;border:0;border-radius:6px;background:#ffc439;color:#111;font:600 15px Inter,sans-serif';
+        b.onclick = function () { (opts.createSubscription ? opts.createSubscription().then(function (id) { return opts.onApprove({ subscriptionID: id }); }) : opts.createOrder().then(function (id) { return opts.onApprove({ orderID: id }); })); };
+        el.appendChild(b); return Promise.resolve(); }
+    }; }
+  };
+})();`;
 function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   if (p.startsWith('/api/admin/') && !admin) return json(res, 403, { error: 'Admins only' });
-  if (p === '/api/me') return json(res, 200, signedIn ? { user: { id: 'u1', email: 'mohammad@example.com', plan: 'free', isAdmin: false }, credits: Number(env.CREDITS || 2450), freeMessagesLeft: 7, prices } : { user: null, credits: 0, guest: { messagesLeft: 6, linkReadsLeft: 2 }, starterCredits: 250, prices });
+  if (p === '/api/me') return json(res, 200, signedIn ? { user: { id: 'u1', email: 'mohammad@example.com', plan: env.PRO ? 'lk_plus' : 'free', isAdmin: false }, credits: Number(env.CREDITS || 2450), freeMessagesLeft: 7, subscription: env.PRO ? { id: 'lk_plus', name: 'Plus', credits: 2500, autoRenew: true, periodEnd: '2026-12-30T00:00:00Z' } : null, prices } : { user: null, credits: 0, guest: { messagesLeft: 6, linkReadsLeft: 2 }, starterCredits: 250, prices });
   if (p === '/api/auth/code/request') return json(res, 200, { sent: true, expiresInSeconds: 600 });
   if (p === '/api/auth/code/verify') return json(res, 200, { ok: true, created: false });
   if (p === '/api/projects' && req.method === 'POST') return json(res, 201, { project: { id: '99999999-9999-4999-8999-999999999999', name: 'New brand', instructions: '', updatedAt: new Date().toISOString(), chats: 0 } });
@@ -55,14 +85,25 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/chats') return json(res, 200, { chats });
   if (p.startsWith('/api/chats/')) return json(res, 200, { chat: { id: p.split('/')[3], title: 'Sneaker TikTok ad', pinned: false, shareId: null }, messages: thread });
   if (p === '/api/health') return json(res, 200, { commit: 'abc1234', builtAt: '' });
-  if (p === '/api/plans') return json(res, 200, { plans: [
-    { id: 'lk_plus', name: 'Plus', price: 9.99, credits: 2500, videos: 1, messages: 250, popular: false, current: false, points: ['Every tool: videos, images, voice', 'Fast and Pro AI', 'Credits renew monthly'] },
-    { id: 'lk_pro', name: 'Pro', price: 24.99, credits: 7000, videos: 3, messages: 700, popular: true, current: Boolean(env.PRO), points: ['Everything in Plus', '2.8× the credits of Plus', 'Best for weekly posting'] },
-    { id: 'lk_max', name: 'Max', price: 49.99, credits: 15000, videos: 8, messages: 1500, popular: false, current: false, points: ['Everything in Pro', '6× the credits of Plus', 'Lowest price per credit'] },
-  ], topups: [ { id: 'lk_topup_s', price: 4.99, credits: 900, videos: 0 }, { id: 'lk_topup_m', price: 9.99, credits: 2000, videos: 1 }, { id: 'lk_topup_l', price: 19.99, credits: 4500, videos: 2 } ], legacyPlan: false });
-  // Payments are switched off in the mock: the checkout window must say so calmly and charge nothing.
-  if (p === '/api/paypal-card/config') return json(res, 200, { configured: false, clientId: null, environment: 'sandbox', sdkBase: 'https://www.sandbox.paypal.com', advancedCardsEnabled: false, vaultEnabled: false, googlePayEnabled: false, userIdToken: null });
-  if (p === '/api/paypal/subscriptions') return json(res, 200, { subscriptions: env.PRO ? [{ id: 's1', plan: 'lk_pro', status: 'active', autoRenew: true, currentPeriodEnd: '2026-12-29T00:00:00Z' }] : [] });
+  if (p === '/api/plans') {
+    const pro = Boolean(env.PRO);
+    const plan = (id, name, tagline, price, credits, popular, points) => ({ id, name, tagline, price, credits, popular, current: pro && id === 'lk_plus', available: !pro || id !== 'lk_plus', points });
+    return json(res, 200, { plans: [
+      plan('lk_plus', 'Plus', 'For trying ideas every week', 9.99, 2500, false, ['Videos, images and voiceovers', 'Fast and Pro AI', 'Projects for each brand', 'Credits renew every month']),
+      plan('lk_pro', 'Pro', 'For brands that post often', 24.99, 7000, true, ['Everything in Plus', '2.8× the credits of Plus', 'Lower price per credit', 'Extra credits when you run out']),
+      plan('lk_max', 'Max', 'For agencies and teams', 49.99, 15000, false, ['Everything in Pro', '6× the credits of Plus', 'Lowest price per credit', 'Extra credits when you run out']),
+    ], topups: [ { id: 'lk_topup_s', price: 4.99, credits: 900 }, { id: 'lk_topup_m', price: 9.99, credits: 2000 }, { id: 'lk_topup_l', price: 19.99, credits: 4500 } ], member: pro,
+      currentPlan: pro ? { id: 'lk_plus', name: 'Plus', price: 9.99, credits: 2500, autoRenew: true, periodEnd: '2026-12-30T00:00:00Z', legacy: false } : null });
+  }
+  // A stand-in PayPal: same-origin script with the same API shape, so the checkout can be tested end to end offline.
+  if (p === '/api/paypal-card/config') return json(res, 200, { configured: true, clientId: 'test', environment: 'sandbox', sdkBase: '', advancedCardsEnabled: true, vaultEnabled: true, googlePayEnabled: false, userIdToken: null });
+  if (p === '/sdk/js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(FAKE_PAYPAL); }
+  if (p === '/api/paypal-card/methods') return json(res, 200, { methods: env.PRO ? [{ id: 'pm1', brand: 'VISA', lastDigits: '4242', expiry: '2028-08' }] : [] });
+  if (p === '/api/paypal-card/orders' || p === '/api/paypal-card/subscription-orders') return json(res, 200, { orderId: 'ORDER123456', amountUsd: 24.99, creditsGranted: 140 });
+  if (/^\/api\/paypal-card\/(subscription-)?orders\/[^/]+\/capture$/.test(p)) return json(res, 200, { ok: true, orderId: 'ORDER123456', amountUsd: 24.99, creditsGranted: 140 });
+  if (p === '/api/paypal/checkout') return json(res, 200, { subscriptionId: 'I-TEST123456' });
+  if (p === '/api/paypal/subscriptions/confirm') return json(res, 200, { ok: true, active: true, plan: 'lk_pro' });
+  if (p === '/api/paypal/subscriptions') return json(res, 200, { subscriptions: env.PRO ? [{ id: 's1', plan: 'lk_plus', status: 'active', source: 'card', card: { brand: 'VISA', lastDigits: '4242' }, autoRenew: true, currentPeriodEnd: '2026-12-29T00:00:00Z' }] : [] });
   if (p === '/api/paypal/billing-history') return json(res, 200, { payments: [{ id: 'p1', kind: 'subscription_initial', amountUsd: 24.99, creditsGranted: 7000, status: 'paid', createdAt: '2026-11-29T10:00:00Z' }, { id: 'p2', kind: 'one_time', amountUsd: 4.99, creditsGranted: 900, status: 'paid', createdAt: '2026-11-20T10:00:00Z' }] });
   if (p === '/api/admin/cockpit/overview') return json(res, 200, { days: 7, people: { visitors: 1840, guestChats: 960, signups: 212, activeUsers: 340 }, money: { revenueUsd: 1289.4, refundsUsd: 15.99, payingUsers: 41, payments: 52, activeSubscriptions: 18, creditsSold: 219000, geminiSpendUsd: 301.25, grossMargin: 0.766, paypalFeesUsd: 69.9, netRevenueUsd: 1203.51, profitUsd: 902.26, profitMargin: 0.7, mrrUsd: 449.82, aiCostPerUserUsd: 0.89 }, traffic: { visitors: 1840, newVisitors: 1510, pageviews: 3920, mobileShare: 0.71, signupRate: 0.115, referrers: [{ name: '(direct)', count: 820 }, { name: 'google.com', count: 540 }, { name: 'tiktok.com', count: 310 }], pages: [{ name: '/', count: 1210 }, { name: '/features', count: 300 }, { name: '/pricing', count: 210 }] }, series: Array.from({ length: 7 }, (_, n) => ({ day: new Date(Date.now() - (6 - n) * 864e5).toISOString().slice(0, 10), visitors: [210, 240, 260, 230, 300, 280, 320][n], signups: [20, 28, 31, 25, 40, 33, 35][n], revenueUsd: [120, 210, 160, 90, 300, 180, 229.4][n], aiCostUsd: [30, 41, 44, 38, 52, 47, 49.25][n] })), plans: [{ plan: 'lk_pro', count: 11 }, { plan: 'lk_plus', count: 5 }, { plan: 'lk_max', count: 2 }], spendByModel: [{ model: 'gemini-omni-1.1-flash', costUsd: 248.1 }, { model: 'gemini-3.8-flash', costUsd: 39.7 }, { model: 'gemini-4-argon', costUsd: 12.9 }, { model: 'gemini-3.5-flash-lite', costUsd: 0.55 }], actions: [{ action: 'chat_extras', count: 2400, credits: 0, costUsd: 0.55, margin: null, alert: false }, { action: 'chat_fast', count: 5120, credits: 6900, costUsd: 61.2, margin: 0.819, alert: false }, { action: 'chat_pro', count: 310, credits: 1240, costUsd: 19.4, margin: 0.68, alert: true }, { action: 'video', count: 96, credits: 17280, costUsd: 226.4, margin: 0.733, alert: false }], videos: { done: 96, failed: 3 }, love: { up: 410, down: 38, upRate: 0.915, reasons: [{ reason: 'reasonUnhelpful', count: 21 }, { reason: 'reasonLong', count: 12 }] }, funnel: { chatted: 1300, readLink: 820, storyboard: 390, video: 96, signups: 212, paid: 41 } });
   if (p === '/api/admin/cockpit/users') return json(res, 200, { total: 212, onPlan: 18, users: [{ id: 'u1', email: 'mohammad@example.com', plan: 'lk_pro', admin: true, createdAt: '2026-11-01T10:00:00Z', lastActive: new Date().toISOString(), messages: 420, credits: 6200, paidUsd: 49.98, aiCostUsd: 6.12, profitUsd: 41.86 }, { id: 'u2', email: 'sara@example.com', plan: 'free', admin: false, createdAt: '2026-11-28T10:00:00Z', lastActive: null, messages: 6, credits: 190, paidUsd: 0, aiCostUsd: 0.08, profitUsd: -0.08 }] });

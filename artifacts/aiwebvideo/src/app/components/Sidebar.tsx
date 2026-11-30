@@ -140,7 +140,10 @@ export function Sidebar() {
   }, [list]);
 
   const meter = me?.user
-    ? <span className="meter__text"><strong>{me.credits.toLocaleString()}</strong> {t('credits', { n: '' }).trim()}{me.freeMessagesLeft ? ` · ${t('freeLeft', { n: me.freeMessagesLeft })}` : ''}</span>
+    ? <span className="meter__text">
+        <span className={`meter__plan${me.subscription ? ' meter__plan--paid' : ''}`}>{me.subscription ? me.subscription.name : t('freePlan')}</span>
+        <span><strong>{me.credits.toLocaleString('en-US')}</strong> {t('credits', { n: '' }).trim()}{!me.subscription && me.freeMessagesLeft ? ` · ${t('freeLeft', { n: me.freeMessagesLeft })}` : ''}</span>
+      </span>
     : me?.guest ? <span className="meter__text">{t('freeLeft', { n: me.guest.messagesLeft })}</span> : null;
 
   return (
@@ -187,9 +190,9 @@ export function Sidebar() {
           <div className="sidebar__foot">
             <div className="meter">
               {meter}
-              {me?.user && (me.user.plan === 'free'
+              {me?.user && (!me.subscription
                 ? <button className="btn btn--primary btn--sm" onClick={() => openModal({ type: 'upgrade' })}>{t('upgrade')}</button>
-                : <button className="btn btn--line btn--sm" onClick={() => openModal({ type: 'upgrade', topup: true })}>{t('buyCredits')}</button>)}
+                : <button className="btn btn--line btn--sm" onClick={() => openModal({ type: 'upgrade' })}>{t('plan')}</button>)}
             </div>
             <AccountButton />
           </div>

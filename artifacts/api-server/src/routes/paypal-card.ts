@@ -13,7 +13,7 @@ import {
   marginSafeWelcomePrice,
 } from '../lib/growth-offers.js';
 import { settleGrowthCredits } from './growth.js';
-import { PRODUCTS, TOPUP_IDS, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment, validateCompletedOrder } from './paypal.js';
+import { PRODUCTS, TOPUP_IDS, assertCanTopUp, checkoutFeeUsd, checkoutTotalUsd, normalizePayPalEnvironment, validateCompletedOrder } from './paypal.js';
 import { BRAND } from '../lib/brand.js';
 
 const router = Router();
@@ -554,6 +554,7 @@ router.post('/orders', requireAuth, async (req, res) => {
     }
     const product = PRODUCTS[input.plan];
     if (product.mode !== 'payment') throw new AppError('This product uses subscription checkout.', 400, 'CARD_CHECKOUT_NOT_SUPPORTED');
+    await assertCanTopUp(req.user!.id);
 
     const pricing = await currentCheckoutAmount(req.user!.id, input.plan);
     if (input.expectedAmountUsd !== undefined && Math.abs(input.expectedAmountUsd - pricing.baseAmountUsd) > 0.005) {

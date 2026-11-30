@@ -3,8 +3,10 @@ import { api, type Catalog, type ChatSummary } from '../api';
 import { FEATURES, type Feature } from '../features';
 import { t, useT } from '../i18n';
 import { IconArrowRight, IconCheck, IconFolder, IconPlug, IconSparkle } from '../icons';
-import { checkout, createProject, loadProjects, openChat, openModal, openPage, openProject, startWith, toast, useStore } from '../store';
+import { createProject, loadProjects, openChat, openModal, openPage, openProject, startWith, toast, useStore } from '../store';
 import { Mark } from './Logo';
+import { CurrentPlanBanner, PlanCards, TopupCards } from './Dialogs';
+import { prewarmCheckout } from './Checkout';
 import { STARTER_ICONS, StarterCard } from './Starter';
 import { BRAND } from '../../lib/brand';
 
@@ -171,35 +173,11 @@ export function FeaturesPage() {
 /* ------------------------------------------------------------------------------------------------------------ */
 /* Pricing                                                                                                       */
 
-export function PlanGrid({ catalog }: { catalog: Catalog | null }) {
-  useT();
-  const me = useStore((s) => s.me);
-  const onPlan = Boolean(me?.user && me.user.plan !== 'free');
-  return (
-    <div className="plans plans--3">
-      {(catalog?.plans ?? []).map((plan) => (
-        <div key={plan.id} className={`plan${plan.popular ? ' plan--popular' : ''}${plan.current ? ' plan--current' : ''}`}>
-          {plan.popular && <span className="plan__ribbon">{t('mostPopular')}</span>}
-          <div className="plan__name">{plan.name}</div>
-          <div className="plan__price">${plan.price}<small>{t('perMonth')}</small></div>
-          <div className="plan__credits">{t('credits', { n: plan.credits.toLocaleString('en-US') })}<small>{t('everyMonthShort')}</small></div>
-          <div className="plan__value">{plan.videos === 1 ? t('approxVideo') : t('approxVideos', { n: plan.videos })} · {t('approxMessages', { n: plan.messages.toLocaleString('en-US') })}</div>
-          <ul>{plan.points.map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}</ul>
-          <button className={`btn btn--block ${plan.popular ? 'btn--primary' : 'btn--line'}`} disabled={plan.current || (onPlan && !plan.current)} onClick={() => void checkout(plan.id)}>
-            {plan.current ? t('currentPlan') : t('getPlan', { name: plan.name })}
-          </button>
-        </div>
-      ))}
-      {!catalog && [0, 1, 2].map((key) => <div key={key} className="plan plan--skeleton" />)}
-    </div>
-  );
-}
-
 export function PricingPage() {
   useT();
   const me = useStore((s) => s.me);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  useEffect(() => { api.plans().then(setCatalog).catch(() => setCatalog(null)); }, []);
+  useEffect(() => { api.plans().then(setCatalog).catch(() => setCatalog(null)); if (me?.user) prewarmCheckout(); }, [me?.user?.id]);
   const prices = me?.prices;
   const rows: Array<[string, number | undefined]> = prices ? [
     [t('rowFast'), prices.fast], [t('rowPro'), prices.pro], [t('rowLink'), prices.linkRead], [t('rowImage'), prices.image],
@@ -212,20 +190,21 @@ export function PricingPage() {
         <h1>{t('pricingTitle')}</h1>
         <p>{t('pricingSub', { n: (me?.starterCredits ?? 0).toLocaleString('en-US'), daily: prices?.freeDaily ?? 0 })}</p>
       </header>
-      <PlanGrid catalog={catalog} />
+      <CurrentPlanBanner catalog={catalog} />
+      <PlanCards catalog={catalog} />
+      <div className="plans-trust">
+        <span><IconCheck size={14} />{t('trustCancel')}</span>
+        <span><IconCheck size={14} />{t('trustSecure')}</span>
+        <span><IconCheck size={14} />{t('trustInstant')}</span>
+      </div>
       <Reveal className="pricing-block">
         <h2>{t('topUpTitle')}</h2>
-        <p className="muted">{t('topUpSub')}</p>
-        <div className="packs">
-          {(catalog?.topups ?? []).map((pack, index) => (
-            <button key={pack.id} className={`pack${index === 1 ? ' pack--best' : ''}`} onClick={() => void checkout(pack.id)}>
-              <span className="pack__credits">{pack.credits.toLocaleString('en-US')}</span>
-              <span className="pack__label">{t('credits', { n: '' }).trim()}</span>
-              <strong className="pack__price">${pack.price}</strong>
-              <span className="pack__videos">{pack.videos >= 1 ? (pack.videos === 1 ? t('approxVideo') : t('approxVideos', { n: pack.videos })) : t('forMessages')}</span>
-            </button>
-          ))}
-        </div>
+        <p className="muted">{catalog?.member ? t('topUpMember') : t('topUpMembersOnly')}</p>
+        {catalog?.member ? <TopupCards catalog={catalog} /> : (
+          <div className="price-strip">
+            {(catalog?.topups ?? []).map((pack) => <span key={pack.id}><strong>{pack.credits.toLocaleString('en-US')}</strong> {t('credits', { n: '' }).trim()} · ${pack.price}</span>)}
+          </div>
+        )}
       </Reveal>
       <Reveal className="pricing-block">
         <h2>{t('whatCreditBuys')}</h2>

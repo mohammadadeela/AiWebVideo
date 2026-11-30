@@ -56,14 +56,42 @@ test('the plans window shows exactly what PayPal charges (fee included) and the 
     assert.equal(plan.price, checkoutTotalUsd(PRODUCTS[plan.id].amountUsd));
     assert.equal(plan.credits, BILLING_CREDIT_PRODUCTS[plan.id].credits * UNITS_PER_INTERNAL);
     assert.ok(plan.points.length >= 2);
+    assert.equal(plan.available, true, 'no plan yet: every plan can be chosen');
+    assert.equal('videos' in plan, false, 'plans are credits, not video counts');
   }
   for (const pack of offer.topups) {
     assert.equal(pack.price, checkoutTotalUsd(PRODUCTS[pack.id].amountUsd), `${pack.id} price = the amount on the PayPal order`);
     assert.equal(pack.credits, BILLING_CREDIT_PRODUCTS[pack.id].credits * UNITS_PER_INTERNAL, `${pack.id} grant`);
   }
   assert.equal(offer.plans.filter((plan) => plan.popular).length, 1, 'one plan is marked most popular');
-  assert.equal(catalog('lk_pro').plans.find((plan) => plan.id === 'lk_pro')?.current, true);
-  assert.equal(catalog('creator').legacyPlan, true, 'an earlier plan is recognised and kept');
+  assert.equal(offer.member, false, 'no plan: no top-ups');
+  const onPlus = catalog({ plan: 'lk_plus', autoRenew: true, periodEnd: new Date() });
+  assert.equal(onPlus.member, true);
+  assert.equal(onPlus.currentPlan?.name, 'Plus');
+  assert.deepEqual(onPlus.plans.map((plan) => [plan.id, plan.current, plan.available]), [['lk_plus', true, false], ['lk_pro', false, true], ['lk_max', false, true]]);
+  const onMax = catalog({ plan: 'lk_max', autoRenew: true, periodEnd: new Date() });
+  assert.deepEqual(onMax.plans.map((plan) => plan.available), [false, false, false], 'only upgrades');
+  const legacy = catalog({ plan: 'creator', autoRenew: true, periodEnd: new Date() });
+  assert.equal(legacy.currentPlan?.legacy, true);
+  assert.ok(legacy.plans.every((plan) => plan.available), 'an earlier plan can move to any of today\'s plans');
+});
+
+test('upgrades only go up; top-ups need a plan; the old plan stops renewing after an upgrade', async () => {
+  const { isUpgrade } = await import('../src/routes/paypal.js');
+  assert.equal(isUpgrade('lk_plus', 'lk_pro'), true);
+  assert.equal(isUpgrade('lk_pro', 'lk_plus'), false);
+  assert.equal(isUpgrade('lk_max', 'lk_pro'), false);
+  assert.equal(isUpgrade('creator', 'lk_plus'), true);
+  const source = await readFile(path.resolve(process.cwd(), 'src/routes/paypal.ts'), 'utf8');
+  assert.match(source, /await assertCanSubscribe\(req\.user!\.id, plan\)/);
+  assert.match(source, /await assertCanTopUp\(req\.user!\.id\)/);
+  assert.match(source, /if \(active\) await retireOtherPlans\(req\.user!\.id, \{ paypalSubscriptionId: subscriptionId \}\)/);
+  assert.match(source, /if \(active\) await retireOtherPlans\(userId, \{ paypalSubscriptionId: subscriptionId \}\)/);
+  const card = await readFile(path.resolve(process.cwd(), 'src/routes/paypal-card.ts'), 'utf8');
+  assert.match(card, /await assertCanTopUp\(req\.user!\.id\)/);
+  const cardSubs = await readFile(path.resolve(process.cwd(), 'src/routes/paypal-card-subscriptions.ts'), 'utf8');
+  assert.match(cardSubs, /await assertCanSubscribe\(req\.user!\.id, input\.plan\)/);
+  assert.match(cardSubs, /await retireOtherPlans\(userId, \{ localId:/);
 });
 
 test('the browser has no copy of prices: amounts come from /api/plans and /api/me', async () => {
