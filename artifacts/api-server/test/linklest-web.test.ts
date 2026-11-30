@@ -56,13 +56,17 @@ test('the app server sends 301s and serves the page with no-cache so a deploy sh
 
 // ---------------------------------------------------------------- SEO / GEO
 
-test('entry pages have their own title, description, example and FAQ schema; private routes are noindex', () => {
+test('entry pages have their own title, description, heading and lead card; private routes are noindex', () => {
   const titles = new Set<string>();
   for (const pagePath of SITEMAP_PATHS) {
     const page = getSeoPage(pagePath);
     assert.ok(page.index, pagePath);
     assert.ok(page.title.includes('Linklest'), pagePath);
     assert.ok(page.description.length >= 50 && page.description.length <= 200, `${pagePath} description length`);
+    if (pagePath !== '/' && !['/terms', '/privacy', '/refund'].includes(pagePath)) {
+      assert.ok(page.heading, `${pagePath} heading`);
+      assert.ok(page.starter?.prompt && page.starter.title.length <= 24, `${pagePath} starter`);
+    }
     titles.add(page.title);
   }
   assert.equal(titles.size, SITEMAP_PATHS.length, 'titles are unique');
@@ -71,14 +75,16 @@ test('entry pages have their own title, description, example and FAQ schema; pri
   assert.equal(isKnownPage('/no-such-page'), false);
 });
 
-test('the rendered page carries canonical, schema, the example chip and a collapsed About below the app', () => {
+test('the rendered page carries canonical, schema and page data, and no hidden or below-the-app text block', () => {
   const html = '<html lang="en"><head><title>x</title><meta name="description" content="x" /><meta name="robots" content="x" /><link rel="canonical" href="x" /><script id="site-structured-data" type="application/ld+json">{}</script></head><body><div id="root"></div><div id="seo"></div></body></html>';
   const out = renderSeoDocument(html, getSeoPage('/product-video-generator'), 'https://linklest.com');
   assert.match(out, /<link rel="canonical" href="https:\/\/linklest\.com\/product-video-generator" \/>/);
-  assert.match(out, /"@type":"FAQPage"/);
+  assert.doesNotMatch(out, /"@type":"FAQPage"/, 'no FAQ schema for questions that are not on the page');
   assert.match(out, /"@type":"SoftwareApplication"/);
   assert.match(out, /id="page-data"/);
-  assert.match(out, /<details class="about"/);
+  assert.match(out, /"heading":"Product videos from a product link"/);
+  assert.match(out, /"starter":\{"icon":"bag"/);
+  assert.doesNotMatch(out, /<details|class="about"/);
   assert.match(out, /<div id="root"><\/div>/, 'the app itself is not replaced');
   assert.doesNotMatch(out, /dir="rtl"|lang="ar"/);
   const priv = renderSeoDocument(html, getSeoPage('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), 'https://linklest.com');

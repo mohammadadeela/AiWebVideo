@@ -5,40 +5,63 @@ import { AssistantMessage, UserMessage } from './components/Message';
 import { AuthModal } from './components/AuthModal';
 import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
-import { IconNew, IconSidebar } from './icons';
+import { IconArrowUpRight, IconArticle, IconBag, IconCup, IconHome, IconLink, IconNew, IconRoom, IconSidebar } from './icons';
 import { t, useT } from './i18n';
 import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
 import { completeGoogleRedirect } from './google';
 
-function readPageExample(): string {
-  try { return (JSON.parse(document.getElementById('page-data')?.textContent || '{}') as { example?: string }).example ?? ''; } catch { return ''; }
+type StarterIcon = 'bag' | 'cup' | 'article' | 'room' | 'link' | 'home';
+interface Starter { icon: StarterIcon; title: string; from: string; meta: string; prompt: string }
+interface PageData { path?: string; heading?: string; starter?: Starter | null }
+
+const STARTER_ICONS: Record<StarterIcon, typeof IconLink> = {
+  bag: IconBag, cup: IconCup, article: IconArticle, room: IconRoom, link: IconLink, home: IconHome,
+};
+
+/** What the server rendered for this entry URL (its heading and lead card). Only used while still on that URL. */
+function readPageData(): PageData {
+  try {
+    const data = JSON.parse(document.getElementById('page-data')?.textContent || '{}') as PageData;
+    const here = window.location.pathname.replace(/\/+$/, '') || '/';
+    return data.path === here ? data : {};
+  } catch { return {}; }
+}
+
+function StarterCard({ starter, lead, index }: { starter: Starter; lead?: boolean; index: number }) {
+  const Icon = STARTER_ICONS[starter.icon] ?? IconLink;
+  return (
+    <button className={`starter${lead ? ' starter--lead' : ''}`} style={{ animationDelay: `${index * 45}ms` }} onClick={() => setDraft(starter.prompt)}>
+      <span className="starter__icon"><Icon size={18} /></span>
+      <span className="starter__text">
+        <span className="starter__title">{starter.title}</span>
+        <span className="starter__from">{starter.from}</span>
+      </span>
+      <span className="starter__meta">{starter.meta}</span>
+      <IconArrowUpRight size={16} className="starter__go" />
+    </button>
+  );
 }
 
 function Empty() {
   useT();
-  const example = readPageExample();
-  const chips = [
-    { label: t('chip1'), prompt: t('chip1Prompt') },
-    { label: t('chip2'), prompt: t('chip2Prompt') },
-    { label: t('chip3'), prompt: t('chip3Prompt') },
-    { label: t('chip4'), prompt: t('chip4Prompt') },
+  const page = readPageData();
+  const defaults: Starter[] = [
+    { icon: 'bag', title: t('s1Title'), from: t('s1From'), meta: t('s1Meta'), prompt: t('s1Prompt') },
+    { icon: 'cup', title: t('s2Title'), from: t('s2From'), meta: t('s2Meta'), prompt: t('s2Prompt') },
+    { icon: 'article', title: t('s3Title'), from: t('s3From'), meta: t('s3Meta'), prompt: t('s3Prompt') },
+    { icon: 'room', title: t('s4Title'), from: t('s4From'), meta: t('s4Meta'), prompt: t('s4Prompt') },
   ];
+  const lead = page.starter && STARTER_ICONS[page.starter.icon] ? page.starter : null;
+  // An entry page leads with its own card; the defaults fill the row without repeating the same kind.
+  const cards = lead ? [lead, ...defaults.filter((card) => card.icon !== lead.icon).slice(0, 3)] : defaults;
   return (
     <div className="empty">
       <div className="empty__hero">
         <Mark size={44} className="empty__mark" />
-        <h1 className="empty__title">{t('tagline')}</h1>
+        <h1 className="empty__title">{page.heading || t('tagline')}</h1>
       </div>
-      <div className="empty__chips">
-        {(example ? [{ label: example, prompt: example }, ...chips.slice(0, 3)] : chips).map((chip) => {
-          // "Shoe store → TikTok ad": what you paste, and what you get (the part that sells the idea).
-          const [from, to] = chip.label.split(/\s[→←]\s/);
-          return (
-            <button key={chip.label} className="chip chip--idea" dir="auto" onClick={() => setDraft(chip.prompt)}>
-              {to ? <><span className="chip__from">{from}</span><span className="chip__to">{to}</span></> : <span className="chip__to">{chip.label}</span>}
-            </button>
-          );
-        })}
+      <div className="starters">
+        {cards.map((card, index) => <StarterCard key={card.title} starter={card} lead={Boolean(lead) && index === 0} index={index} />)}
       </div>
     </div>
   );
@@ -177,12 +200,6 @@ export function App() {
       window.removeEventListener('keydown', onKey);
     };
   }, []);
-
-  // Hide the crawlable "About" block once there is a conversation on screen.
-  useEffect(() => {
-    const seo = document.getElementById('seo');
-    if (seo) seo.hidden = chatOpen;
-  }, [chatOpen]);
 
   return (
     <div className="shell">

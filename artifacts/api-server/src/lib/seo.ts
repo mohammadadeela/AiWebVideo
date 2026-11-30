@@ -8,82 +8,73 @@ export { BRAND };
  * Search and AI-engine visibility for a one-page product.
  *
  * There is one app (the chat). A handful of entry URLs render that same app with their own title, description,
- * structured data and a pre-filled example chip, plus a short "About" block below the fold that crawlers read.
- * Every retired marketing page answers with a 301 to the closest entry URL, so existing Google traffic is kept.
+ * structured data, on-screen heading and a lead starter card. Nothing is hidden for crawlers only: what a search engine
+ * reads is what a person sees. Every retired marketing page answers with a 301 to the closest entry URL, so existing
+ * Google traffic is kept.
  */
+
+/** The first card on the empty screen of an entry page: what this page is for, one click away. */
+export interface StarterCard {
+  icon: 'bag' | 'cup' | 'article' | 'room' | 'link' | 'home';
+  title: string;
+  from: string;
+  meta: string;
+  prompt: string;
+}
 
 export interface SeoPage {
   path: string;
   title: string;
   description: string;
   index: boolean;
-  /** Example the app pre-fills for this entry page (shown as the first suggestion chip). */
-  example?: string;
+  /** The on-screen heading of this entry page (the app's h1). */
+  heading?: string;
+  /** The lead starter card of this entry page. */
+  starter?: StarterCard;
 }
 
 interface EntryPage {
   title: string;
   description: string;
   h1: string;
-  about: string;
-  example: string;
-  faq: Array<[string, string]>;
+  starter?: StarterCard;
 }
-
-const FAQ_EN: Array<[string, string]> = [
-  [`Is ${BRAND.name} free?`, `Yes. You can chat and analyse a link without an account, and a free account comes with starter credits. Every paid action shows its fixed price first.`],
-  ['What links work?', 'Product pages, online stores, restaurant and café pages, property listings, articles, apps and most public websites.'],
-  ['What do I get?', 'A ready-to-post short video (9:16, 1:1 or 16:9) with voiceover, plus hooks, captions, hashtags and images, all in one chat.'],
-];
 
 const ENTRY_PAGES: Record<string, EntryPage> = {
   '/': {
     title: `${BRAND.name}: paste a link, get a video`,
     description: `${BRAND.name} is an AI you talk to: paste any link and get a ready-to-post video, plus hooks, captions, images and voiceover. Free to try.`,
     h1: BRAND.tagline,
-    about: `${BRAND.name} turns any link into marketing that is ready to post. Paste a product page, a store, a café, a listing or an article, and the AI reads it, writes scroll-stopping hooks, plans a short video and makes it after you confirm the price. Ask for captions, hashtags, a voiceover or images in the same chat. It works in English and Arabic.`,
-    example: 'https://example-shop.com/sneakers → 15s TikTok ad',
-    faq: FAQ_EN,
   },
   '/url-to-video': {
     title: `URL to video with AI | ${BRAND.name}`,
     description: 'Turn any URL into a short video in one chat: the AI reads the page, writes the hook and script, and renders a ready-to-post video.',
     h1: 'Turn any URL into a video',
-    about: `Paste any public web address. ${BRAND.name} reads the page, finds what matters (product, offer, price, photos), proposes hooks and a storyboard, then renders a 9:16, 1:1 or 16:9 video with voiceover after you confirm.`,
-    example: 'Turn this page into a 15s Reel: ',
-    faq: FAQ_EN,
+    starter: { icon: 'link', title: '15-second Reel', from: 'from any web page', meta: 'Paste your link', prompt: 'Turn this page into a 15-second Reel: ' },
   },
   '/product-video-generator': {
     title: `AI product video generator from a link | ${BRAND.name}`,
     description: 'Paste a product page and get a short product video ad with hooks, captions and voiceover. Built for e-commerce sellers and dropshippers.',
     h1: 'Product videos from a product link',
-    about: `For online sellers: paste your product page and ${BRAND.name} uses the real product name, price and photos to write hooks and make a short product video ad, plus captions and hashtags for TikTok, Reels and Shorts.`,
-    example: 'Make a product video ad for: ',
-    faq: FAQ_EN,
+    starter: { icon: 'bag', title: 'Product video ad', from: 'from your product page', meta: 'Paste your link', prompt: 'Make a 15-second product video ad from this page: ' },
   },
   '/tiktok-ad-from-link': {
     title: `TikTok ad from a link | ${BRAND.name}`,
     description: 'Make a vertical TikTok ad from any product or store link: three hooks, a 15-second storyboard and a ready-to-post video.',
     h1: 'A TikTok ad from any link',
-    about: `Paste a link and ask for a TikTok ad. ${BRAND.name} writes three hooks from different angles, picks the strongest, plans a 9:16 video and renders it with voiceover once you confirm.`,
-    example: 'TikTok ad from this link: ',
-    faq: FAQ_EN,
+    starter: { icon: 'bag', title: 'TikTok ad', from: 'from your link', meta: 'Paste your link', prompt: 'Make a 15-second TikTok ad from this link: ' },
   },
   '/real-estate-video': {
     title: `Real estate listing video from a link | ${BRAND.name}`,
     description: 'Paste a property listing and get a short walkthrough-style video with captions and voiceover for agents and agencies.',
     h1: 'Listing videos from a link',
-    about: `Real estate agents paste a listing link or photos; ${BRAND.name} writes the hook, plans a walkthrough-style short video and renders it with voiceover in English or Arabic.`,
-    example: 'Listing video for: ',
-    faq: FAQ_EN,
+    starter: { icon: 'home', title: 'Listing video', from: 'from a property link', meta: 'Paste your link', prompt: 'Make a 30-second listing video from this property page: ' },
   },
   '/room-redesign-ai': {
     title: `AI room redesign from a photo | ${BRAND.name}`,
     description: 'Upload a room photo and ask for a new style: the AI shows redesigned images you can turn into a short video.',
     h1: 'Redesign a room from a photo',
-    about: `Attach a photo of a room and describe the style you want. ${BRAND.name} proposes redesigns as images you can refine in the chat, then turn into a short before-and-after video.`,
-    example: 'Redesign this room in a warm minimal style',
-    faq: FAQ_EN,
+    starter: { icon: 'room', title: 'Room redesign', from: 'from your room photo', meta: 'Attach a photo', prompt: 'Redesign this room in a warm, minimal style.' },
   },
 };
 
@@ -126,7 +117,7 @@ function isAppRoute(path: string): boolean {
 export function getSeoPage(pathname: string): SeoPage {
   const path = normalizePath(pathname);
   const entry = ENTRY_PAGES[path];
-  if (entry) return { path, title: entry.title, description: entry.description, index: true, example: entry.example };
+  if (entry) return { path, title: entry.title, description: entry.description, index: true, heading: entry.h1, starter: entry.starter };
   const legal = legalIdForPath(path);
   if (legal) {
     const doc = legalDocs()[legal];
@@ -161,7 +152,6 @@ function replaceMeta(html: string, selector: 'name' | 'property', key: string, c
 
 function buildStructuredData(page: SeoPage, publicUrl: string): string {
   const base = publicUrl.replace(/\/$/, '');
-  const entry = ENTRY_PAGES[page.path];
   const graph: Array<Record<string, unknown>> = [
     { '@type': 'Organization', '@id': `${base}/#organization`, name: BRAND.name, url: `${base}/`, logo: { '@type': 'ImageObject', url: `${base}${BRAND.logo.icon512}`, width: 512, height: 512 } },
     { '@type': 'WebSite', '@id': `${base}/#website`, url: `${base}/`, name: BRAND.name, inLanguage: 'en', publisher: { '@id': `${base}/#organization` } },
@@ -171,33 +161,7 @@ function buildStructuredData(page: SeoPage, publicUrl: string): string {
       publisher: { '@id': `${base}/#organization` },
     },
   ];
-  if (entry) {
-    graph.push({
-      '@type': 'FAQPage',
-      '@id': `${base}${page.path}#faq`,
-      inLanguage: 'en',
-      mainEntity: entry.faq.map(([question, answer]) => ({ '@type': 'Question', name: question, acceptedAnswer: { '@type': 'Answer', text: answer } })),
-    });
-  }
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
-}
-
-/** The crawlable block. Visually it sits below the fold in a collapsed "About" (the app takes the screen). */
-function renderSnapshot(page: SeoPage): string {
-  const entry = ENTRY_PAGES[page.path];
-  if (entry) {
-    const faq = entry.faq.map(([q, a]) => `<h3>${escapeText(q)}</h3><p>${escapeText(a)}</p>`).join('');
-    const links = Object.entries(ENTRY_PAGES).filter(([path]) => path !== page.path)
-      .map(([path, item]) => `<li><a href="${escapeAttribute(path)}">${escapeText(item.h1)}</a></li>`).join('');
-    return `<details class="about"><summary>${escapeText(`About ${BRAND.name}`)}</summary><h1>${escapeText(entry.h1)}</h1><p>${escapeText(entry.about)}</p>${faq}<ul>${links}</ul></details>`;
-  }
-  const legal = legalIdForPath(page.path);
-  if (legal) {
-    const doc = legalDocs()[legal];
-    const sections = doc.sections.map(([heading, body]) => `<h2>${escapeText(heading)}</h2><p>${escapeText(body)}</p>`).join('');
-    return `<details class="about"><summary>${escapeText(doc.title)}</summary><h1>${escapeText(doc.title)}</h1><p>Updated ${escapeText(doc.updated)}</p>${sections}</details>`;
-  }
-  return '';
 }
 
 export function renderSeoDocument(html: string, page: SeoPage, publicUrl: string): string {
@@ -220,15 +184,13 @@ export function renderSeoDocument(html: string, page: SeoPage, publicUrl: string
   const canonicalPattern = /<link\s+rel=["']canonical["'][^>]*>/i;
   rendered = canonicalPattern.test(rendered) ? rendered.replace(canonicalPattern, canonicalTag) : rendered.replace('</head>', `    ${canonicalTag}\n  </head>`);
 
-  const pageData = `<script id="page-data" type="application/json">${JSON.stringify({ example: page.example ?? '' }).replace(/</g, '\\u003c')}</script>`;
+  const pageData = `<script id="page-data" type="application/json">${JSON.stringify({ path: page.path, heading: page.heading ?? '', starter: page.starter ?? null }).replace(/</g, '\\u003c')}</script>`;
   rendered = rendered.replace('</head>', `    ${pageData}\n  </head>`);
 
   const structuredPattern = /<script\s+id=["']site-structured-data["'][\s\S]*?<\/script>/i;
   if (page.index) {
     const structuredTag = `<script id="site-structured-data" type="application/ld+json">${buildStructuredData(page, base)}</script>`;
     rendered = structuredPattern.test(rendered) ? rendered.replace(structuredPattern, structuredTag) : rendered.replace('</head>', `    ${structuredTag}\n  </head>`);
-    const snapshot = renderSnapshot(page);
-    if (snapshot) rendered = rendered.replace('<div id="seo"></div>', `<div id="seo">${snapshot}</div>`);
   } else {
     rendered = rendered.replace(/\s*<script\s+id=["']site-structured-data["'][\s\S]*?<\/script>/i, '');
   }

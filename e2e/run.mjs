@@ -35,11 +35,11 @@ async function open(base, route = '/', { width = 1280, height = 860, lang } = {}
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); for (const server of servers) server.close(); });
 
-test('empty page: brand, tagline, composer, four idea cards, Log in and Sign up — and nothing else above the fold', async () => {
+test('empty page: brand, tagline, composer, four starter cards, Log in and Sign up — and nothing else above the fold', async () => {
   const { page, errors } = await open(await site());
   await page.waitForSelector('.empty__title');
   assert.equal(await page.locator('.empty__title').innerText(), 'Paste a link. Get a video.');
-  assert.equal(await page.locator('.chip--idea').count(), 4);
+  assert.equal(await page.locator('.starter').count(), 4);
   assert.ok(await page.getByRole('button', { name: 'Log in' }).isVisible());
   assert.ok(await page.getByRole('button', { name: 'Sign up free' }).isVisible());
   const words = (await page.locator('.empty__title').innerText()).split(/\s+/).length;
