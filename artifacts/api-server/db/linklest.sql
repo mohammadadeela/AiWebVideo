@@ -143,3 +143,21 @@ CREATE TABLE IF NOT EXISTS connector_requests (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (user_id, connector)
 );
+
+-- Real visitors (Nov 2026): one row per visitor per day, from the page itself (not from chat use), bots excluded.
+-- The visitor id is a random first-party cookie; no address, no third party, no advertising.
+CREATE TABLE IF NOT EXISTS site_visits (
+  day         DATE NOT NULL,
+  visitor     TEXT NOT NULL,
+  first_path  TEXT,
+  referrer    TEXT,
+  source      TEXT,
+  device      TEXT,
+  country     TEXT,
+  is_new      BOOLEAN NOT NULL DEFAULT FALSE,
+  pageviews   INTEGER NOT NULL DEFAULT 1,
+  first_seen  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (day, visitor)
+);
+CREATE INDEX IF NOT EXISTS site_visits_day_idx ON site_visits(day);

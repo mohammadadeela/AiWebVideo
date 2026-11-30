@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { ASSETS_DIR } from './capture.js';
-import { GEMINI_COST_CATALOG, recordGenerationCost, recordGeminiTextUsage } from './costs.js';
+import { recordGenerationCost, recordGeminiTextUsage, ttsCostPerSecondUsd } from './costs.js';
 import { runQueuedProviderCall } from './provider-queue.js';
 import { interactionOutput, runInteraction } from './gemini-rest.js';
 import { modelFor } from '../config/ai-models.js';
@@ -281,7 +281,7 @@ export async function synthesizeVoiceover(jobId: string, script: string, label =
   if (!(durationSeconds > 0)) throw new Error('Generated narration audio has no measurable duration.');
   await recordGenerationCost({
     jobId, provider: 'gemini', model, operation: 'voiceover_tts',
-    quantity: durationSeconds, unit: 'audio_second', unitCostUsd: GEMINI_COST_CATALOG.ttsAudioSecond,
+    quantity: durationSeconds, unit: 'audio_second', unitCostUsd: ttsCostPerSecondUsd(model),
   });
   return { path: wavPath, durationSeconds };
 }

@@ -1,3 +1,4 @@
+import { recordVisit } from './lib/visits.js';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -147,6 +148,7 @@ if (fs.existsSync(staticDir)) {
     if (req.path.startsWith('/api/')) return next();
     const page = getSeoPage(req.path);
     const status = isKnownPage(req.path) ? 200 : 404;
+    if (status === 200) recordVisit(req, res, page.path);
     if (enforceCsp) res.setHeader('Content-Security-Policy', fullCsp);
     else res.setHeader('Content-Security-Policy-Report-Only', fullCsp);
     // no-cache: every visit revalidates the page, so a new deploy shows up immediately (assets are hashed).

@@ -81,6 +81,25 @@ test('video price is the same server quote the render charges, in visible credit
   assert.ok(videoPrice(30, true) > videoPrice(15, true));
 });
 
+test('AI costs use Google\'s published rates, priced at the moment of the call', async () => {
+  const { tokenPrice, ttsCostPerSecondUsd } = await import('../src/config/ai-models.js');
+  const { imageCostUsd } = await import('../src/lib/costs.js');
+  const nov = new Date('2026-11-30T12:00:00Z');
+  const dec = new Date('2026-12-15T12:00:00Z');
+  const jan = new Date('2027-01-02T12:00:00Z');
+  assert.deepEqual(tokenPrice('gemini-3.8-flash', nov), { input: 0.75, output: 3.75 });
+  assert.deepEqual(tokenPrice('gemini-3.8-flash', jan), { input: 1.5, output: 7.5 });
+  assert.deepEqual(tokenPrice('gemini-4-argon', nov), { input: 2, output: 10 });
+  assert.deepEqual(tokenPrice('gemini-4-argon', dec), { input: 4, output: 20 });
+  assert.deepEqual(tokenPrice('gemini-3.5-flash-lite', nov), { input: 0.3, output: 2.5 });
+  assert.deepEqual(tokenPrice('gemini-3.8-flash-tts', nov), { input: 0.5, output: 9 });
+  assert.ok(Math.abs(ttsCostPerSecondUsd('gemini-3.8-flash-tts', nov) - 0.000225) < 1e-12, '$0.00225 per 10 s of audio');
+  assert.ok(Math.abs(ttsCostPerSecondUsd('gemini-3.8-flash-tts', jan) - 0.00045) < 1e-12);
+  assert.ok(Math.abs(imageCostUsd('gemini-3.1-flash-image', 0, 0, nov) - 0.101) < 1e-9, 'a 2K image');
+  assert.ok(imageCostUsd('gemini-3.1-flash-image', 3, 400, nov) > 0.101, 'reference pictures add their input tokens');
+  assert.deepEqual(tokenPrice('some-new-model', nov), { input: 1.5, output: 7.5 }, 'unknown models are never understated');
+});
+
 test('Fast chat keeps a healthy margin at Gemini list prices', () => {
   // a typical turn: ~6k tokens in, ~900 out incl. light thinking, one tool step
   const cost = tokenCostUsd('gemini-3.8-flash', 6000, 600, 300);

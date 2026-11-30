@@ -126,7 +126,13 @@ test('signing in closes the window at once and removes the sign-up card', async 
 test('owner cockpit: admins see money and settings; others are asked to sign in', async () => {
   const owner = await open(await site({ signedIn: true, admin: true }), '/admin');
   await owner.page.waitForSelector('.tile');
-  assert.match(await owner.page.locator('.cockpit').innerText(), /Gross margin/);
+  assert.match(await owner.page.locator('.cockpit').innerText(), /Profit/);
+  await owner.page.getByRole('button', { name: 'Money' }).click();
+  assert.match(await owner.page.locator('.cockpit').innerText(), /PayPal fees/);
+  await owner.page.getByRole('button', { name: 'Visitors' }).click();
+  assert.match(await owner.page.locator('.cockpit').innerText(), /New visitors/);
+  await owner.page.getByRole('button', { name: 'Users', exact: true }).click();
+  await owner.page.waitForSelector('text=sara@example.com');
   const visitor = await open(await site(), '/admin');
   await visitor.page.waitForSelector('.cockpit--center');
 });

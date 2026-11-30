@@ -137,18 +137,44 @@ export function currentModelMap(env: Record<string, string | undefined> = proces
 }
 
 /**
- * List prices per 1M tokens (USD) used to meter real cost per message. Thinking tokens are billed as output.
- * Conservative: the 3.8 Flash figure is the standard rate that applies from 2027-01-01 (the introductory rate is half).
- * Unknown models fall back to the most expensive Flash row so margins are never overstated.
+ * Gemini API list prices (paid tier, Standard), per 1M tokens in USD, as published on ai.google.dev/gemini-api/docs/pricing
+ * (checked 30 Nov 2026). Thinking tokens are billed as output. Some rates change on a known date, so the cost of a call
+ * is priced at the moment it happened:
+ *   gemini-3.8-flash (and 3.7 / 3.6 Flash): $0.75 / $3.75 through 31 Dec 2026, then $1.50 / $7.50.
+ *   gemini-4-argon: $2 / $10 through 30 Nov 2026, then $4 / $20.
+ *   gemini-3.5-flash-lite: $0.30 / $2.50.
+ *   gemini-3.8-flash-tts: text in $0.50, audio out $9.00 through 31 Dec 2026, then $1.00 / $18.00 (25 audio tokens a second).
+ *   gemini-3.1-flash-image: input $0.50; a 2K image is $0.101 (see GEMINI_COST_CATALOG.image).
+ * Unknown models fall back to the most expensive Flash row so a cost is never understated.
  */
-export const MODEL_TOKEN_PRICES: Array<{ match: RegExp; input: number; output: number }> = [
+export interface TokenPrice { match: RegExp; input: number; output: number; until?: string }
+
+export const MODEL_TOKEN_PRICES: TokenPrice[] = [
+  { match: /^gemini-4-/, input: 2, output: 10, until: '2026-12-01' },
   { match: /^gemini-4-/, input: 4, output: 20 },
+  { match: /flash-tts|-tts\b/, input: 0.5, output: 9, until: '2027-01-01' },
+  { match: /flash-tts|-tts\b/, input: 1, output: 18 },
+  { match: /flash-image|-image\b/, input: 0.5, output: 60 },
+  { match: /flash-lite/, input: 0.3, output: 2.5 },
+  { match: /^gemini-3\.[6-8]-flash/, input: 0.75, output: 3.75, until: '2027-01-01' },
+  { match: /^gemini-3\.[6-8]-flash/, input: 1.5, output: 7.5 },
+  { match: /omni/, input: 1.5, output: 9 },
   { match: /-pro\b|-pro-/, input: 2.5, output: 15 },
-  { match: /flash-lite/, input: 0.25, output: 1.5 },
   { match: /flash/, input: 1.5, output: 7.5 },
 ];
 
-export function tokenCostUsd(model: string, inputTokens: number, outputTokens: number, thinkingTokens = 0): number {
-  const row = MODEL_TOKEN_PRICES.find((entry) => entry.match.test(model)) ?? { input: 1.5, output: 7.5 };
+/** The price row for a model at a moment (rates with an end date apply before it; the next row after). */
+export function tokenPrice(model: string, at: Date = new Date()): { input: number; output: number } {
+  const row = MODEL_TOKEN_PRICES.find((entry) => entry.match.test(model) && (!entry.until || at.getTime() < Date.parse(`${entry.until}T00:00:00Z`)));
+  return row ? { input: row.input, output: row.output } : { input: 1.5, output: 7.5 };
+}
+
+export function tokenCostUsd(model: string, inputTokens: number, outputTokens: number, thinkingTokens = 0, at: Date = new Date()): number {
+  const row = tokenPrice(model, at);
   return (Math.max(0, inputTokens) * row.input + Math.max(0, outputTokens + thinkingTokens) * row.output) / 1_000_000;
+}
+
+/** Text-to-speech audio: 25 output tokens per second of audio. */
+export function ttsCostPerSecondUsd(model: string, at: Date = new Date()): number {
+  return (25 * tokenPrice(model, at).output) / 1_000_000;
 }

@@ -7,6 +7,7 @@ import { AI_ROLES, DEFAULT_AI_MODELS, adminModelOverrides, currentModelMap, isRe
 import { DEFAULT_PRICING, WORST_CREDIT_VALUE_USD, clearPricingCache, getPricing, mergePricing, type LinklestPricing } from '../linklest/pricing.js';
 import { DEFAULT_FLAGS, mergeFlags, refreshOwnerSettings } from '../linklest/settings.js';
 import { UNITS_PER_INTERNAL } from '../linklest/credits.js';
+import { PRODUCTS, checkoutTotalUsd } from './paypal.js';
 
 /**
  * The owner's cockpit: the numbers that say whether Linklest makes money and whether people love it, and the few
@@ -17,6 +18,8 @@ router.use(requireAdmin);
 
 /** Owner rule (Nov 2026): earn at least double the AI cost, so an action under 50% margin is flagged. */
 export const TARGET_MARGIN = 0.5;
+export const PAYPAL_FEE_RATE = 0.0401;
+export const PAYPAL_FEE_FIXED_USD = 0.35;
 
 /** Margin of an action from what it charged (visible credits) and what it cost (USD). */
 export function actionMargin(credits: number, costUsd: number, creditValueUsd = WORST_CREDIT_VALUE_USD): number | null {
@@ -35,9 +38,9 @@ router.get('/overview', async (req, res) => {
   try {
     const days = [1, 7, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
     const since = `NOW() - INTERVAL '${days} days'`; // days is one of three constants above
-    const [people, money, ai, actions, videos, feedback, funnel, mrr] = await Promise.all([
+    const [people, money, ai, actions, videos, feedback, funnel, mrr, traffic, series, referrers, pages, subsByPlan] = await Promise.all([
       query(`SELECT
-          (SELECT COUNT(DISTINCT guest_key) FROM guest_usage WHERE day > CURRENT_DATE - ${days} AND guest_key NOT LIKE 'ip:%' AND guest_key NOT LIKE 'u:%') AS visitors,
+          (SELECT COUNT(DISTINCT visitor) FROM site_visits WHERE day > CURRENT_DATE - ${days}) AS visitors,
           (SELECT COUNT(*) FROM chats WHERE user_id IS NULL AND created_at > ${since}) AS guest_chats,
           (SELECT COUNT(*) FROM users WHERE created_at > ${since}) AS signups,
           (SELECT COUNT(DISTINCT c.user_id) FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE m.role = 'user' AND m.created_at > ${since} AND c.user_id IS NOT NULL) AS active_users`),
@@ -66,6 +69,23 @@ router.get('/overview', async (req, res) => {
           (SELECT COUNT(DISTINCT COALESCE(c.user_id::text, c.guest_id)) FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE m.created_at > ${since} AND m.cards @> '[{"type":"storyboard"}]') AS storyboard,
           (SELECT COUNT(DISTINCT c.user_id) FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE m.created_at > ${since} AND m.cards @> '[{"type":"video"}]') AS video`),
       query(`SELECT COUNT(*) AS active FROM subscriptions WHERE status = 'active'`),
+      // Real visitors: people who opened the site (bots excluded), new vs returning, page views, phones.
+      query(`SELECT COUNT(DISTINCT visitor) AS visitors,
+                    COUNT(DISTINCT visitor) FILTER (WHERE is_new) AS new_visitors,
+                    COALESCE(SUM(pageviews), 0) AS pageviews,
+                    COUNT(DISTINCT visitor) FILTER (WHERE device = 'mobile') AS mobile
+               FROM site_visits WHERE day > CURRENT_DATE - ${days}`),
+      query(`WITH d AS (SELECT generate_series(CURRENT_DATE - ${days - 1}, CURRENT_DATE, INTERVAL '1 day')::date AS day)
+             SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+               (SELECT COUNT(*) FROM site_visits v WHERE v.day = d.day) AS visitors,
+               (SELECT COUNT(*) FROM users u WHERE u.created_at::date = d.day) AS signups,
+               (SELECT COALESCE(SUM(amount_usd), 0) FROM payments p WHERE p.status = 'paid' AND p.created_at::date = d.day) AS revenue,
+               (SELECT COALESCE(SUM(cost_usd), 0) FROM ai_usage a WHERE a.created_at::date = d.day)
+                 + (SELECT COALESCE(SUM(total_cost_usd), 0) FROM generation_cost_events g WHERE g.created_at::date = d.day) AS ai_cost
+             FROM d ORDER BY d.day`),
+      query(`SELECT COALESCE(referrer, '(direct)') AS name, COUNT(DISTINCT visitor) AS count FROM site_visits WHERE day > CURRENT_DATE - ${days} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`),
+      query(`SELECT first_path AS name, COUNT(DISTINCT visitor) AS count FROM site_visits WHERE day > CURRENT_DATE - ${days} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`),
+      query(`SELECT plan, COUNT(*) AS count FROM subscriptions WHERE status = 'active' AND auto_renew GROUP BY plan`),
     ]);
     const p = people.rows[0] ?? {};
     const m = money.rows[0] ?? {};
@@ -83,6 +103,17 @@ router.get('/overview', async (req, res) => {
     const up = feedback.rows.filter((row) => num(row.feedback) > 0).reduce((sum, row) => sum + num(row.count), 0);
     const down = feedback.rows.filter((row) => num(row.feedback) < 0).reduce((sum, row) => sum + num(row.count), 0);
     const revenue = num(m.revenue);
+    const refunds = num(m.refunds);
+    // PayPal keeps about 4.01% + $0.35 a payment (the rate checkout prices are grossed up for); an estimate until the
+    // exact fee of each capture is stored.
+    const paypalFees = revenue * PAYPAL_FEE_RATE + num(m.payments) * PAYPAL_FEE_FIXED_USD;
+    const netRevenue = revenue - refunds - paypalFees;
+    const profit = netRevenue - geminiSpend;
+    const t = traffic.rows[0] ?? {};
+    const monthly = subsByPlan.rows.reduce((sum, row) => {
+      const product = (PRODUCTS as Record<string, { amountUsd: number; mode: string }>)[String(row.plan)];
+      return sum + (product && product.mode === 'subscription' ? checkoutTotalUsd(product.amountUsd) * num(row.count) : 0);
+    }, 0);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       days,
@@ -97,13 +128,76 @@ router.get('/overview', async (req, res) => {
         geminiSpendUsd: geminiSpend,
         // Revenue here includes the payment fee customers pay; ≈ 4% + $0.35 per payment goes to PayPal.
         grossMargin: revenue > 0 ? (revenue - geminiSpend) / revenue : null,
+        paypalFeesUsd: paypalFees,
+        netRevenueUsd: netRevenue,
+        profitUsd: profit,
+        profitMargin: revenue > 0 ? profit / revenue : null,
+        mrrUsd: monthly,
+        aiCostPerUserUsd: num(p.active_users) > 0 ? geminiSpend / num(p.active_users) : null,
       },
+      traffic: {
+        visitors: num(t.visitors),
+        newVisitors: num(t.new_visitors),
+        pageviews: num(t.pageviews),
+        mobileShare: num(t.visitors) > 0 ? num(t.mobile) / num(t.visitors) : null,
+        signupRate: num(t.visitors) > 0 ? num(p.signups) / num(t.visitors) : null,
+        referrers: referrers.rows.map((row) => ({ name: String(row.name), count: num(row.count) })),
+        pages: pages.rows.map((row) => ({ name: String(row.name ?? '/'), count: num(row.count) })),
+      },
+      series: series.rows.map((row) => ({ day: String(row.day), visitors: num(row.visitors), signups: num(row.signups), revenueUsd: num(row.revenue), aiCostUsd: num(row.ai_cost) })),
+      plans: subsByPlan.rows.map((row) => ({ plan: String(row.plan), count: num(row.count) })),
       spendByModel: [...spendByModel.entries()].map(([model, cost]) => ({ model, costUsd: cost })).sort((a, b) => b.costUsd - a.costUsd),
       actions: actionRows,
       videos: { done: num(v.done), failed: num(v.failed) },
       love: { up, down, upRate: up + down > 0 ? up / (up + down) : null, reasons: feedback.rows.filter((row) => num(row.feedback) < 0 && row.feedback_reason).map((row) => ({ reason: String(row.feedback_reason), count: num(row.count) })) },
       funnel: { chatted: num(f.chatted), readLink: num(f.read_link), storyboard: num(f.storyboard), video: num(f.video), signups: num(p.signups), paid: num(m.paying_users) },
       targetMargin: TARGET_MARGIN,
+    });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/** Every account with what it paid, what its AI use cost and what is left: who is profitable, who is not. */
+router.get('/users', async (req, res) => {
+  try {
+    const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
+    const sort = ['recent', 'paid', 'cost', 'active'].includes(String(req.query.sort)) ? String(req.query.sort) : 'recent';
+    const order = sort === 'paid' ? 'paid DESC' : sort === 'cost' ? 'ai_cost DESC' : sort === 'active' ? 'last_active DESC NULLS LAST' : 'u.created_at DESC';
+    const { rows } = await query(
+      `SELECT u.id, u.email, u.plan, u.created_at, u.credits_balance, u.credit_units_pending, u.is_admin,
+              (SELECT MAX(m.created_at) FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE c.user_id = u.id AND m.role = 'user') AS last_active,
+              (SELECT COUNT(*) FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE c.user_id = u.id AND m.role = 'user') AS messages,
+              (SELECT COALESCE(SUM(amount_usd), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'paid') AS paid,
+              (SELECT COALESCE(SUM(cost_usd), 0) FROM ai_usage a WHERE a.user_id = u.id)
+                + (SELECT COALESCE(SUM(generation_cost_usd), 0) FROM jobs j WHERE j.user_id = u.id) AS ai_cost
+         FROM users u
+        WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%')
+        ORDER BY ${order} LIMIT 200`,
+      [search],
+    );
+    const [totals] = (await query(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE plan <> 'free') AS on_plan FROM users`)).rows;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      total: num(totals?.total),
+      onPlan: num(totals?.on_plan),
+      users: rows.map((row) => {
+        const paid = num(row.paid);
+        const cost = num(row.ai_cost);
+        return {
+          id: String(row.id),
+          email: String(row.email),
+          plan: String(row.plan ?? 'free'),
+          admin: Boolean(row.is_admin),
+          createdAt: row.created_at,
+          lastActive: row.last_active,
+          messages: num(row.messages),
+          credits: Math.max(0, num(row.credits_balance) * UNITS_PER_INTERNAL - num(row.credit_units_pending)),
+          paidUsd: paid,
+          aiCostUsd: cost,
+          profitUsd: paid - (paid * PAYPAL_FEE_RATE) - cost,
+        };
+      }),
     });
   } catch (error) {
     sendError(res, error);

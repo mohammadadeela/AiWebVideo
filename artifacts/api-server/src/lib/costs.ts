@@ -1,5 +1,6 @@
 import { query } from './pool.js';
 import { OMNI_COST_PER_SECOND_USD } from './omni-video.js';
+import { tokenPrice, ttsCostPerSecondUsd } from '../config/ai-models.js';
 
 export interface CostEvent {
   jobId: string;
@@ -54,15 +55,27 @@ export const GEMINI_COST_CATALOG = {
     standard1080: OMNI_COST_PER_SECOND_USD['1080p'],
     standard4k: OMNI_COST_PER_SECOND_USD['4k'],
   },
-  image: { twoK: 0.101, fourK: 0.151 },
-  ttsAudioSecond: 0.0005,
+  // Gemini 3.1 Flash Image, per generated image (ai.google.dev pricing, Nov 2026); input images are 1,120 tokens each.
+  image: { twoK: 0.101, fourK: 0.151, inputImageTokens: 1120 },
+  /** @deprecated use ttsCostPerSecondUsd(model): the TTS rate changes on 1 Jan 2027. Kept for old reports. */
+  ttsAudioSecond: 0.000225,
 } as const;
 
-export async function recordGeminiTextUsage(jobId: string, model: string, operation: string, usage: { promptTokenCount?: number | null; candidatesTokenCount?: number | null } | null | undefined): Promise<void> {
+/** Cost of one 2K image with its reference pictures and prompt (input billed at the image model's input rate). */
+export function imageCostUsd(model: string, referenceImages: number, promptChars: number, at: Date = new Date()): number {
+  const inputTokens = referenceImages * GEMINI_COST_CATALOG.image.inputImageTokens + Math.ceil(promptChars / 4);
+  return GEMINI_COST_CATALOG.image.twoK + (inputTokens * tokenPrice(model, at).input) / 1_000_000;
+}
+
+export { ttsCostPerSecondUsd };
+
+/** Records a text call at the model's own published rate; thinking tokens are billed as output. */
+export async function recordGeminiTextUsage(jobId: string, model: string, operation: string, usage: { promptTokenCount?: number | null; candidatesTokenCount?: number | null; thoughtsTokenCount?: number | null } | null | undefined): Promise<void> {
   const inputTokens = Math.max(0, Number(usage?.promptTokenCount ?? 0));
-  const outputTokens = Math.max(0, Number(usage?.candidatesTokenCount ?? 0));
+  const outputTokens = Math.max(0, Number(usage?.candidatesTokenCount ?? 0)) + Math.max(0, Number(usage?.thoughtsTokenCount ?? 0));
+  const price = tokenPrice(model);
   await Promise.all([
-    inputTokens ? recordGenerationCost({ jobId, provider: 'gemini', model, operation: `${operation}_input`, quantity: inputTokens, unit: 'token', unitCostUsd: GEMINI_COST_CATALOG.text.inputToken }) : Promise.resolve(),
-    outputTokens ? recordGenerationCost({ jobId, provider: 'gemini', model, operation: `${operation}_output`, quantity: outputTokens, unit: 'token', unitCostUsd: GEMINI_COST_CATALOG.text.outputToken }) : Promise.resolve(),
+    inputTokens ? recordGenerationCost({ jobId, provider: 'gemini', model, operation: `${operation}_input`, quantity: inputTokens, unit: 'token', unitCostUsd: price.input / 1_000_000 }) : Promise.resolve(),
+    outputTokens ? recordGenerationCost({ jobId, provider: 'gemini', model, operation: `${operation}_output`, quantity: outputTokens, unit: 'token', unitCostUsd: price.output / 1_000_000 }) : Promise.resolve(),
   ]);
 }

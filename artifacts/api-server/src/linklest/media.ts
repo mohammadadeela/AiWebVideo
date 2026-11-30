@@ -4,9 +4,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { GoogleGenAI } from '@google/genai';
-import { modelFor } from '../config/ai-models.js';
+import { modelFor, tokenCostUsd } from '../config/ai-models.js';
 import { saveImageFile } from '../lib/capture.js';
-import { GEMINI_COST_CATALOG } from '../lib/costs.js';
+import { imageCostUsd, ttsCostPerSecondUsd } from '../lib/costs.js';
 import { interactionOutput, runInteraction } from '../lib/gemini-rest.js';
 import { buildTtsRequest } from '../lib/voiceover.js';
 import type { MediaCard } from './cards.js';
@@ -60,7 +60,7 @@ export async function makeImage(chatId: string, card: MediaCard, references: Ref
   const data = output.output_image?.data;
   if (!data) throw new Error('The image model returned no image.');
   const url = await saveImageFile(chatId, `${card.kind}-${card.id.slice(0, 12)}-${Date.now()}.png`, Buffer.from(data, 'base64'));
-  return { outputs: [{ type: 'image', url }], model, costUsd: GEMINI_COST_CATALOG.image.twoK };
+  return { outputs: [{ type: 'image', url }], model, costUsd: imageCostUsd(model, references.slice(0, 3).length, imageInstruction(card, references.length > 0).length) };
 }
 
 export async function makeVoice(chatId: string, card: MediaCard): Promise<MadeMedia> {
@@ -85,7 +85,9 @@ export async function makeVoice(chatId: string, card: MediaCard): Promise<MadeMe
     const seconds = Number(stdout.trim()) || 0;
     if (!(seconds > 0)) throw new Error('The voiceover has no sound.');
     const url = await saveImageFile(chatId, `voice-${card.id.slice(0, 12)}-${Date.now()}.m4a`, await fs.readFile(out));
-    return { outputs: [{ type: 'audio', url }], model, costUsd: seconds * GEMINI_COST_CATALOG.ttsAudioSecond };
+    // Audio out at the TTS rate (25 tokens a second) plus the script in at the text rate.
+    const costUsd = seconds * ttsCostPerSecondUsd(model) + tokenCostUsd(model, Math.ceil(card.prompt.length / 4), 0);
+    return { outputs: [{ type: 'audio', url }], model, costUsd };
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => {});
   }
