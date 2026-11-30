@@ -1,6 +1,9 @@
 import { query } from '../lib/pool.js';
 import { logger } from '../lib/logger.js';
-import { saveImageFile } from '../lib/capture.js';
+import { ASSETS_DIR, saveImageFile } from '../lib/capture.js';
+import { variantFileName } from '../lib/media-variants.js';
+import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { ensureLocalAsset } from '../lib/r2-storage.js';
 import { readFile } from 'node:fs/promises';
 import { generateImage, imageInstruction, type Reference } from './media.js';
@@ -78,6 +81,8 @@ export function ensureShowcase(options: { force?: boolean } = {}): Promise<numbe
         }
         const image = await generateImage(instructionFor(item), references, item.format);
         await saveImageFile(SHOWCASE_FOLDER, fileName(item.id), image.data);
+        // A remade picture replaces the light copy pages get.
+        await rm(join(ASSETS_DIR, SHOWCASE_FOLDER, 'previews', variantFileName(fileName(item.id), 960)), { force: true }).catch(() => {});
         known.delete(item.id);
         await query('INSERT INTO ai_usage (action, model, cost_usd, credits_charged) VALUES ($1, $2, $3, 0)', ['showcase', image.model, image.costUsd])
           .catch((error) => logger.warn({ error }, 'showcase cost not logged'));
