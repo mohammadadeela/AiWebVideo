@@ -313,7 +313,6 @@ export function CheckoutModal({ product }: { product: string }) {
           {upgradeFrom && <div className="co__note">{t('coUpgradeNote', { from: upgradeFrom.name, to: plan?.name ?? '' })}</div>}
           <div className="co__lines">
             <div><span>{plan ? t('coPlan', { name: plan.name }) : t('coTopUp')}</span><span>{money}</span></div>
-            <div><span>{t('coFees')}</span><span>{t('coIncluded')}</span></div>
             <div className="co__total"><span>{t('coDueToday')}</span><span>{money}</span></div>
           </div>
           {monthly && <p className="co__renew">{t('coRenews', { date: nextMonth(), price: money })}</p>}
