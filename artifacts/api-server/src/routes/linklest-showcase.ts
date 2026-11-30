@@ -9,7 +9,7 @@ const router = Router();
 
 router.get('/showcase', async (_req, res) => {
   try {
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ images: await availableShowcase() });
   } catch (error) { sendError(res, error); }
 });

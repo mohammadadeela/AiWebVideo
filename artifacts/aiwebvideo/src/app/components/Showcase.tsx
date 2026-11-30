@@ -10,10 +10,37 @@ import type { Feature } from '../features';
 type Images = Record<string, string>;
 let cache: Promise<Images> | null = null;
 
+/*
+ * Until the server has made its own pictures (a few minutes after a deploy), real photos from Unsplash and Pexels
+ * (free to use under their licenses) fill each spot. They are shown as photos of the kind of thing each feature is
+ * for, never labelled as something Linklest made; the before/after compare appears only with Linklest's own pair.
+ */
+const unsplash = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1400&q=80`;
+const STOCK: Record<string, { src: string; caption: string }> = {
+  'video-frame': { src: unsplash('photo-1547053295-bb530ab5af2c'), caption: 'Street style' },
+  'product-photo': { src: unsplash('photo-1634671494478-18ae96453241'), caption: 'Shoes' },
+  'product-ad': { src: unsplash('photo-1631050165423-3f29788b977b'), caption: 'Skincare' },
+  'product-lifestyle': { src: unsplash('photo-1547053295-bb530ab5af2c'), caption: 'Sneakers' },
+  'room-before': { src: unsplash('photo-1709746837880-f96b4f588ce5'), caption: 'Scandinavian' },
+  'room-after': { src: unsplash('photo-1777613359399-d13a513aa571'), caption: 'Japandi' },
+  'floor-plan': { src: 'https://images.pexels.com/photos/4458205/pexels-photo-4458205.jpeg?auto=compress&cs=tinysrgb&w=1400', caption: 'Floor plan' },
+  'plan-render': { src: unsplash('photo-1757361653037-dbf0d0a820ae'), caption: 'Modern villa' },
+  'estate-front': { src: unsplash('photo-1754962850942-5700d2939917'), caption: 'Exterior' },
+  'estate-living': { src: unsplash('photo-1740446568969-59d25b4802c0'), caption: 'Living room' },
+  'estate-bedroom': { src: unsplash('photo-1600054648630-e10e710825f6'), caption: 'Bedroom' },
+};
+
+/** Linklest's own picture when it exists (with its caption), otherwise the real photo for that spot. */
+function pick(images: Images, id: string, caption: string): { src?: string; caption: string; made: boolean } {
+  if (images[id]) return { src: images[id], caption, made: true };
+  const stock = STOCK[id];
+  return stock ? { src: stock.src, caption: stock.caption, made: false } : { caption, made: false };
+}
+
 export function useShowcase(): Images {
   const [images, setImages] = useState<Images>({});
   useEffect(() => {
-    cache ??= fetch('/api/showcase').then((response) => (response.ok ? response.json() : { images: {} })).then((data: { images?: Images }) => data.images ?? {}).catch(() => ({}));
+    cache ??= fetch('/api/showcase', { cache: 'no-store' }).then((response) => (response.ok ? response.json() : { images: {} })).then((data: { images?: Images }) => data.images ?? {}).catch(() => ({}));
     let live = true;
     void cache.then((value) => { if (live) setImages(value); });
     return () => { live = false; };
@@ -23,10 +50,11 @@ export function useShowcase(): Images {
 
 /** One picture with a plain caption. While a picture is still being made, a quiet tile holds its place. */
 function Shot({ src, caption, ratio, made = false, style }: { src?: string; caption: string; ratio: string; made?: boolean; style?: CSSProperties }) {
+  // Pictures from outside sites load without sending this page's address.
   const [broken, setBroken] = useState(false);
   return (
     <figure className="shot" style={{ aspectRatio: ratio, ...style }}>
-      {src && !broken ? <img src={src} alt={caption} loading="lazy" decoding="async" onError={() => setBroken(true)} /> : <span className="shot__wait" />}
+      {src && !broken ? <img src={src} alt={caption} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : <span className="shot__wait" />}
       <figcaption className={`shot__cap${made ? ' shot__cap--made' : ''}`}>{caption}</figcaption>
     </figure>
   );
@@ -47,12 +75,14 @@ function BeforeAfter({ before, after }: { before?: string; after?: string }) {
 
 export function FeatureVisual({ id }: { id: Feature['id'] }) {
   const images = useShowcase();
+  const P = (key: string, caption: string) => pick(images, key, caption);
   switch (id) {
-    case 'video':
+    case 'video': {
+      const frame = P('video-frame', '15s · 9:16');
       return (
         <div className="sc sc--video">
           <div className="sc-phone">
-            <Shot src={images['video-frame']} caption="15s · 9:16" ratio="9 / 16" made />
+            <Shot {...frame} ratio="9 / 16" />
             <p className="sc-phone__caption">I walked 20,000 steps in these</p>
           </div>
           <div className="sc-note">
@@ -61,29 +91,37 @@ export function FeatureVisual({ id }: { id: Feature['id'] }) {
           </div>
         </div>
       );
+    }
     case 'product':
       return (
         <div className="sc sc--product">
-          <Shot src={images['product-photo']} caption="Your photo" ratio="1 / 1" />
-          <Shot src={images['product-ad']} caption="Ad" ratio="4 / 5" made />
-          <Shot src={images['product-lifestyle']} caption="Lifestyle" ratio="4 / 5" made />
+          <Shot {...P('product-photo', 'Your photo')} ratio="1 / 1" />
+          <Shot {...P('product-ad', 'Ad')} ratio="4 / 5" />
+          <Shot {...P('product-lifestyle', 'Lifestyle')} ratio="4 / 5" />
         </div>
       );
     case 'interior':
-      return <div className="sc sc--interior"><BeforeAfter before={images['room-before']} after={images['room-after']} /></div>;
+      return images['room-before'] && images['room-after']
+        ? <div className="sc sc--interior"><BeforeAfter before={images['room-before']} after={images['room-after']} /></div>
+        : (
+          <div className="sc sc--pair">
+            <Shot {...P('room-after', 'Japandi')} ratio="4 / 5" />
+            <Shot {...P('room-before', 'Scandinavian')} ratio="4 / 5" />
+          </div>
+        );
     case 'architecture':
       return (
         <div className="sc sc--pair">
-          <Shot src={images['floor-plan']} caption="Your floor plan" ratio="4 / 3" />
-          <Shot src={images['plan-render']} caption="3D render" ratio="4 / 3" made />
+          <Shot {...P('floor-plan', 'Your floor plan')} ratio="4 / 3" />
+          <Shot {...P('plan-render', '3D render')} ratio="4 / 3" />
         </div>
       );
     case 'realestate':
       return (
         <div className="sc sc--estate">
-          <Shot src={images['estate-front']} caption="Exterior" ratio="16 / 9" made />
-          <Shot src={images['estate-living']} caption="Living room" ratio="16 / 9" made />
-          <Shot src={images['estate-bedroom']} caption="Bedroom" ratio="16 / 9" made />
+          <Shot {...P('estate-front', 'Exterior')} ratio="16 / 9" />
+          <Shot {...P('estate-living', 'Living room')} ratio="16 / 9" />
+          <Shot {...P('estate-bedroom', 'Bedroom')} ratio="16 / 9" />
         </div>
       );
     case 'voice':
@@ -122,9 +160,9 @@ export function HeroShowcase() {
         <span>Make a 15-second TikTok ad, product photos and a room for the shop window</span>
       </div>
       <div className="sc-hero__results">
-        <Shot src={images['video-frame']} caption="Video · 15s" ratio="9 / 16" made />
-        <Shot src={images['product-ad']} caption="Ad photo" ratio="4 / 5" made />
-        <Shot src={images['room-after']} caption="Room redesign" ratio="4 / 5" made />
+        <Shot {...pick(images, 'video-frame', 'Video · 15s')} ratio="9 / 16" />
+        <Shot {...pick(images, 'product-photo', 'Product photo')} ratio="4 / 5" />
+        <Shot {...pick(images, 'room-after', 'Room redesign')} ratio="4 / 5" />
       </div>
     </div>
   );

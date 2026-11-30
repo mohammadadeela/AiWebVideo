@@ -121,6 +121,7 @@ export const api = {
   storeProducts: () => request<{ products: Array<{ id: string; title: string; url: string; image: string | null; price: string | null; store: string }>; errors: string[]; connected: boolean }>('/api/connectors/products'),
   saveToDrive: (url: string, title: string, kind: 'video' | 'image' | 'audio') => request<{ ok: boolean; link: string }>('/api/connectors/google_drive/save', { method: 'POST', body: JSON.stringify({ url, title, kind }) }),
   uploadToYouTube: (url: string, title: string) => request<{ ok: boolean; link: string }>('/api/connectors/youtube/upload', { method: 'POST', body: JSON.stringify({ url, title, kind: 'video' }) }),
+  publish: (provider: string, body: { url: string; title: string; kind: 'video' | 'image' | 'audio'; format?: string; caption?: string }) => request<{ ok: boolean; link: string | null }>(`/api/connectors/${provider}/publish`, { method: 'POST', body: JSON.stringify(body) }),
   sendToHook: (provider: string, url: string, title: string, kind: 'video' | 'image' | 'audio') => request<{ ok: boolean }>(`/api/connectors/hook/${provider}/send`, { method: 'POST', body: JSON.stringify({ url, title, kind }) }),
   requestConnector: (id: string) => request<{ ok: boolean }>(`/api/connectors/${id}/request`, { method: 'POST', body: '{}' }),
   checkoutConfig: () => request<CheckoutConfig>('/api/paypal-card/config'),

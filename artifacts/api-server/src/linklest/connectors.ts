@@ -14,13 +14,22 @@ import { publicSiteUrl } from '../lib/brand.js';
  *   - Automations (Zapier, Make, any webhook): every finished video, image or voiceover is sent to their address.
  *   - Google (Drive, YouTube): sign in with Google; results are saved to Drive or uploaded to YouTube on request.
  *     Works once the owner adds a Google OAuth client (GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET).
- * Instagram, Facebook, TikTok and Canva need the platform to approve the app first; until then they can be requested.
+ * Instagram, Facebook, TikTok and Canva (social.ts) work once the owner adds each platform's app keys.
  * Every outgoing request goes only to public addresses (no internal network), with a short timeout.
  */
 
 export type ProviderId = 'shopify' | 'woocommerce' | 'zapier' | 'make' | 'webhook' | 'google_drive' | 'youtube' | 'instagram' | 'facebook' | 'tiktok' | 'canva';
 export const PROVIDERS: ProviderId[] = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
-export const NEEDS_PLATFORM_APPROVAL: ProviderId[] = ['instagram', 'facebook', 'tiktok', 'canva'];
+/** Instagram, Facebook, TikTok and Canva work once the owner adds each platform's app keys (social.ts). */
+export const SOCIAL_PROVIDERS: ProviderId[] = ['instagram', 'facebook', 'tiktok', 'canva'];
+
+export function socialConfigured(provider: ProviderId, env: Record<string, string | undefined> = process.env): boolean {
+  const has = (...names: string[]) => names.every((name) => Boolean(env[name]?.trim()));
+  if (provider === 'instagram' || provider === 'facebook') return has('META_APP_ID', 'META_APP_SECRET');
+  if (provider === 'tiktok') return has('TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET');
+  if (provider === 'canva') return has('CANVA_CLIENT_ID', 'CANVA_CLIENT_SECRET');
+  return false;
+}
 const WEBHOOKS: ProviderId[] = ['zapier', 'make', 'webhook'];
 
 export function googleConfigured(env: Record<string, string | undefined> = process.env): boolean {
@@ -28,8 +37,8 @@ export function googleConfigured(env: Record<string, string | undefined> = proce
 }
 
 /** Whether a provider can be connected on this server right now. */
-export function providerState(provider: ProviderId): 'ready' | 'needs_setup' | 'needs_approval' {
-  if (NEEDS_PLATFORM_APPROVAL.includes(provider)) return 'needs_approval';
+export function providerState(provider: ProviderId): 'ready' | 'needs_setup' {
+  if (SOCIAL_PROVIDERS.includes(provider)) return socialConfigured(provider) ? 'ready' : 'needs_setup';
   if ((provider === 'google_drive' || provider === 'youtube') && !googleConfigured()) return 'needs_setup';
   return 'ready';
 }

@@ -171,7 +171,7 @@ function MediaView({ card, messageId, readOnly }: { card: MediaCard; messageId: 
           {card.outputs.map((output) => (
             <a key={output.url} className="btn btn--primary" href={`${output.url}${output.url.includes('?') ? '&' : '?'}download=1`} download><IconDownload size={17} />{t('download')}</a>
           ))}
-          {!readOnly && card.outputs[0] && <SendTo url={card.outputs[0].url} title={card.title || label} kind={card.outputs[0].type === 'audio' ? 'audio' : 'image'} />}
+          {!readOnly && card.outputs[0] && <SendTo url={card.outputs[0].url} title={card.title || label} kind={card.outputs[0].type === 'audio' ? 'audio' : 'image'} format={card.format} />}
         </div>
       )}
       {!readOnly && card.state === 'draft' && (
@@ -205,7 +205,7 @@ function VideoView({ card, readOnly }: { card: VideoCard; readOnly: boolean }) {
           if (navigator.share) await navigator.share({ title: card.title, url }).catch(() => null);
           else await copy(url);
         }}><IconShare size={17} />{t('share')}</button>
-        {!readOnly && <SendTo url={card.url} title={card.title} kind="video" />}
+        {!readOnly && <SendTo url={card.url} title={card.title} kind="video" format={card.format} />}
         <span className="card__meta" style={{ marginInlineStart: 'auto' }}>{card.format} · {t('seconds', { n: card.seconds })}</span>
       </div>
     </div>

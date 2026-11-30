@@ -12,6 +12,11 @@ import {
   normalizeWebhook, providerState, readState, seal, sendWebhook, shopifyProducts, shopifyVerify, signState, unseal, wooProducts,
   wooVerify, youtubeUpload, type ProviderId, type StoreProduct,
 } from '../linklest/connectors.js';
+import { socialConfigured } from '../linklest/connectors.js';
+import {
+  authUrl, canvaConnect, canvaFresh, canvaOpen, canvaSize, facebookPublish, instagramPublish, metaConnect, openState, packTokens, pkce, sealState,
+  tiktokConnect, tiktokFresh, tiktokSendDraft, unpackTokens,
+} from '../linklest/social.js';
 
 /** Connected apps for the signed-in person. Secrets never leave the server; every app call is scoped to its owner. */
 const router = Router();
@@ -218,6 +223,79 @@ router.post('/connectors/hook/:provider/send', requireAuth, async (req, res) => 
       .catch((error) => { throw new AppError(String((error as Error).message), 502, 'SEND_FAILED'); });
     res.json({ ok: true });
   } catch (error) { sendError(res, error); }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Instagram, Facebook Pages, TikTok and Canva
+
+const Social = z.enum(['instagram', 'facebook', 'tiktok', 'canva']);
+
+router.get('/connectors/oauth/:provider/start', requireAuth, async (req, res) => {
+  try {
+    const provider = Social.parse(String(req.params.provider));
+    if (!socialConfigured(provider)) { res.redirect(`${publicSiteUrl()}/connectors?connect=unavailable`); return; }
+    const codes = provider === 'canva' ? pkce() : null;
+    const state = sealState({ userId: req.user!.id, provider, ...(codes ? { verifier: codes.verifier } : {}) });
+    res.redirect(authUrl(provider, state, codes?.challenge));
+  } catch (error) { sendError(res, error); }
+});
+
+router.get('/connectors/oauth/:provider/callback', requireAuth, async (req, res) => {
+  const back = (result: string) => res.redirect(`${publicSiteUrl()}/connectors?${result}`);
+  try {
+    const provider = Social.parse(String(req.params.provider));
+    const state = openState(String(req.query.state ?? ''));
+    if (!state || state.userId !== req.user!.id || state.provider !== provider) { back('connect=failed'); return; }
+    if (typeof req.query.error === 'string' || !req.query.code) { back('connect=cancelled'); return; }
+    const code = String(req.query.code);
+    const connected = provider === 'tiktok' ? await tiktokConnect(code)
+      : provider === 'canva' ? await canvaConnect(code, state.verifier ?? '')
+        : await metaConnect(provider, code);
+    await save(req.user!.id, provider, connected.label, connected.settings, connected.secret);
+    back(`connected=${provider}`);
+  } catch (error) {
+    logger.warn({ err: error }, 'social connect failed');
+    back(`connect=failed&reason=${encodeURIComponent(String((error as Error).message).slice(0, 200))}`);
+  }
+});
+
+const PublishBody = SendBody.extend({ caption: z.string().max(2200).default(''), format: z.string().max(10).default('1:1') });
+
+router.post('/connectors/:provider/publish', requireAuth, async (req, res) => {
+  try {
+    const provider = Social.parse(String(req.params.provider));
+    const body = PublishBody.parse(req.body);
+    if (body.kind === 'audio' && provider !== 'canva') throw new AppError('Voiceovers go into a video first.', 400, 'BAD_REQUEST');
+    if (provider === 'tiktok' && body.kind !== 'video') throw new AppError('Only videos go to TikTok.', 400, 'BAD_REQUEST');
+    const connection = await connectionOf(req.user!.id, provider);
+    const secret = unseal(connection?.secret);
+    if (!connection || !secret) throw new AppError('Connect it first.', 400, 'NOT_CONNECTED');
+    if (!(await ownsAsset(req.user!.id, body.url))) throw new AppError('This file is not available any more.', 404, 'NOT_FOUND');
+    const caption = (body.caption || body.title).slice(0, 2200);
+    const clean = body.url.replace(/\?.*$/, '');
+    // Meta downloads the file itself: a signed link valid for a day (Instagram pictures must be JPEG).
+    const publicUrl = absolute(signPrivateAssetUrl(clean, 24 * 3600)) + (provider === 'instagram' && body.kind === 'image' ? '&w=960' : '');
+    const failed = (error: unknown) => { throw new AppError(String((error as Error).message), 502, 'SEND_FAILED'); };
+    let link: string | null = null;
+    if (provider === 'facebook') link = await facebookPublish(connection.settings, secret, { url: publicUrl, kind: body.kind as 'video' | 'image', caption }).catch(failed);
+    else if (provider === 'instagram') link = await instagramPublish(connection.settings, secret, { url: publicUrl, kind: body.kind as 'video' | 'image', caption }).catch(failed);
+    else {
+      const stored = unpackTokens(secret);
+      if (!stored) throw new AppError('Connect it again.', 400, 'NOT_CONNECTED');
+      const fresh = await (provider === 'tiktok' ? tiktokFresh(stored) : canvaFresh(stored)).catch(failed);
+      if (fresh.changed) await query('UPDATE connections SET secret = $2, updated_at = NOW() WHERE id = $1', [connection.id, seal(packTokens(fresh.tokens))]);
+      const file = await readResult(req.user!.id, body.url);
+      if (provider === 'tiktok') await tiktokSendDraft(fresh.tokens, file).catch(failed);
+      else link = await canvaOpen(fresh.tokens, file, body.title || 'Linklest', body.kind, canvaSize(body.format)).catch(failed);
+    }
+    await query('UPDATE connections SET last_error = NULL, updated_at = NOW() WHERE id = $1', [connection.id]);
+    res.json({ ok: true, link });
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'SEND_FAILED') {
+      await query("UPDATE connections SET last_error = $3, updated_at = NOW() WHERE user_id = $1 AND provider = $2", [req.user!.id, String(req.params.provider), error.message.slice(0, 300)]).catch(() => {});
+    }
+    sendError(res, error);
+  }
 });
 
 export default router;

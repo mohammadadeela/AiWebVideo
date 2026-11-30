@@ -8,7 +8,7 @@ import { Menu, MenuItem, useMenu } from './Menu';
 
 /* Connected apps: how each one connects, the connect window, the product picker and "Send to" on results. */
 
-export type ProviderKind = 'store' | 'hook' | 'google' | 'approval';
+export type ProviderKind = 'store' | 'hook' | 'google' | 'oauth';
 export interface ProviderInfo { id: string; name: string; kind: ProviderKind; body: string; color: string; steps: string[]; docs?: string }
 
 export const PROVIDER_INFO: ProviderInfo[] = [
@@ -44,10 +44,10 @@ export const PROVIDER_INFO: ProviderInfo[] = [
     id: 'webhook', name: 'Webhook', kind: 'hook', color: '#1f2937', body: 'Your own server gets a message for every finished result.',
     steps: ['Paste an https address that accepts POST requests with JSON.', 'We send a test message now, then one for every finished video, image and voiceover.'],
   },
-  { id: 'instagram', name: 'Instagram', kind: 'approval', color: '#d62976', body: 'Post Reels straight from the chat.', steps: [] },
-  { id: 'tiktok', name: 'TikTok', kind: 'approval', color: '#111111', body: 'Publish to your TikTok account.', steps: [] },
-  { id: 'facebook', name: 'Facebook Page', kind: 'approval', color: '#0866ff', body: 'Post videos to your Page.', steps: [] },
-  { id: 'canva', name: 'Canva', kind: 'approval', color: '#00c4cc', body: 'Open designs in Canva to edit further.', steps: [] },
+  { id: 'instagram', name: 'Instagram', kind: 'oauth', color: '#d62976', body: 'Post Reels and pictures to your Instagram professional account.', steps: ['Sign in with the Facebook account that manages your Instagram professional account.'] },
+  { id: 'tiktok', name: 'TikTok', kind: 'oauth', color: '#111111', body: 'Send videos to your TikTok drafts, add a sound and post from the app.', steps: ['Sign in with TikTok and allow Linklest to upload videos.'] },
+  { id: 'facebook', name: 'Facebook Page', kind: 'oauth', color: '#0866ff', body: 'Post videos and pictures to your Facebook Page.', steps: ['Sign in with Facebook and choose your Page.'] },
+  { id: 'canva', name: 'Canva', kind: 'oauth', color: '#00c4cc', body: 'Open pictures in Canva to edit them, and keep videos in your Canva uploads.', steps: ['Sign in with Canva and allow Linklest to add files.'] },
 ];
 
 export const providerInfo = (id: string) => PROVIDER_INFO.find((item) => item.id === id);
@@ -66,11 +66,17 @@ export function startGoogle(provider: string) {
   window.location.assign(`/api/connectors/google/start?provider=${encodeURIComponent(provider)}`);
 }
 
+/** Instagram, Facebook, TikTok and Canva sign-in: the same round trip on the platform's own page. */
+export function startOauth(provider: string) {
+  window.location.assign(`/api/connectors/oauth/${encodeURIComponent(provider)}/start`);
+}
+
 export function connectProvider(id: string, connection?: Connection) {
   const info = providerInfo(id);
   if (!info) return;
   if (!getState().me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
   if (info.kind === 'google' && connection?.state === 'ready') { startGoogle(id); return; }
+  if (info.kind === 'oauth' && connection?.state === 'ready') { startOauth(id); return; }
   openModal({ type: 'connect', provider: id });
 }
 
@@ -115,16 +121,14 @@ export function ConnectModal({ provider }: { provider: string }) {
           <p className="modal__sub">{info.body}</p>
         </div>
       </div>
-      {info.kind === 'approval' ? (
-        <div className="connect-modal__note">{t('needsApproval', { name: info.name })}</div>
-      ) : info.kind === 'google' && connection?.state !== 'ready' ? (
+      {(info.kind === 'oauth' || info.kind === 'google') && connection?.state !== 'ready' ? (
         <div className="connect-modal__note">{t('googleSoon')}</div>
       ) : (
         <>
           <ol className="connect-steps">{info.steps.map((step) => <li key={step}>{step}</li>)}</ol>
           {info.docs && <a className="connect-docs" href={info.docs} target="_blank" rel="noreferrer">{t('howToGetIt')} <IconExternal size={13} /></a>}
-          {info.kind === 'google' ? (
-            <button className="btn btn--primary btn--block" onClick={() => startGoogle(info.id)}>{t('continueWithGoogle')}</button>
+          {info.kind === 'google' || info.kind === 'oauth' ? (
+            <button className="btn btn--primary btn--block" onClick={() => (info.kind === 'google' ? startGoogle(info.id) : startOauth(info.id))}>{info.kind === 'google' ? t('continueWithGoogle') : t('continueWith', { name: info.id === 'instagram' ? 'Facebook' : info.name })}</button>
           ) : (
             <form className="connect-form" onSubmit={(event) => { event.preventDefault(); if (ready && !busy) void submit(); }}>
               {fields.map((field, index) => (
@@ -204,28 +208,74 @@ export function ProductsModal() {
 /* ------------------------------------------------------------------------------------------------------------ */
 /* "Send to" on a finished result.                                                                               */
 
-export function SendTo({ url, title, kind }: { url: string; title: string; kind: 'video' | 'image' | 'audio' }) {
+/** Phones can hand a file straight to Instagram, TikTok, WhatsApp and the rest through the share sheet. */
+function canShareFiles(kind: 'video' | 'image' | 'audio'): boolean {
+  try {
+    const probe = new File([new Blob([''])], kind === 'video' ? 'a.mp4' : kind === 'audio' ? 'a.m4a' : 'a.png', { type: kind === 'video' ? 'video/mp4' : kind === 'audio' ? 'audio/mp4' : 'image/png' });
+    return typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] });
+  } catch { return false; }
+}
+
+const SEND_ORDER = ['instagram', 'tiktok', 'facebook', 'google_drive', 'youtube', 'canva', 'zapier', 'make', 'webhook'];
+
+function fitsTarget(id: string, kind: 'video' | 'image' | 'audio'): boolean {
+  if (id === 'youtube' || id === 'tiktok') return kind === 'video';
+  if (id === 'instagram' || id === 'facebook') return kind !== 'audio';
+  return true;
+}
+
+function targetLabel(id: string, name: string): string {
+  if (id === 'google_drive') return t('saveToDrive');
+  if (id === 'youtube') return t('uploadToYouTube');
+  if (id === 'instagram') return t('postTo', { name: 'Instagram' });
+  if (id === 'facebook') return t('postTo', { name: 'Facebook' });
+  if (id === 'tiktok') return t('sendToTikTok');
+  if (id === 'canva') return t('openInCanva');
+  return name;
+}
+
+export function SendTo({ url, title, kind, format = '1:1' }: { url: string; title: string; kind: 'video' | 'image' | 'audio'; format?: string }) {
   useT();
   const connections = useStore((s) => s.connections);
   const signedIn = useStore((s) => Boolean(s.me?.user));
   const menu = useMenu();
   const [busy, setBusy] = useState(false);
   if (!signedIn) return null;
-  // Drive and YouTube first, then automations, in one fixed order.
-  const order = ['google_drive', 'youtube', 'zapier', 'make', 'webhook'].filter((id) => id !== 'youtube' || kind === 'video');
-  const targets = order.map((id) => connections.find((item) => item.id === id && item.connected)).filter((item): item is Connection => Boolean(item));
+  const targets = SEND_ORDER.filter((id) => fitsTarget(id, kind))
+    .map((id) => connections.find((item) => item.id === id && item.connected))
+    .filter((item): item is Connection => Boolean(item));
+  const shareSheet = canShareFiles(kind);
+
+  const share = async () => {
+    menu.setOpen(false);
+    try {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      const blob = await response.blob();
+      const extension = kind === 'video' ? 'mp4' : kind === 'audio' ? 'm4a' : 'png';
+      await navigator.share({ files: [new File([blob], `${(title || 'linklest').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'linklest'}.${extension}`, { type: blob.type })], title });
+    } catch (error) {
+      if ((error as Error)?.name !== 'AbortError') toast(t('errGeneric'));
+    }
+  };
+
   const send = async (id: string) => {
     menu.setOpen(false);
     const name = providerInfo(id)?.name ?? id;
     setBusy(true);
     toast(t('sendingTo', { name }));
+    const open = (link: string) => ({ label: t('open'), onClick: () => window.open(link, '_blank', 'noopener') });
     try {
       if (id === 'google_drive') {
         const saved = await api.saveToDrive(url, title, kind);
-        toast(t('savedTo', { name }), { label: t('open'), onClick: () => window.open(saved.link, '_blank', 'noopener') });
+        toast(t('savedTo', { name }), open(saved.link));
       } else if (id === 'youtube') {
         const uploaded = await api.uploadToYouTube(url, title);
-        toast(t('uploadedPrivate'), { label: t('open'), onClick: () => window.open(uploaded.link, '_blank', 'noopener') });
+        toast(t('uploadedPrivate'), open(uploaded.link));
+      } else if (id === 'instagram' || id === 'facebook' || id === 'tiktok' || id === 'canva') {
+        const result = await api.publish(id, { url, title, kind, format });
+        if (id === 'tiktok') toast(t('sentToTikTok'));
+        else if (id === 'canva') toast(t('openedInCanva'), result.link ? open(result.link) : null);
+        else toast(t('postedTo', { name }), result.link ? open(result.link) : null);
       } else {
         await api.sendToHook(id, url, title, kind);
         toast(t('sentTo', { name }));
@@ -236,14 +286,15 @@ export function SendTo({ url, title, kind }: { url: string; title: string; kind:
   };
   return (
     <div className="sendto" ref={menu.ref}>
-      <button className="btn btn--ghost" disabled={busy} aria-haspopup="menu" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><IconShare size={17} />{t('sendTo')}</button>
+      <button className="btn btn--ghost" disabled={busy} aria-haspopup="menu" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><IconShare size={17} />{busy ? t('sending') : t('sendTo')}</button>
       {menu.open && (
-        <Menu style={{ bottom: 44, insetInlineStart: 0, minWidth: 220 }}>
+        <Menu style={{ bottom: 44, insetInlineStart: 0, minWidth: 240 }}>
+          {shareSheet && <MenuItem onClick={() => void share()}><IconShare size={17} />{t('shareToApps')}</MenuItem>}
           {targets.map((target) => {
             const info = providerInfo(target.id)!;
-            return <MenuItem key={target.id} onClick={() => void send(target.id)}><ProviderLogo info={info} size={20} />{info.id === 'google_drive' ? t('saveToDrive') : info.id === 'youtube' ? t('uploadToYouTube') : info.name}</MenuItem>;
+            return <MenuItem key={target.id} onClick={() => void send(target.id)}><ProviderLogo info={info} size={20} />{targetLabel(info.id, info.name)}</MenuItem>;
           })}
-          {targets.length > 0 && <div className="menu__sep" />}
+          {(targets.length > 0 || shareSheet) && <div className="menu__sep" />}
           <MenuItem onClick={() => { menu.setOpen(false); openPage('connectors'); }}>{targets.length ? t('manageApps') : t('connectApps')}</MenuItem>
         </Menu>
       )}

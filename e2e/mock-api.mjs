@@ -91,7 +91,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/connectors/requests') return json(res, 200, { requested: ['instagram'] });
   if (p === '/api/connectors' && req.method === 'GET') {
     const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
-    return json(res, 200, { providers: ids.map((id) => ({ id, state: ['instagram', 'facebook', 'tiktok', 'canva'].includes(id) ? 'needs_approval' : 'ready', connected: connected.has(id), label: id === 'shopify' ? 'Lucerne Boutique' : connected.has(id) ? 'hooks.zapier.com' : '', error: null })), requested: ['instagram'] });
+    return json(res, 200, { providers: ids.map((id) => ({ id, state: ['instagram', 'facebook', 'tiktok', 'canva'].includes(id) ? 'needs_setup' : 'ready', connected: connected.has(id), label: id === 'shopify' ? 'Lucerne Boutique' : connected.has(id) ? 'hooks.zapier.com' : '', error: null })), requested: ['instagram'] });
   }
   if (p === '/api/connectors/products') return json(res, 200, connected.has('shopify') ? { connected: true, errors: [], products: [
     { id: '1', title: 'Air Runner sneakers', url: 'https://lucerne.example/products/air-runner', image: null, price: '89.00', store: 'Lucerne Boutique' },

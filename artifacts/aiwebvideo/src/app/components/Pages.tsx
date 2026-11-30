@@ -350,7 +350,9 @@ export function ConnectorsPage() {
     const done = params.get('connected');
     const failed = params.get('connect');
     if (!done && !failed) return;
+    const reason = params.get('reason');
     if (done) toast(t('connectedTo', { name: providerInfo(done)?.name ?? done }));
+    else if (failed === 'failed' && reason) toast(reason);
     else toast(t(failed === 'cancelled' ? 'connectCancelled' : 'connectFailed'));
     window.history.replaceState(window.history.state, '', '/connectors');
   }, []);
@@ -366,7 +368,7 @@ export function ConnectorsPage() {
   const groups: Array<{ title: string; sub: string; kinds: ProviderKind[] }> = [
     { title: t('groupStores'), sub: t('groupStoresSub'), kinds: ['store'] },
     { title: t('groupSave'), sub: t('groupSaveSub'), kinds: ['google', 'hook'] },
-    { title: t('groupSocial'), sub: t('groupSocialSub'), kinds: ['approval'] },
+    { title: t('groupSocial'), sub: t('groupSocialSub'), kinds: ['oauth'] },
   ];
   const connectedCount = connections.filter((item) => item.connected).length;
   return (
@@ -385,7 +387,7 @@ export function ConnectorsPage() {
             {PROVIDER_INFO.filter((info) => group.kinds.includes(info.kind)).map((info) => {
               const connection = stateOf(info.id);
               const connected = Boolean(connection?.connected);
-              const waiting = info.kind === 'approval' || (info.kind === 'google' && connection?.state !== 'ready' && Boolean(me?.user));
+              const waiting = (info.kind === 'oauth' || info.kind === 'google') && Boolean(me?.user) && connection?.state !== 'ready';
               const asked = requested.includes(info.id);
               return (
                 <div key={info.id} className={`app ${connected ? 'app--on' : ''}`}>

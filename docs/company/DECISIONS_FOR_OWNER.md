@@ -163,3 +163,37 @@
 - بتنعمل **مرة وحدة تلقائياً** أول ما ترفع التحديث (بتاخد حوالي 2–3 دقائق)، وتكلفتها تقريباً **$1–1.5** وبتبيّن في صفحة التكاليف باسم `showcase`.
 - إذا ما عجبتك الصور: من حساب الأدمن ابعت طلب `POST /api/showcase/remake` وبتنعمل من جديد (نفس التكلفة).
 - لو بدك توقفها: حط `LINKLEST_SHOWCASE=off` في `.env.local`.
+
+## 15. Instagram و Facebook و TikTok و Canva — الكود جاهز، بدها مفاتيح منك
+
+الكود كامل: الزبون بيضغط **Connect**، بيسجّل دخول بالمنصة، وبعدها من زر **Send to** على أي فيديو أو صورة:
+**Post to Instagram** (Reel أو صورة)، **Post to Facebook** (على الـ Page)، **Send to TikTok drafts** (بيكمّل النشر من التطبيق)، **Open in Canva**.
+وكمان على الموبايل في **Share to apps…** اللي بيفتح قائمة المشاركة بالتلفون (Instagram, TikTok, WhatsApp…) وهاد **شغّال من هلأ بدون أي موافقات**.
+
+أول ما تحط المفاتيح، حساباتك إنت بتشتغل فوراً (التطبيقات بتبلّش بوضع التطوير). باقي الزبائن بيقدروا يربطوا بعد ما المنصة توافق على التطبيق.
+
+**Meta (Instagram + Facebook) — تطبيق واحد:**
+1. https://developers.facebook.com ← My Apps ← Create app ← نوع **Business**.
+2. أضف **Facebook Login for Business** و **Instagram Graph API**.
+3. Valid OAuth Redirect URIs:
+   `https://linklest.com/api/connectors/oauth/instagram/callback`
+   `https://linklest.com/api/connectors/oauth/facebook/callback`
+4. Privacy Policy URL: `https://linklest.com/privacy` — Terms: `https://linklest.com/terms`.
+5. على السيرفر: `META_APP_ID=...` و `META_APP_SECRET=...`
+6. للنشر لكل الناس: **App Review** للصلاحيات `instagram_content_publish`, `instagram_basic`, `pages_manage_posts`, `pages_show_list`, `pages_read_engagement`, `business_management` (بدهم فيديو قصير بيشرح الاستعمال).
+
+**TikTok:**
+1. https://developers.tiktok.com ← Manage apps ← Create app، وأضف **Login Kit** و **Content Posting API**.
+2. Redirect URI: `https://linklest.com/api/connectors/oauth/tiktok/callback`
+3. Scopes: `user.info.basic` و `video.upload`.
+4. على السيرفر: `TIKTOK_CLIENT_KEY=...` و `TIKTOK_CLIENT_SECRET=...`
+5. للكل: Submit for review.
+
+**Canva:**
+1. https://www.canva.com/developers ← Your integrations ← Create an integration (Public).
+2. Scopes: `asset:write`, `design:content:write`, `design:meta:read`, `profile:read`.
+3. Redirect URL: `https://linklest.com/api/connectors/oauth/canva/callback`
+4. على السيرفر: `CANVA_CLIENT_ID=...` و `CANVA_CLIENT_SECRET=...`
+5. للكل: Submit for review.
+
+بعد ما تحط أي مفاتيح: `pm2 restart aiwebvideo-web` وبتصير المنصة **Connect** بدل **Coming soon** لحالها.
