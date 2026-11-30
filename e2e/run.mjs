@@ -195,11 +195,11 @@ test('My files: an earlier upload goes back into the chat box', async () => {
 test('Examples: a gallery in the sidebar; open one and start your own from it', async () => {
   const { page, errors } = await open(await site({ signedIn: true }), '/');
   await page.locator('.nav-item:has-text("Examples")').click();
-  await page.waitForSelector('.ex-tile');
-  assert.equal(await page.locator('.ex-tile').count(), 3, 'items without a picture are left out');
+  await page.waitForSelector('button.ex-tile');
+  assert.equal(await page.locator('button.ex-tile').count(), 3, 'items without a picture are left out');
   await page.locator('.files-tab:has-text("Interior")').click();
-  assert.equal(await page.locator('.ex-tile').count(), 1);
-  await page.locator('.ex-tile').first().click();
+  assert.equal(await page.locator('button.ex-tile').count(), 1);
+  await page.locator('button.ex-tile').first().click();
   await page.waitForSelector('.ex-view');
   await page.locator('.ex-view .btn--primary').click();
   await page.waitForSelector('.ex-view', { state: 'detached' });
