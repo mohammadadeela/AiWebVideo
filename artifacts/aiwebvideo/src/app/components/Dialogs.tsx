@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from './Modal';
 import { Mark } from './Logo';
-import { IconCheck } from '../icons';
+import { IconBolt, IconCheck, IconLock, IconRetry } from '../icons';
 import { t, useT } from '../i18n';
 import { api, type Catalog } from '../api';
 import { checkout, closeModal, loadChats, loadMe, logout, newChat, openModal, openPage, toast, useStore } from '../store';
@@ -30,44 +30,77 @@ function longDate(value: string | null | undefined): string {
   try { return new Date(value).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }); } catch { return ''; }
 }
 
-/** The three plans as cards, aware of the account's current plan (current, upgrade, or smaller). */
+/** A plan price set like a price tag: the dollars large, the cents raised. Screen readers hear the full amount. */
+function Price({ value }: { value: number }) {
+  const [whole, cents] = value.toFixed(2).split('.');
+  return (
+    <div className="price" aria-label={`$${value.toFixed(2)} ${t('perMonthLong').trim()}`}>
+      <span className="price__amount" aria-hidden><span className="price__cur">$</span>{whole}<span className="price__cents">.{cents}</span></span>
+      {' '}<span className="price__per" aria-hidden>{t('perMonthLong').trim()}</span>
+    </div>
+  );
+}
+
+/**
+ * The three plans side by side on one panel. The popular plan is the dark slab that stands out of it; a bar under
+ * each price shows how much use the plan gives next to the biggest one (it fills when the window opens).
+ */
 export function PlanCards({ catalog }: { catalog: Catalog | null }) {
   useT();
   const member = Boolean(catalog?.currentPlan?.autoRenew);
+  const plans = catalog?.plans ?? [];
+  const most = Math.max(1, ...plans.map((plan) => plan.credits));
   return (
-    <div className="plans plans--3">
-      {(catalog?.plans ?? []).map((plan) => (
-        <div key={plan.id} className={`plan${plan.popular ? ' plan--popular' : ''}${plan.current ? ' plan--current' : ''}`}>
-          {plan.current ? <span className="plan__ribbon plan__ribbon--current">{t('yourPlan')}</span> : plan.popular && <span className="plan__ribbon">{t('mostPopular')}</span>}
-          <div className="plan__name">{plan.name}</div>
-          <div className="plan__tagline">{plan.tagline}</div>
-          <div className="plan__price">${plan.price}<small>{t('perMonth')}</small></div>
+    <div className={`plans plans--3${catalog ? '' : ' plans--loading'}`}>
+      {plans.map((plan) => (
+        <section key={plan.id} aria-label={plan.name} className={`plan${plan.popular ? ' plan--popular' : ''}${plan.current ? ' plan--current' : ''}`}>
+          <div className="plan__top">
+            <h3 className="plan__name">{plan.name}</h3>
+            {plan.current ? <span className="plan__tag plan__tag--current">{t('yourPlan')}</span> : plan.popular && <span className="plan__tag">{t('mostPopular')}</span>}
+          </div>
+          <p className="plan__tagline">{plan.tagline}</p>
+          <Price value={plan.price} />
+          <div className="plan__credits"><strong>{plan.credits.toLocaleString('en-US')}</strong> {t('creditsEveryMonth')}</div>
+          <div className="plan__meter" role="img" aria-label={t('usageVsFree', { n: plan.usageVsFree })}>
+            <span style={{ ['--fill' as string]: `${Math.max(6, Math.round((plan.credits / most) * 100))}%` }} />
+          </div>
           <div className="plan__usage">{t('usageVsFree', { n: plan.usageVsFree })}</div>
-          <div className="plan__credits">{t('credits', { n: plan.credits.toLocaleString('en-US') })}<small>{t('everyMonthShort')}</small></div>
-          <ul>{plan.points.map((line) => <li key={line}><IconCheck size={16} />{line}</li>)}</ul>
-          <button className={`btn btn--block ${plan.current ? 'btn--ghost' : plan.popular ? 'btn--primary' : 'btn--line'}`} disabled={plan.current || !plan.available} onClick={() => void checkout(plan.id)}>
+          <button className={`btn btn--block plan__cta ${plan.current ? 'btn--ghost' : plan.popular ? 'btn--primary' : 'btn--line'}`} disabled={plan.current || !plan.available} onClick={() => void checkout(plan.id)}>
             {plan.current ? t('currentPlan') : !plan.available ? t('smallerPlan') : member ? t('upgradeTo', { name: plan.name }) : t('getPlan', { name: plan.name })}
           </button>
-        </div>
+          <ul className="plan__points">{plan.points.map((line) => <li key={line}><IconCheck size={15} />{line}</li>)}</ul>
+        </section>
       ))}
       {!catalog && [0, 1, 2].map((key) => <div key={key} className="plan plan--skeleton" />)}
     </div>
   );
 }
 
-/** Extra credits for members whose plan credits ran out. */
+/** Extra credits for members whose plan credits ran out: one row, the middle pack is the best value. */
 export function TopupCards({ catalog }: { catalog: Catalog | null }) {
   useT();
   return (
     <div className="packs">
       {(catalog?.topups ?? []).map((pack, index) => (
         <button key={pack.id} className={`pack${index === 1 ? ' pack--best' : ''}`} onClick={() => void checkout(pack.id)}>
+          {index === 1 && <span className="pack__tag">{t('bestValue')}</span>}
           <span className="pack__credits">{pack.credits.toLocaleString('en-US')}</span>
           <span className="pack__label">{t('credits', { n: '' }).trim()}</span>
-          <strong className="pack__price">${pack.price}</strong>
-          <span className="pack__buy">{t('buy')}</span>
+          <span className="pack__buy">{t('buyFor', { price: `$${pack.price}` })}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** What every payment promises, in one quiet line. */
+export function PlanTrust() {
+  useT();
+  return (
+    <div className="plans-trust">
+      <span><IconLock size={15} />{t('trustSecure')}</span>
+      <span><IconRetry size={15} />{t('trustCancel')}</span>
+      <span><IconBolt size={15} />{t('trustInstant')}</span>
     </div>
   );
 }
@@ -98,36 +131,33 @@ export function UpgradeModal({ topup = false, needed = 0 }: { topup?: boolean; n
   }, [me?.user?.id]);
   const member = Boolean(catalog?.member);
   return (
-    <Modal onClose={closeModal} wide label={t('plansTitle')}>
+    <Modal onClose={closeModal} wide label={t('plansTitle')} className="plans-modal">
       <div className="plans-head">
         <h2 className="modal__title">{member ? (topup ? t('outOfPlanCredits') : t('upgradeTitle')) : t('plansTitle')}</h2>
-        <p className="modal__sub">{needed > 0 ? `${t('needMore', { n: needed.toLocaleString('en-US') })}. ` : ''}{member ? t('memberSub') : t('plansSub')}</p>
+        <p className="modal__sub">{member ? t('memberSub') : t('plansSub')}</p>
+        {needed > 0 && <p className="plans-need"><IconBolt size={15} />{t('needMore', { n: needed.toLocaleString('en-US') })}</p>}
       </div>
       <CurrentPlanBanner catalog={catalog} />
       {member && topup && (
         <section className="plans-section">
-          <div className="section-label">{t('buyCreditsNow')}</div>
+          <h3 className="plans-section__title">{t('buyCreditsNow')}</h3>
           <TopupCards catalog={catalog} />
         </section>
       )}
       <section className="plans-section">
-        {member && topup && <div className="section-label">{t('orUpgrade')}</div>}
+        {member && topup && <h3 className="plans-section__title">{t('orUpgrade')}</h3>}
         <PlanCards catalog={catalog} />
       </section>
       {member && !topup && (
         <section className="plans-section">
-          <div className="section-label">{t('buyCreditsNow')}</div>
+          <h3 className="plans-section__title">{t('buyCreditsNow')}</h3>
           <p className="plans-note">{t('topUpVsPlan')}</p>
           <TopupCards catalog={catalog} />
         </section>
       )}
-      <div className="plans-trust">
-        <span><IconCheck size={14} />{t('trustCancel')}</span>
-        <span><IconCheck size={14} />{t('trustSecure')}</span>
-        <span><IconCheck size={14} />{t('trustInstant')}</span>
-      </div>
-      <div className="faq">
-        <div className="section-label">{t('faq')}</div>
+      <PlanTrust />
+      <div className="faq faq--plans">
+        <h3 className="plans-section__title">{t('faq')}</h3>
         <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? '—', video: (me?.prices.video[15] ?? 0).toLocaleString('en-US') })}</p></details>
         <details><summary>{t('faqUpgradeQ')}</summary><p>{t('faqUpgradeA')}</p></details>
         <details><summary>{t('faqCancelQ')}</summary><p>{t('faqCancelA')}</p></details>

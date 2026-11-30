@@ -2,8 +2,8 @@
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '' }) {
-const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps };
+export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false }) {
+const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '' };
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, video: { 8: 1100, 15: 1800, 30: 3300 } };
 const now = Date.now();
@@ -82,6 +82,12 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/projects' && req.method === 'POST') return json(res, 201, { project: { id: '99999999-9999-4999-8999-999999999999', name: 'New brand', instructions: '', updatedAt: new Date().toISOString(), chats: 0 } });
   if (p === '/api/projects') return json(res, 200, { projects: signedIn ? [{ id: '55555555-5555-4555-8555-555555555555', name: 'Lucerne Boutique', instructions: 'Shoe store. Young, sporty tone. End with the SPRING code.', updatedAt: new Date().toISOString(), chats: 3 }] : [] });
   if (p.startsWith('/api/projects/')) return json(res, 200, { project: { id: p.split('/')[3], name: 'Lucerne Boutique', instructions: 'Shoe store. Young, sporty tone. End with the SPRING code.', updatedAt: new Date().toISOString() }, chats: chats.slice(0, 2) });
+  if (p === '/api/account/files') return json(res, 200, { files: [
+    { name: 'tree-runner.png', type: 'image/png', url: '/og-image.png', kind: 'upload', chatId: 'c1', chatTitle: 'Sneaker TikTok ad', at: new Date().toISOString() },
+    { name: 'menu.pdf', type: 'application/pdf', url: '/og-image.png?pdf', kind: 'upload', chatId: 'c2', chatTitle: 'Café Reel ideas', at: new Date().toISOString() },
+    { name: 'Hero shot.png', type: 'image/png', url: '/og-image.png?made', kind: 'made', chatId: 'c1', chatTitle: 'Sneaker TikTok ad', at: new Date().toISOString() },
+  ] });
+  if (p === '/api/showcase') return json(res, 200, { images: env.SHOWCASE ? Object.fromEntries(['video-frame', 'product-photo', 'product-ad', 'product-lifestyle', 'room-before', 'room-after', 'floor-plan', 'plan-render', 'estate-front', 'estate-living', 'estate-bedroom'].map((id) => [id, '/og-image.png'])) : {} });
   if (p === '/api/connectors/requests') return json(res, 200, { requested: ['instagram'] });
   if (p === '/api/connectors' && req.method === 'GET') {
     const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];

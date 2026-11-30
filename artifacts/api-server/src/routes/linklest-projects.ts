@@ -121,6 +121,56 @@ export function usageLabel(kind: string): string {
   return 'Other';
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The person's files: what they uploaded before, and the images Linklest made for them, to use again in a new message.
+
+export interface LibraryFile { name: string; type: string; url: string; kind: 'upload' | 'made'; chatId: string; chatTitle: string; at: string }
+
+export function libraryFrom(rows: Array<{ role: string; attachments: unknown; cards: unknown; chat_id: string; title: string; created_at: Date | string }>): LibraryFile[] {
+  const seen = new Set<string>();
+  const files: LibraryFile[] = [];
+  const push = (file: LibraryFile) => {
+    if (!/^\/api\/assets\//.test(file.url) || seen.has(file.url)) return;
+    seen.add(file.url);
+    files.push(file);
+  };
+  for (const row of rows) {
+    const at = new Date(row.created_at).toISOString();
+    const base = { chatId: row.chat_id, chatTitle: row.title || 'Chat', at };
+    if (row.role === 'user' && Array.isArray(row.attachments)) {
+      for (const item of row.attachments as Array<{ name?: string; type?: string; url?: string }>) {
+        if (item?.url && item.type) push({ ...base, name: String(item.name ?? 'file').slice(0, 120), type: item.type, url: item.url.replace(/\?.*$/, ''), kind: 'upload' });
+      }
+    }
+    if (row.role === 'assistant' && Array.isArray(row.cards)) {
+      for (const card of row.cards as Array<{ type?: string; state?: string; title?: string; outputs?: Array<{ type?: string; url?: string }> }>) {
+        if (card?.type !== 'media' || card.state !== 'ready') continue;
+        for (const output of card.outputs ?? []) {
+          if (output?.type === 'image' && output.url) push({ ...base, name: `${String(card.title || 'Image').slice(0, 100)}.png`, type: 'image/png', url: output.url.replace(/\?.*$/, ''), kind: 'made' });
+        }
+      }
+    }
+  }
+  return files;
+}
+
+router.get('/account/files', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await query<{ role: string; attachments: unknown; cards: unknown; chat_id: string; title: string; created_at: Date }>(
+      `SELECT m.role, m.attachments, m.cards, m.chat_id, c.title, m.created_at
+         FROM chat_messages m JOIN chats c ON c.id = m.chat_id
+        WHERE c.user_id = $1
+          AND ((m.role = 'user' AND jsonb_array_length(m.attachments) > 0) OR (m.role = 'assistant' AND m.cards::text LIKE '%"media"%'))
+        ORDER BY m.created_at DESC
+        LIMIT 300`,
+      [req.user!.id],
+    );
+    const files = libraryFrom(rows).slice(0, 120);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(signAssetTree({ files }));
+  } catch (error) { sendError(res, error); }
+});
+
 router.get('/account/usage', requireAuth, async (req, res) => {
   try {
     const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;

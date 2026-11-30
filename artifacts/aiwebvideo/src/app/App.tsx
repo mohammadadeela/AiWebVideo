@@ -6,6 +6,7 @@ import { AuthModal } from './components/AuthModal';
 import { CheckoutModal } from './components/Checkout';
 import { ConnectorsPage, FeaturesPage, HelpPage, PricingPage, ProjectPage, ProjectsPage } from './components/Pages';
 import { ConnectModal, ProductsModal } from './components/Connect';
+import { FilesModal } from './components/Files';
 import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
 import { Mark } from './components/Logo';
 import { IconNew, IconSidebar } from './icons';
@@ -137,6 +138,7 @@ function Modals() {
   if (modal.type === 'billing') return <BillingModal />;
   if (modal.type === 'connect') return <ConnectModal provider={modal.provider} />;
   if (modal.type === 'products') return <ProductsModal />;
+  if (modal.type === 'files') return <FilesModal />;
   return null;
 }
 

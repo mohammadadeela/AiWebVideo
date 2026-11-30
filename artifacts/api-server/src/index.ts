@@ -5,6 +5,7 @@ import { verifyEmailConnection } from './lib/mailer.js';
 import { ensurePaymentClawbackProtection } from './lib/billing.js';
 import { refreshOwnerSettings } from './linklest/settings.js';
 import { ensureCreditScale } from './linklest/credit-scale.js';
+import { ensureShowcase } from './linklest/showcase.js';
 import { ensureSubscriptionReceiptGuard } from './lib/subscription-billing-guards.js';
 import { startManagedSubscriptionReconciliation } from './lib/managed-subscription-reconciliation.js';
 import { startManagedSubscriptionRenewals } from './routes/paypal-card-subscriptions.js';
@@ -55,6 +56,9 @@ async function start() {
   // Fail loud, not silent — verify the mailbox we send sign-up codes from
   // actually works at boot instead of finding out on someone's first signup.
   void verifyEmailConnection();
+
+  // Real pictures for the Features page, made once by the image model (missing ones only; never blocks start).
+  void ensureShowcase().catch((err) => logger.warn({ err }, 'showcase skipped'));
 
   app.listen(port, (err) => {
     if (err) {

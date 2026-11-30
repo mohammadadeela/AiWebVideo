@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconBag, IconCheck, IconChevron, IconClose, IconFile, IconMic, IconPlug, IconPlus, IconSend, IconStop } from '../icons';
+import { IconBag, IconCheck, IconChevron, IconClose, IconFile, IconFolder, IconMic, IconPlug, IconPlus, IconSend, IconStop } from '../icons';
 import { t, useT, type Key } from '../i18n';
 import { Menu, MenuItem, useMenu } from './Menu';
 import { api } from '../api';
@@ -83,6 +83,7 @@ function AddMenu({ disabled, onFiles }: { disabled: boolean; onFiles: () => void
       {menu.open && (
         <Menu style={{ bottom: 40, insetInlineStart: 0, minWidth: 240 }}>
           <MenuItem onClick={() => { menu.setOpen(false); if (!disabled) onFiles(); }}><IconFile size={17} />{t('addFiles')}</MenuItem>
+          <MenuItem onClick={() => { menu.setOpen(false); if (!signedIn) { openModal({ type: 'auth', reason: 'signup' }); return; } openModal({ type: 'files' }); }}><IconFolder size={17} />{t('myFiles')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); if (!signedIn) { openModal({ type: 'auth', reason: 'signup' }); return; } openModal({ type: 'products' }); }}><IconBag size={17} />{t('fromMyStore')}{!hasStore && <span className="menu__hint">{t('connect')}</span>}</MenuItem>
           <div className="menu__sep" />
           <MenuItem onClick={() => { menu.setOpen(false); openPage('connectors'); }}><IconPlug size={17} />{t('connectApps')}</MenuItem>
@@ -97,6 +98,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   const streaming = useStore((s) => s.streaming);
   const draft = useStore((s) => s.draft);
   const draftVersion = useStore((s) => s.draftVersion);
+  const attach = useStore((s) => s.attach);
+  const attachVersion = useStore((s) => s.attachVersion);
   const [text, setText] = useState('');
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [drag, setDrag] = useState(false);
@@ -161,6 +164,13 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
       }
     }
   };
+
+  // Files picked from "My files" arrive here.
+  useEffect(() => {
+    if (attachVersion === 0 || !attach.length) return;
+    void addFiles(attach);
+    requestAnimationFrame(() => area.current?.focus());
+  }, [attachVersion]);
 
   const submit = () => {
     if (streaming || (!text.trim() && !files.length)) return;

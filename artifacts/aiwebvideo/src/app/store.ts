@@ -16,7 +16,8 @@ export type Modal =
   | { type: 'invite' }
   | { type: 'billing' }
   | { type: 'connect'; provider: string }
-  | { type: 'products' };
+  | { type: 'products' }
+  | { type: 'files' };
 
 /** Full pages shown in the main area instead of a chat. */
 export type Page = 'features' | 'pricing' | 'help' | 'projects' | 'project' | 'connectors';
@@ -27,6 +28,9 @@ export interface Connection { id: string; state: 'ready' | 'needs_setup' | 'need
 export interface State {
   /** Connected apps (loaded with the account): stores for the product picker, Drive/YouTube/automations for "Send to". */
   connections: Connection[];
+  /** Files picked from "My files", on their way into the chat box. */
+  attach: File[];
+  attachVersion: number;
   page: Page | null;
   /** The project open on the project page, or the project a new chat will start in. */
   projectId: string | null;
@@ -54,6 +58,8 @@ const desktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width
 
 let state: State = {
   connections: [],
+  attach: [],
+  attachVersion: 0,
   page: null,
   projectId: null,
   projects: [],
@@ -336,6 +342,8 @@ function closeSidebarOnMobile() {
   if (!window.matchMedia('(min-width: 900px)').matches) setState({ sidebar: false });
 }
 export function setDraft(text: string) { setState({ draft: text, draftVersion: state.draftVersion + 1 }); }
+/** Put files in the chat box (from "My files"). */
+export function attachToComposer(files: File[]) { setState({ attach: files, attachVersion: state.attachVersion + 1 }); }
 export function setOnline(online: boolean) { setState({ online }); }
 
 // ---------------------------------------------------------------------------------------------------------------

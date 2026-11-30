@@ -8,9 +8,10 @@ import { IconCheck, IconLock } from '../icons';
 
 /**
  * The in-page checkout, laid out like the big checkouts people trust: what you buy on the left, how you pay on the
- * right, one clear Pay button. Card numbers go into PayPal's hosted fields (they never touch this site); PayPal itself
- * opens in PayPal's own small window. The window is shown only once the payment fields are ready, so nobody watches
- * it assemble. Plans renew monthly (cancel anytime in Billing); top-ups are one-time.
+ * right, one clear Pay button. Customers pay by card (or Google Pay for one-time credits); card numbers go into
+ * hosted fields from the payment processor and never touch this site. The window is shown only once the payment
+ * fields are ready, so nobody watches it assemble. Plans renew monthly (cancel anytime in Billing); top-ups are
+ * one-time.
  */
 
 interface HostedField { render(target: string | HTMLElement): Promise<void> | void }
@@ -22,12 +23,21 @@ interface CardFieldsInstance {
   CVVField(options?: Record<string, unknown>): HostedField;
   submit(): Promise<void>;
 }
-interface ButtonsInstance { isEligible(): boolean; render(target: HTMLElement): Promise<void> }
-interface PayPalNamespace {
-  Buttons(options: Record<string, unknown>): ButtonsInstance;
-  CardFields?(options: Record<string, unknown>): CardFieldsInstance;
-  FUNDING?: { PAYPAL?: string; CARD?: string };
+interface GooglePayBridge {
+  config(): Promise<{ allowedPaymentMethods: unknown[]; merchantInfo?: Record<string, unknown>; apiVersion?: number; apiVersionMinor?: number }>;
+  confirmOrder(input: { orderId: string; paymentMethodData: unknown }): Promise<{ status?: string }>;
+  initiatePayerAction(input: { orderId: string }): Promise<unknown>;
 }
+interface PayPalNamespace {
+  CardFields?(options: Record<string, unknown>): CardFieldsInstance;
+  Googlepay?: () => GooglePayBridge;
+}
+interface GooglePaymentsClient {
+  isReadyToPay(input: Record<string, unknown>): Promise<{ result: boolean }>;
+  createButton(input: Record<string, unknown>): HTMLElement;
+  loadPaymentData(input: Record<string, unknown>): Promise<unknown>;
+}
+type GooglePaymentsCtor = new (options: Record<string, unknown>) => GooglePaymentsClient;
 interface SavedCard { id: string; brand: string; lastDigits: string; expiry: string | null }
 
 const sdkLoads = new Map<string, Promise<PayPalNamespace>>();
@@ -40,22 +50,21 @@ async function checkoutConfig(): Promise<CheckoutConfig> {
   return value;
 }
 
-/** One-time payments and subscriptions need different PayPal script settings: each gets its own namespace. */
-function loadPayPal(config: CheckoutConfig, mode: 'pay' | 'subscribe'): Promise<PayPalNamespace> {
-  const namespace = mode === 'pay' ? 'linklestPay' : 'linklestSubscribe';
-  const key = `${namespace}:${config.environment}:${config.clientId}`;
+/** The processor's script: hosted card fields, and the Google Pay bridge when it is turned on. */
+function loadPayPal(config: CheckoutConfig): Promise<PayPalNamespace> {
+  const namespace = 'linklestPay';
+  const key = `${namespace}:${config.environment}:${config.clientId}:${config.googlePayEnabled ? 'g' : ''}`;
   const existing = sdkLoads.get(key);
   if (existing) return existing;
-  const params = new URLSearchParams({ 'client-id': config.clientId ?? '', currency: 'USD' });
-  if (mode === 'pay') { params.set('intent', 'capture'); params.set('components', 'buttons,card-fields'); }
-  else { params.set('intent', 'subscription'); params.set('vault', 'true'); params.set('components', 'buttons'); }
+  const params = new URLSearchParams({ 'client-id': config.clientId ?? '', currency: 'USD', intent: 'capture' });
+  params.set('components', config.googlePayEnabled ? 'card-fields,googlepay' : 'card-fields');
   const promise = new Promise<PayPalNamespace>((resolve, reject) => {
     const script = document.createElement('script');
     script.src = `${config.sdkBase}/sdk/js?${params.toString()}`;
     script.async = true;
     script.setAttribute('data-namespace', namespace);
     script.setAttribute('data-page-type', 'checkout');
-    if (mode === 'pay' && config.userIdToken) script.setAttribute('data-user-id-token', config.userIdToken);
+    if (config.userIdToken) script.setAttribute('data-user-id-token', config.userIdToken);
     script.onload = () => {
       const sdk = (window as unknown as Record<string, PayPalNamespace | undefined>)[namespace];
       if (sdk) resolve(sdk); else reject(new Error('sdk'));
@@ -67,12 +76,28 @@ function loadPayPal(config: CheckoutConfig, mode: 'pay' | 'subscribe'): Promise<
   return promise;
 }
 
+let googleScript: Promise<GooglePaymentsCtor> | null = null;
+function loadGooglePay(): Promise<GooglePaymentsCtor> {
+  googleScript ??= new Promise<GooglePaymentsCtor>((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://pay.google.com/gp/p/js/pay.js';
+    script.async = true;
+    script.onload = () => {
+      const ctor = (window as unknown as { google?: { payments?: { api?: { PaymentsClient?: GooglePaymentsCtor } } } }).google?.payments?.api?.PaymentsClient;
+      if (ctor) resolve(ctor); else reject(new Error('gpay'));
+    };
+    script.onerror = () => { googleScript = null; script.remove(); reject(new Error('gpay')); };
+    document.head.appendChild(script);
+  });
+  return googleScript;
+}
+
 /** Warm the payment scripts while someone looks at the plans, so the checkout opens at once. Never throws. */
 export function prewarmCheckout(): void {
   void checkoutConfig().then((config) => {
     if (!config.configured || !config.clientId) return;
-    void loadPayPal(config, 'pay').catch(() => undefined);
-    void loadPayPal(config, 'subscribe').catch(() => undefined);
+    void loadPayPal(config).catch(() => undefined);
+    if (config.googlePayEnabled) void loadGooglePay().catch(() => undefined);
   }).catch(() => undefined);
 }
 
@@ -127,7 +152,6 @@ function nextMonth(): string {
 }
 
 type Phase = 'preparing' | 'ready' | 'paying' | 'done' | 'unavailable';
-type Method = 'card' | 'paypal';
 
 export function CheckoutModal({ product }: { product: string }) {
   useT();
@@ -136,16 +160,14 @@ export function CheckoutModal({ product }: { product: string }) {
   const [config, setConfig] = useState<CheckoutConfig | null>(null);
   const [phase, setPhase] = useState<Phase>('preparing');
   const [error, setError] = useState('');
-  const [method, setMethod] = useState<Method>('card');
   const [cardsReady, setCardsReady] = useState(false);
-  const [paypalReady, setPaypalReady] = useState(false);
-  const [paypalCardReady, setPaypalCardReady] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
   const [saved, setSaved] = useState<SavedCard[]>([]);
+  // A card typed now is the default; saved cards are one click away.
   const [chosen, setChosen] = useState<string>('new');
   const [saveCard, setSaveCard] = useState(true);
   const fieldsRef = useRef<CardFieldsInstance | null>(null);
-  const paypalBox = useRef<HTMLDivElement>(null);
-  const paypalCardBox = useRef<HTMLDivElement>(null);
+  const googleBox = useRef<HTMLDivElement>(null);
   const saveRef = useRef(true);
   const before = useRef(me?.credits ?? 0);
 
@@ -156,7 +178,9 @@ export function CheckoutModal({ product }: { product: string }) {
   const credits = plan?.credits ?? topup?.credits ?? 0;
   const money = `$${price.toFixed(2)}`;
   const upgradeFrom = monthly && catalog?.currentPlan && catalog.currentPlan.autoRenew && catalog.currentPlan.id !== product ? catalog.currentPlan : null;
+  const priceRef = useRef(0);
   useEffect(() => { saveRef.current = saveCard; }, [saveCard]);
+  useEffect(() => { priceRef.current = price; }, [price]);
 
   const finish = () => {
     setPhase('done');
@@ -179,13 +203,14 @@ export function CheckoutModal({ product }: { product: string }) {
         if (!settings.configured || !settings.clientId) { setPhase('unavailable'); return; }
 
         const cardsHere = settings.advancedCardsEnabled && (!isPlan || settings.vaultEnabled);
+        let savedList: SavedCard[] = [];
         if (cardsHere && settings.vaultEnabled) {
-          const cards = await api.savedCards().then((data) => data.methods).catch(() => [] as SavedCard[]);
-          if (!cancelled && cards.length) { setSaved(cards); setChosen(cards[0].id); }
+          savedList = await api.savedCards().then((data) => data.methods).catch(() => [] as SavedCard[]);
+          if (!cancelled && savedList.length) setSaved(savedList);
         }
 
-        // 1. Our own card form (PayPal's hosted fields) with our Pay button.
-        const paySdk = cardsHere || !isPlan ? await loadPayPal(settings, 'pay') : null;
+        // 1. The card form (hosted fields) with our Pay button.
+        const paySdk = await loadPayPal(settings);
         if (cancelled) return;
         if (cardsHere && paySdk?.CardFields) {
           const fields = paySdk.CardFields({
@@ -218,39 +243,60 @@ export function CheckoutModal({ product }: { product: string }) {
           }
         }
 
-        // 2. PayPal (and, when our card form is not available, PayPal's own card button).
-        const style = { layout: 'vertical', shape: 'rect', height: 48, label: isPlan ? 'subscribe' : 'pay', color: dark() ? 'white' : 'black', tagline: false };
-        const sdk = isPlan ? await loadPayPal(settings, 'subscribe') : paySdk ?? await loadPayPal(settings, 'pay');
-        if (cancelled) return;
-        const handlers = isPlan ? {
-          createSubscription: async () => (await api.planSubscription(product)).subscriptionId,
-          onApprove: async ({ subscriptionID }: { subscriptionID: string }) => {
-            try { setPhase('paying'); await api.confirmSubscription(subscriptionID); finish(); }
-            catch (confirmError) { fail(confirmError); }
-          },
-        } : {
-          createOrder: async () => (await api.topupOrderWith(product, { source: 'paypal' })).orderId,
-          onApprove: async ({ orderID }: { orderID: string }) => {
-            try { setPhase('paying'); await api.captureOrder(orderID); finish(); }
-            catch (captureError) { fail(captureError); }
-          },
-        };
-        const common = { style, ...handlers, onCancel: () => { setError(t('payClosed')); }, onError: (buttonError: unknown) => fail(buttonError) };
-        const paypalButton = sdk.Buttons({ ...common, ...(sdk.FUNDING?.PAYPAL ? { fundingSource: sdk.FUNDING.PAYPAL } : {}) });
-        if (paypalBox.current && paypalButton.isEligible()) {
-          await paypalButton.render(paypalBox.current);
-          if (!cancelled) setPaypalReady(true);
+        // 2. Google Pay for one-time credits, when this device and account can use it (renewing plans need a card).
+        let google = false;
+        if (!isPlan && settings.googlePayEnabled && paySdk.Googlepay) {
+          try {
+            const PaymentsClient = await loadGooglePay();
+            const bridge = paySdk.Googlepay();
+            const googleConfig = await bridge.config();
+            const base = { apiVersion: googleConfig.apiVersion ?? 2, apiVersionMinor: googleConfig.apiVersionMinor ?? 0, allowedPaymentMethods: googleConfig.allowedPaymentMethods };
+            const client = new PaymentsClient({
+              environment: settings.environment === 'live' ? 'PRODUCTION' : 'TEST',
+              paymentDataCallbacks: {
+                onPaymentAuthorized: async (paymentData: unknown) => {
+                  try {
+                    setPhase('paying');
+                    setError('');
+                    const order = await api.topupOrderWith(product, { source: 'google_pay' });
+                    const confirmed = await bridge.confirmOrder({ orderId: order.orderId, paymentMethodData: (paymentData as { paymentMethodData?: unknown })?.paymentMethodData });
+                    if (confirmed.status === 'PAYER_ACTION_REQUIRED') await bridge.initiatePayerAction({ orderId: order.orderId });
+                    else if (confirmed.status && confirmed.status !== 'APPROVED' && confirmed.status !== 'COMPLETED') throw new Error('declined');
+                    await api.captureOrder(order.orderId);
+                    finish();
+                    return { transactionState: 'SUCCESS' };
+                  } catch (googleError) {
+                    fail(googleError);
+                    return { transactionState: 'ERROR', error: { intent: 'PAYMENT_AUTHORIZATION', message: t('payNotFinished'), reason: 'PAYMENT_DATA_INVALID' } };
+                  }
+                },
+              },
+            });
+            const ready = await client.isReadyToPay(base);
+            if (ready.result && googleBox.current && !cancelled) {
+              const button = client.createButton({
+                buttonType: 'pay', buttonColor: dark() ? 'white' : 'black', buttonRadius: 12, buttonSizeMode: 'fill', allowedPaymentMethods: googleConfig.allowedPaymentMethods,
+                onClick: () => {
+                  setError('');
+                  void client.loadPaymentData({
+                    ...base, merchantInfo: googleConfig.merchantInfo ?? {},
+                    transactionInfo: { currencyCode: 'USD', totalPriceStatus: 'FINAL', totalPrice: priceRef.current.toFixed(2) },
+                    callbackIntents: ['PAYMENT_AUTHORIZATION'],
+                  }).catch((googleError: unknown) => {
+                    if ((googleError as { statusCode?: string })?.statusCode !== 'CANCELED') fail(googleError);
+                  });
+                },
+              });
+              googleBox.current.replaceChildren(button);
+              google = true;
+              setGoogleReady(true);
+            }
+          } catch { /* Google Pay stays hidden when this device, browser or account cannot use it. */ }
         }
-        if (!fieldsRef.current && sdk.FUNDING?.CARD) {
-          const cardButton = sdk.Buttons({ ...common, fundingSource: sdk.FUNDING.CARD, style: { ...style, color: 'black', label: isPlan ? 'subscribe' : 'pay' } });
-          if (paypalCardBox.current && cardButton.isEligible()) {
-            await cardButton.render(paypalCardBox.current);
-            if (!cancelled) setPaypalCardReady(true);
-          }
-        }
         if (cancelled) return;
-        if (!fieldsRef.current && !paypalButton.isEligible()) { setPhase('unavailable'); return; }
-        if (!fieldsRef.current && !paypalCardBox.current?.childElementCount) setMethod('paypal');
+        if (!fieldsRef.current && !google && !savedList.length) { setPhase('unavailable'); return; }
+        // Without the card form, a saved card is the way to pay.
+        if (!fieldsRef.current && savedList.length) setChosen(savedList[0].id);
         setPhase('ready');
       } catch (loadError) {
         if (cancelled) return;
@@ -333,62 +379,52 @@ export function CheckoutModal({ product }: { product: string }) {
             </div>
           ) : (
             <>
-              <h2 className="co__title">{t('coPayWith')}</h2>
-              <div className="co__methods" role="tablist">
-                <button role="tab" aria-selected={method === 'card'} className="co__method" onClick={() => setMethod('card')} disabled={busy || (!cardsReady && !paypalCardReady && !saved.length)}>
-                  <span className="co__radio" />{t('coCard')}<span className="co__brands"><i>VISA</i><i>MC</i><i>AMEX</i></span>
-                </button>
-                <button role="tab" aria-selected={method === 'paypal'} className="co__method" onClick={() => setMethod('paypal')} disabled={busy || !paypalReady}>
-                  <span className="co__radio" />PayPal
-                </button>
-              </div>
+              {/* Google Pay first when this device can use it, then the card. */}
+              <div ref={googleBox} className={googleReady ? 'co__express' : 'co__hidden'} />
+              {googleReady && (cardsReady || saved.length > 0) && <div className="co__or"><span>{t('coOrCard')}</span></div>}
 
-              <div className={`co__panel${method === 'card' ? '' : ' co__panel--off'}`}>
-                {saved.length > 0 && (
-                  <div className="co__saved">
-                    {saved.map((card) => (
-                      <label key={card.id} className={`co__savedcard${chosen === card.id ? ' is-on' : ''}`}>
-                        <input type="radio" name="lk-card" checked={chosen === card.id} onChange={() => setChosen(card.id)} />
-                        <span className="co__cardbrand">{brandName(card.brand)}</span>
-                        <span>•••• {card.lastDigits}</span>
-                        {card.expiry && <span className="muted small">{expiryText(card.expiry)}</span>}
-                      </label>
-                    ))}
-                    {cardsReady && (
-                      <label className={`co__savedcard${chosen === 'new' ? ' is-on' : ''}`}>
-                        <input type="radio" name="lk-card" checked={chosen === 'new'} onChange={() => setChosen('new')} />
-                        <span>{t('coNewCard')}</span>
-                      </label>
-                    )}
+              {/* Always in the page: the hosted card fields render into these boxes while the window prepares. */}
+              <div className={`co__panel${cardsReady || saved.length > 0 ? '' : ' co__panel--off'}`}>
+                  <div className="co__head">
+                    <h2 className="co__title">{t('coCard')}</h2>
+                    <span className="co__brands" aria-label="Visa, Mastercard, American Express"><i>VISA</i><i>MC</i><i>AMEX</i></span>
                   </div>
-                )}
-                <div className={`co__fields${cardsReady && chosen === 'new' ? '' : ' co__fields--hidden'}`}>
-                  <label className="co__label">{t('coCardNumber')}</label>
-                  <div className="field-shell" id="lk-card-number" />
-                  <div className="checkout__row">
-                    <div><label className="co__label">{t('coExpiry')}</label><div className="field-shell" id="lk-card-expiry" /></div>
-                    <div><label className="co__label">{t('coCvc')}</label><div className="field-shell" id="lk-card-cvv" /></div>
-                  </div>
-                  <label className="co__label">{t('payNameOnCard')}</label>
-                  <div className="field-shell" id="lk-card-name" />
-                  {vault && !monthly && (
-                    <label className="co__check"><input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} />{t('coSaveCard')}</label>
+                  {saved.length > 0 && (
+                    <div className="co__saved" role="radiogroup" aria-label={t('coCard')}>
+                      {cardsReady && (
+                        <label className={`co__savedcard${chosen === 'new' ? ' is-on' : ''}`}>
+                          <input type="radio" name="lk-card" checked={chosen === 'new'} onChange={() => setChosen('new')} />
+                          <span>{t('coNewCard')}</span>
+                        </label>
+                      )}
+                      {saved.map((card) => (
+                        <label key={card.id} className={`co__savedcard${chosen === card.id ? ' is-on' : ''}`}>
+                          <input type="radio" name="lk-card" checked={chosen === card.id} onChange={() => setChosen(card.id)} />
+                          <span className="co__cardbrand">{brandName(card.brand)}</span>
+                          <span>•••• {card.lastDigits}</span>
+                          {card.expiry && <span className="co__cardexp">{expiryText(card.expiry)}</span>}
+                        </label>
+                      ))}
+                    </div>
                   )}
-                  {vault && monthly && <p className="muted small co__fine">{t('coCardKept')}</p>}
-                </div>
-                {(cardsReady || saved.length > 0) && (
+                  <div className={`co__fields${cardsReady && chosen === 'new' ? '' : ' co__fields--hidden'}`}>
+                    <label className="co__label">{t('coCardNumber')}</label>
+                    <div className="field-shell" id="lk-card-number" />
+                    <div className="checkout__row">
+                      <div><label className="co__label">{t('coExpiry')}</label><div className="field-shell" id="lk-card-expiry" /></div>
+                      <div><label className="co__label">{t('coCvc')}</label><div className="field-shell" id="lk-card-cvv" /></div>
+                    </div>
+                    <label className="co__label">{t('payNameOnCard')}</label>
+                    <div className="field-shell" id="lk-card-name" />
+                    {vault && !monthly && (
+                      <label className="co__check"><input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} />{t('coSaveCard')}</label>
+                    )}
+                    {vault && monthly && <p className="muted small co__fine">{t('coCardKept')}</p>}
+                  </div>
                   <button className="btn btn--primary btn--block btn--lg co__buy" onClick={() => void pay()} disabled={busy || !catalog}>
                     {phase === 'paying' ? <span className="spinner spinner--on-primary" /> : <IconLock size={16} />}{payLabel}
                   </button>
-                )}
-                {/* PayPal's own card button, used when the card form above is not available on this account. */}
-                <div ref={paypalCardBox} className={cardsReady || !paypalCardReady ? 'co__hidden' : 'co__paypalcard'} />
-              </div>
-
-              <div className={`co__panel${method === 'paypal' ? '' : ' co__panel--off'}`}>
-                <p className="muted small">{t('coPaypalNote')}</p>
-                <div ref={paypalBox} className="co__paypal" />
-              </div>
+                </div>
 
               {error && <div className="checkout__error" role="alert">{error}</div>}
               <p className="co__legal">

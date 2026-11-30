@@ -1,39 +1,25 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, type Catalog, type ChatSummary } from '../api';
-import { FEATURES, type Feature } from '../features';
+import { FEATURES } from '../features';
 import { t, useT } from '../i18n';
 import { IconArrowRight, IconCheck, IconFolder, IconPlug, IconSparkle } from '../icons';
 import { createProject, loadConnections, loadProjects, openChat, openModal, openPage, openProject, startWith, toast, useStore } from '../store';
 import { PROVIDER_INFO, ProviderLogo, connectProvider, providerInfo, type ProviderKind } from './Connect';
 import { Mark } from './Logo';
-import { CurrentPlanBanner, PlanCards, TopupCards } from './Dialogs';
+import { CurrentPlanBanner, PlanCards, PlanTrust, TopupCards } from './Dialogs';
 import { prewarmCheckout } from './Checkout';
 import { STARTER_ICONS, StarterCard } from './Starter';
+import { FeatureVisual, HeroShowcase } from './Showcase';
 import { BRAND } from '../../lib/brand';
 
 /* ------------------------------------------------------------------------------------------------------------ */
 /* Shared bits                                                                                                   */
 
-/** Adds .is-in when the element scrolls into view (once), for the gentle reveal animations. */
-function useReveal<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    if (typeof IntersectionObserver === 'undefined') { node.classList.add('is-in'); return; }
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add('is-in'); observer.unobserve(entry.target); }
-    }, { threshold: 0.18 });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return ref;
-}
 
+/** A page section. Content is simply there: no entrance animations. */
 function Reveal({ children, className = '', as = 'section', id }: { children: ReactNode; className?: string; as?: 'section' | 'div'; id?: string }) {
-  const ref = useReveal<HTMLDivElement>();
   const Tag = as;
-  return <Tag ref={ref} id={id} className={`reveal ${className}`}>{children}</Tag>;
+  return <Tag id={id} className={className}>{children}</Tag>;
 }
 
 function PageShell({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -41,84 +27,18 @@ function PageShell({ children, className = '' }: { children: ReactNode; classNam
 }
 
 /* ------------------------------------------------------------------------------------------------------------ */
-/* Features: every feature, what it does and how to use it, with a small live animation each.                   */
-
-function FeatureVisual({ id }: { id: Feature['id'] }) {
-  switch (id) {
-    case 'video':
-      return (
-        <div className="viz viz--video" aria-hidden="true">
-          <div className="viz-phone">
-            <div className="viz-scene viz-scene--1"><span>Forgot I had shoes on</span></div>
-            <div className="viz-scene viz-scene--2"><span>20,000 steps</span></div>
-            <div className="viz-scene viz-scene--3"><span>Tap to try</span></div>
-            <div className="viz-phone__bar"><i /></div>
-          </div>
-          <div className="viz-link"><span className="viz-link__dot" />shop.com/sneakers</div>
-        </div>
-      );
-    case 'product':
-      return (
-        <div className="viz viz--product" aria-hidden="true">
-          <div className="viz-product"><div className="viz-product__shoe" /><div className="viz-product__lines"><i /><i /><i /></div></div>
-          <div className="viz-shots">{[0, 1, 2].map((n) => <div key={n} className={`viz-shot viz-shot--${n}`}><div className="viz-product__shoe" /></div>)}</div>
-        </div>
-      );
-    case 'interior':
-      return (
-        <div className="viz viz--interior" aria-hidden="true">
-          <div className="viz-room viz-room--before"><div className="viz-room__window" /><div className="viz-room__sofa" /><div className="viz-room__lamp" /></div>
-          <div className="viz-room viz-room--after"><div className="viz-room__window" /><div className="viz-room__sofa" /><div className="viz-room__lamp" /><div className="viz-room__plant" /></div>
-          <div className="viz-room__handle" />
-        </div>
-      );
-    case 'architecture':
-      return (
-        <div className="viz viz--arch" aria-hidden="true">
-          <svg viewBox="0 0 240 160" className="viz-plan">
-            <path d="M20 20h200v120H20Z M20 80h90 M110 20v120 M110 100h110 M160 100v40 M60 80v-20" />
-          </svg>
-          <div className="viz-block"><div className="viz-block__top" /><div className="viz-block__left" /><div className="viz-block__right" /></div>
-        </div>
-      );
-    case 'realestate':
-      return (
-        <div className="viz viz--estate" aria-hidden="true">
-          <div className="viz-house"><div className="viz-house__roof" /><div className="viz-house__body"><i /><i /><b /></div></div>
-          <div className="viz-rooms">{['Living room', 'Kitchen', 'Bedroom', 'Garden'].map((room, n) => <span key={room} style={{ animationDelay: `${n * 0.9}s` }}>{room}</span>)}</div>
-        </div>
-      );
-    case 'voice':
-      return (
-        <div className="viz viz--voice" aria-hidden="true">
-          <div className="viz-hooks">{['Your feet called.', '20,000 steps later…', 'Made from trees?'].map((hook, n) => <span key={hook} style={{ animationDelay: `${n * 0.35}s` }}>{hook}</span>)}</div>
-          <div className="viz-wave">{Array.from({ length: 28 }, (_, n) => <i key={n} style={{ animationDelay: `${(n % 7) * 0.12}s` }} />)}</div>
-        </div>
-      );
-    default:
-      return null;
-  }
-}
+/* Features: every feature, what it does and how to use it, with real pictures made by Linklest (Showcase.tsx).   */
 
 export function FeaturesPage() {
   useT();
   return (
     <PageShell className="page--features">
       <header className="fx-hero">
-        <div className="fx-hero__glow" aria-hidden="true" />
         <Mark size={52} tile className="fx-hero__mark" />
         <span className="eyebrow">{t('featuresEyebrow')}</span>
         <h1 className="fx-hero__title">{t('featuresTitle')}</h1>
         <p className="fx-hero__sub">{t('featuresSub')}</p>
-        <div className="fx-hero__demo" aria-hidden="true">
-          <div className="demo-box"><span className="demo-box__chip">allbirds.com/products/tree-runners</span><span className="demo-box__type">Make a 15-second TikTok ad</span></div>
-          <div className="demo-cards">
-            <div className="demo-card demo-card--1"><b>Read the page</b><span>Tree Runners · $98 · 4 photos</span></div>
-            <div className="demo-card demo-card--2"><b>3 hooks</b><span>“Your feet called. They want to breathe.”</span></div>
-            <div className="demo-card demo-card--3"><b>Storyboard · 15s</b><span>4 scenes · voiceover · Create</span></div>
-            <div className="demo-card demo-card--4"><b>Video ready</b><span>Download · Share</span></div>
-          </div>
-        </div>
+        <HeroShowcase />
         <div className="fx-hero__actions">
           <button className="btn btn--primary btn--lg" onClick={() => startWith('')}>{t('startFree')}</button>
           <button className="btn btn--line btn--lg" onClick={() => openPage('pricing')}>{t('seePricing')}</button>
@@ -193,11 +113,7 @@ export function PricingPage() {
       </header>
       <CurrentPlanBanner catalog={catalog} />
       <PlanCards catalog={catalog} />
-      <div className="plans-trust">
-        <span><IconCheck size={14} />{t('trustCancel')}</span>
-        <span><IconCheck size={14} />{t('trustSecure')}</span>
-        <span><IconCheck size={14} />{t('trustInstant')}</span>
-      </div>
+      <PlanTrust />
       <Reveal className="pricing-block">
         <h2>{t('topUpTitle')}</h2>
         <p className="muted">{catalog?.member ? t('topUpMember') : t('topUpMembersOnly')}</p>

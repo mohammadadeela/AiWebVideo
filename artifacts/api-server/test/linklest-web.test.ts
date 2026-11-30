@@ -252,8 +252,11 @@ test('out of credits: the top-up that covers what is missing, plans, Not now, an
   assert.doesNotMatch(store, /window\.location\.href = body\.checkoutUrl/, 'nobody is sent away to a PayPal page');
   const checkout = read('src/app/components/Checkout.tsx');
   assert.match(checkout, /CardFields/);
-  assert.match(checkout, /createSubscription/);
-  assert.match(checkout, /api\.confirmSubscription/);
+  assert.match(checkout, /api\.planCardOrderWith\(product, \{ source: 'card' \}\)/, 'plans are paid by card and renew on the saved card');
+  assert.doesNotMatch(checkout, /\.Buttons\(|createSubscription|FUNDING|PayPal<\/|>PayPal/, 'no PayPal buttons or PayPal option for customers');
+  assert.match(checkout, /useState<string>\('new'\)/, 'a card typed now is the default, saved cards are one click away');
+  assert.match(checkout, /source: 'google_pay'/, 'Google Pay for one-time credits');
+  assert.match(read('src/app/i18n.ts'), /coNewCard: 'Use card'/);
   assert.doesNotMatch(store, /toast\('err/, 'toasts are translated');
 });
 

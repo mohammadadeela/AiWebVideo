@@ -112,6 +112,7 @@ export const api = {
   usage: (days = 30) => request<{ days: number; total: number; groups: Array<{ label: string; spent: number; count: number }>; daily: Array<{ day: string; spent: number }>; recent: Array<{ units: number; label: string; refund: boolean; at: string }> }>(`/api/account/usage?days=${days}`),
   deleteAllChats: () => request<{ ok: boolean; deleted: number }>('/api/account/delete-chats', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }),
   connectorRequests: () => request<{ requested: string[] }>('/api/connectors/requests'),
+  files: () => request<{ files: Array<{ name: string; type: string; url: string; kind: 'upload' | 'made'; chatId: string; chatTitle: string; at: string }> }>('/api/account/files'),
   connectors: () => request<{ providers: Array<{ id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null }>; requested: string[] }>('/api/connectors'),
   connectShopify: (shop: string, token: string) => request<{ ok: boolean; label: string }>('/api/connectors/shopify', { method: 'POST', body: JSON.stringify({ shop, token }) }),
   connectWoo: (url: string, key: string, secret: string) => request<{ ok: boolean; label: string }>('/api/connectors/woocommerce', { method: 'POST', body: JSON.stringify({ url, key, secret }) }),

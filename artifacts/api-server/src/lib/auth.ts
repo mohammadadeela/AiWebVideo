@@ -82,13 +82,22 @@ function requestToken(req: Request): string | null {
   return typeof cookieToken === 'string' && cookieToken ? cookieToken : null;
 }
 
+/** The owner's accounts are always admins; ADMIN_EMAIL (one address or several, comma separated) adds more. */
+export const OWNER_EMAILS = ['mohammad.adeela@gmail.com'];
+export function isAdminEmail(email: string | null | undefined, configured: string | undefined = process.env.ADMIN_EMAIL): boolean {
+  const value = String(email ?? '').trim().toLowerCase();
+  if (!value) return false;
+  const list = [...OWNER_EMAILS, ...String(configured ?? '').split(',')].map((item) => item.trim().toLowerCase()).filter(Boolean);
+  return list.includes(value);
+}
+
 function authUserFromRow(row: import('./queries.js').UserRow, configuredAdmin?: string): AuthUser {
   return {
     id: row.id,
     email: row.email,
     plan: row.plan,
     creditsBalance: row.credits_balance,
-    isAdmin: row.is_admin || row.email.toLowerCase() === configuredAdmin,
+    isAdmin: row.is_admin || isAdminEmail(row.email, configuredAdmin),
     accountStatus: row.account_status,
     authProvider: row.auth_provider,
     supportsPasswordChange: Boolean(row.password_hash),
@@ -97,7 +106,7 @@ function authUserFromRow(row: import('./queries.js').UserRow, configuredAdmin?: 
 }
 
 export async function resolveUser(token: string): Promise<AuthUser | null> {
-  const configuredAdmin = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const configuredAdmin = process.env.ADMIN_EMAIL;
 
   // Local sessions are revocable: password changes increment session_version,
   // immediately invalidating every previously issued browser cookie/token.

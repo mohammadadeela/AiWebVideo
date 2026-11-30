@@ -123,6 +123,8 @@ test('members: the current plan shows, bigger plans say Upgrade, and out of cred
   await page.locator('.notice .btn--primary').click();
   await page.waitForSelector('.modal-backdrop:not(.modal-backdrop--preparing) .co');
   assert.match(await page.locator('.co').innerText(), /VISA|Visa/, 'the saved card is offered');
+  assert.equal((await page.locator('.co__savedcard.is-on').innerText()).trim(), 'Use card', 'a new card is the default');
+  assert.doesNotMatch(await page.locator('.co').innerText(), /PayPal/, 'no PayPal option for customers');
   assert.match(await page.locator('.co__buy').innerText(), /Pay \$9\.99/);
   await page.locator('.checkout__back, .modal__close').first().click().catch(() => undefined);
   await page.goto(page.url());
@@ -174,6 +176,20 @@ test('finished videos offer Send to the connected apps', async () => {
   await card.waitFor();
   await card.locator('.sendto .btn').click();
   assert.match(await page.locator('.sendto .menu').innerText(), /Save to Google Drive[\s\S]*Zapier/);
+});
+
+test('My files: an earlier upload goes back into the chat box', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }));
+  await page.locator('.composer [aria-label="Attach"]').click();
+  await page.locator('.menu__item:has-text("My files")').click();
+  await page.waitForSelector('.file-tile');
+  assert.match(await page.locator('.files-modal').innerText(), /Uploaded[\s\S]*Made with Linklest/);
+  await page.locator('.file-tile').first().click();
+  await page.locator('.files-foot .btn--primary').click();
+  await page.waitForSelector('.modal', { state: 'detached' });
+  await page.waitForSelector('.composer__file');
+  assert.equal(await page.locator('.composer__file').count(), 1);
+  assert.deepEqual(errors, []);
 });
 
 test('signing in closes the window at once and removes the sign-up card', async () => {

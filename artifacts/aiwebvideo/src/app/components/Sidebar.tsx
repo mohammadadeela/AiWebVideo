@@ -84,6 +84,8 @@ function AccountButton() {
     <div ref={menu.ref} style={{ position: 'relative' }}>
       {menu.open && (
         <Menu style={{ bottom: 50, insetInlineStart: 0, insetInlineEnd: 0 }}>
+          {me.user.isAdmin && <MenuItem onClick={() => { menu.setOpen(false); window.location.assign('/admin'); }}>{t('adminCockpit')}</MenuItem>}
+          {me.user.isAdmin && <div className="menu__sep" />}
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'settings' }); }}>{t('settings')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'settings', tab: 'usage' }); }}>{t('usage')}</MenuItem>
           <MenuItem onClick={() => { menu.setOpen(false); openModal({ type: 'billing' }); }}>{t('billing')}</MenuItem>
