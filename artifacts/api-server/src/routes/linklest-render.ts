@@ -395,7 +395,7 @@ export interface CatalogPlan {
 export interface CatalogTopup { id: TopupId; price: number; credits: number }
 
 const PLAN_COPY: Record<PlanId, { tagline: string; points: string[] }> = {
-  lk_plus: { tagline: 'For trying ideas every week', points: ['Videos, images and voiceovers', 'Fast and Pro AI', 'Projects for each brand', 'Credits renew every month'] },
+  lk_plus: { tagline: 'For trying ideas every week', points: ['Videos, images and voiceovers', 'LinkFast and LinkPro AI', 'Projects for each brand', 'Credits renew every month'] },
   lk_pro: { tagline: 'For brands that post often', points: ['Everything in Plus', '2.8× the credits of Plus', 'Lower price per credit', 'Extra credits when you run out'] },
   lk_max: { tagline: 'For agencies and teams', points: ['Everything in Pro', '6× the credits of Plus', 'Lowest price per credit', 'Extra credits when you run out'] },
 };

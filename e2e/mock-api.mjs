@@ -138,7 +138,7 @@ const server = http.createServer(async (req, res) => {
     const pro = Boolean(env.PRO);
     const plan = (id, name, tagline, price, credits, popular, points) => ({ id, name, tagline, price, credits, popular, usageVsFree: Math.round(credits / 250), current: pro && id === 'lk_plus', available: !pro || id !== 'lk_plus', points });
     return json(res, 200, { plans: [
-      plan('lk_plus', 'Plus', 'For trying ideas every week', 9.99, 2500, false, ['Videos, images and voiceovers', 'Fast and Pro AI', 'Projects for each brand', 'Credits renew every month']),
+      plan('lk_plus', 'Plus', 'For trying ideas every week', 9.99, 2500, false, ['Videos, images and voiceovers', 'LinkFast and LinkPro AI', 'Projects for each brand', 'Credits renew every month']),
       plan('lk_pro', 'Pro', 'For brands that post often', 24.99, 7000, true, ['Everything in Plus', '2.8× the credits of Plus', 'Lower price per credit', 'Extra credits when you run out']),
       plan('lk_max', 'Max', 'For agencies and teams', 49.99, 15000, false, ['Everything in Pro', '6× the credits of Plus', 'Lowest price per credit', 'Extra credits when you run out']),
     ], topups: [ { id: 'lk_topup_s', price: 4.99, credits: 900 }, { id: 'lk_topup_m', price: 9.99, credits: 2000 }, { id: 'lk_topup_l', price: 19.99, credits: 4500 } ], member: pro,

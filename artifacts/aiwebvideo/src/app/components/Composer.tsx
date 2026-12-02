@@ -53,14 +53,14 @@ function ModelPicker() {
   return (
     <div className="model" ref={menu.ref}>
       <button className="model__btn" aria-haspopup="menu" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}>
-        Linklest {mode === 'pro' ? t('pro') : t('fast')} <IconChevron size={16} />
+        {mode === 'pro' ? t('pro') : t('fast')} <IconChevron size={16} />
       </button>
       {menu.open && (
         <Menu style={{ bottom: 40, insetInlineStart: 0, minWidth: 300 }}>
           {options.map((option) => (
             <button key={option.id} role="menuitemradio" aria-checked={mode === option.id} className="model__item menu__item" style={{ height: 'auto' }}
               onClick={() => { menu.setOpen(false); setMode(option.id); }}>
-              <span className="model__name">Linklest {option.name}{mode === option.id && <IconCheck size={15} className="model__check" />}</span>
+              <span className="model__name">{option.name}{mode === option.id && <IconCheck size={15} className="model__check" />}</span>
               <span className="model__desc">{option.desc}</span>
               <span className="model__cost">{option.cost === 1 ? t('modeCost', { n: 1 }) : t('modeCostMany', { n: option.cost })}</span>
             </button>
