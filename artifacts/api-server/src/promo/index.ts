@@ -7,7 +7,7 @@ import { captureSite, type CaptureOptions } from './capture.js';
 import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, type VoiceTiming } from './director.js';
 import { buildWorlds, pickBrandColors } from './palette.js';
 import { renderScene, renderStills, writeScenePage } from './render.js';
-import type { Plan, Project, Ratio, SiteCapture, TimedScene } from './types.js';
+import { FPS, type Plan, type Project, type Ratio, type SiteCapture, type TimedScene } from './types.js';
 
 export interface PromoOptions {
   url: string;
@@ -21,8 +21,16 @@ export interface PromoOptions {
   write?: (prompt: string) => Promise<string>;
   /** The narrator: text in, the path of an audio file out. Without it the video is a silent preview with subtitles. */
   speak?: (text: string, sceneId: string) => Promise<string>;
+  /** Stop the job when the narrator fails (before any rendering), instead of delivering a silent version. */
+  voiceRequired?: boolean;
   /** A ready plan (for example one a person edited). Skips the writer. */
   plan?: Plan;
+  /** The length asked for (8 to 90). It sets how many pages are shown and how many words are written. */
+  seconds?: number;
+  /** Language code of the narration, e.g. "en" or "ar". */
+  language?: string;
+  /** An outline the person approved, for the writer to follow. */
+  brief?: string;
   /** Only capture, plan and render three frames per scene: the cheap check before a full render. */
   stillsOnly?: boolean;
   parallel?: number;
@@ -63,8 +71,12 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   const progress = options.onProgress ?? (() => {});
   await fs.mkdir(workDir, { recursive: true });
 
+  // Short videos show fewer pages: one for fifteen seconds or less, two up to thirty, then three and the phone scene.
+  const target = options.seconds;
+  const short = target !== undefined && target <= 15;
+  const maxPages = options.maxPages ?? (target === undefined ? 3 : target <= 15 ? 1 : target <= 30 ? 2 : 3);
   progress('capture', 0, 1);
-  const site = await captureSite(browser, options.url, workDir, { maxPages: options.maxPages, guard: options.guard });
+  const site = await captureSite(browser, options.url, workDir, { maxPages, guard: options.guard, mobile: target === undefined || target > 30 });
   const warnings = [...site.warnings];
   await fs.writeFile(path.join(workDir, 'site.json'), JSON.stringify(site, null, 2));
   progress('capture', 1, 1);
@@ -72,10 +84,10 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   progress('write', 0, 1);
   let plan = options.plan;
   if (!plan && options.write) {
-    try { plan = parsePlan(await options.write(planPrompt(site)), site); }
+    try { plan = parsePlan(await options.write(planPrompt(site, { seconds: target, language: options.language, brief: options.brief })), site, target); }
     catch { warnings.push('The writer did not answer: the script was made from the page headings.'); }
   }
-  plan ??= defaultPlan(site);
+  plan ??= defaultPlan(site, target);
   const brandColors = pickBrandColors(site.brand.colors);
   const project = direct(site, plan, buildWorlds(brandColors.primary, brandColors.secondary));
   await fs.writeFile(path.join(workDir, 'project.json'), JSON.stringify({ plan, project }, null, 2));
@@ -96,12 +108,13 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
         voices[scene.id] = { seconds, beats: pickBeats(scene.narration, seconds, await detectSilences(file)) };
         voiceFiles[scene.id] = file;
       }
-    } catch {
+    } catch (error) {
+      if (options.voiceRequired) throw error;
       voiced = false;
       warnings.push('The voice could not be made: this version is silent with subtitles.');
     }
   }
-  const scenes = timeScenes(project, voiced ? voices : {});
+  const scenes = timeScenes(project, voiced ? voices : {}, short);
   const seconds = scenes.reduce((sum, scene) => sum + scene.duration, 0);
   const worldOf = (id: string) => project.worlds.find((world) => world.id === id) ?? project.worlds[0];
   const brand = { name: site.brand.name, host: site.brand.host, logoBackground: site.brand.logoBackground };
@@ -130,11 +143,16 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
     return result;
   }
 
-  let rendered = 0;
-  progress('render', 0, jobs.length);
-  await pool(jobs, options.parallel ?? 2, async (job) => {
-    await renderScene(browser, job.html, job.mp4, job.ratio, job.scene.duration);
-    progress('render', ++rendered, jobs.length);
+  // Progress is counted in frames, so a long scene does not look like a stalled job.
+  const frames = jobs.map((job) => Math.round(job.scene.duration * FPS));
+  const totalFrames = frames.reduce((sum, count) => sum + count, 0);
+  const drawn = new Array<number>(jobs.length).fill(0);
+  const report = () => progress('render', drawn.reduce((sum, count) => sum + count, 0), totalFrames);
+  report();
+  await pool(jobs.map((job, index) => ({ job, index })), options.parallel ?? 2, async ({ job, index }) => {
+    await renderScene(browser, job.html, job.mp4, job.ratio, job.scene.duration, (done) => { drawn[index] = done; report(); });
+    drawn[index] = frames[index];
+    report();
   });
 
   progress('sound', 0, 1);
@@ -161,5 +179,5 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
 }
 
 export { captureSite } from './capture.js';
-export { defaultPlan, parsePlan, planPrompt } from './director.js';
+export { defaultPlan, parsePlan, planPrompt, type WriteOptions } from './director.js';
 export type { Plan, Project, Ratio, SiteCapture, TimedScene } from './types.js';

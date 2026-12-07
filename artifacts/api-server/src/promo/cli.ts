@@ -15,7 +15,7 @@ async function main() {
   const args = process.argv.slice(2);
   const flag = (name: string) => { const index = args.indexOf(`--${name}`); return index >= 0 ? args[index + 1] : undefined; };
   const has = (name: string) => args.includes(`--${name}`);
-  const [url, folder] = args.filter((arg, index) => !arg.startsWith('--') && !(index > 0 && ['--ratios', '--pages', '--plan'].includes(args[index - 1])));
+  const [url, folder] = args.filter((arg, index) => !arg.startsWith('--') && !(index > 0 && ['--ratios', '--pages', '--plan', '--seconds'].includes(args[index - 1])));
   if (!url || !folder) { console.error('Usage: promo-cli <url> <folder> [--ratios 16:9,9:16] [--pages 3] [--plan plan.json] [--stills] [--chrome]'); process.exit(2); }
   const ratios = (flag('ratios') ?? '16:9').split(',').filter((ratio): ratio is Ratio => ratio === '16:9' || ratio === '9:16');
   const plan = flag('plan') ? JSON.parse(await fs.readFile(flag('plan') as string, 'utf8')) as Plan : undefined;
@@ -24,6 +24,7 @@ async function main() {
   try {
     const result = await makePromo({
       url, workDir: path.resolve(folder), browser, ratios, plan, stillsOnly: has('stills'), maxPages: flag('pages') ? Number(flag('pages')) : undefined,
+      seconds: flag('seconds') ? Number(flag('seconds')) : undefined,
       onProgress: (stage, done, total) => process.stdout.write(`\r${stage} ${done}/${total}        `),
     });
     console.log(`\n${result.seconds.toFixed(1)} s of video in ${((Date.now() - started) / 1000).toFixed(0)} s`);

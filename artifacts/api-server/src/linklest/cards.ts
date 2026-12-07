@@ -59,6 +59,8 @@ export interface StoryboardCard {
   progress?: number;
   stage?: string;
   error?: string;
+  /** Videos filmed from the real site: how many times the render was started (a restart can lose one). */
+  attempts?: number;
 }
 
 export interface VideoCard {

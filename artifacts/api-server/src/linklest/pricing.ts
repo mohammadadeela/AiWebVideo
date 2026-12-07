@@ -22,6 +22,8 @@ export interface LinklestPricing {
   /** Generations (Phase 4 tools). */
   image: number;
   voice: number;
+  /** A video of a link, filmed from the real site (script and voice by AI, no video model). One price for any length. */
+  siteVideo: number;
   /** A whole website or app (strongest model + up to 4 photos), and one change to it. */
   siteBuild: number;
   siteEdit: number;
@@ -41,6 +43,8 @@ export const DEFAULT_PRICING: LinklestPricing = {
   guestLinkReads: 2,
   image: 80,
   voice: 20,
+  // Equal to the starter credits of a new account (lib/offer-config.ts), so the first video is free after sign-up.
+  siteVideo: 250,
   siteBuild: 800,
   siteEdit: 500,
   // Owner, Nov 2026: plans and top-ups only, no other offers.
@@ -57,6 +61,7 @@ const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
   guestLinkReads: [0, 20],
   image: [0, 5000],
   voice: [0, 5000],
+  siteVideo: [0, 20000],
   siteBuild: [0, 20000],
   siteEdit: [0, 20000],
   firstPurchaseBonus: [0, 100],

@@ -23,7 +23,8 @@ function firstSentence(text: string, max = 110): string {
 }
 
 /** A plan made from the page itself, used when no writer is available or its answer cannot be used. */
-export function defaultPlan(site: SiteCapture): Plan {
+export function defaultPlan(site: SiteCapture, seconds = 45): Plan {
+  const brief = seconds <= 15;
   const home = site.pages[0];
   const name = site.brand.name;
   const pitch = firstSentence(home.description || home.headings[0] || home.title || name, 150);
@@ -33,7 +34,7 @@ export function defaultPlan(site: SiteCapture): Plan {
   const scenes: PlanScene[] = site.pages.map((page, index) => {
     const header = page.boxes.find((box) => box.kind === 'header');
     const below = header ? header.y + header.h : 80;
-    const headings = page.boxes.filter((box) => box.kind === 'heading' && (box.level ?? 3) <= 2 && box.text.length > 3).slice(0, index === 0 ? 3 : 2);
+    const headings = page.boxes.filter((box) => box.kind === 'heading' && (box.level ?? 3) <= 2 && box.text.length > 3).slice(0, brief ? 1 : index === 0 ? 3 : 2);
     const cta = page.boxes.find((box) => box.kind === 'cta' && box.y >= below && box.y < 1400);
     const price = page.boxes.find((box) => box.kind === 'price');
     const sentences: PlanClause[][] = headings.map((box) => [{ say: sentence(words(box.text, 14)), focus: box.id, caption: words(box.text, 5) }]);
@@ -45,15 +46,29 @@ export function defaultPlan(site: SiteCapture): Plan {
   });
   return {
     tagline,
-    intro: `${sentence(name)} ${sentence(pitch)}`.trim(),
+    intro: brief ? sentence(name) : `${sentence(name)} ${sentence(pitch)}`.trim(),
     scenes,
     mobile: home.mobileTall ? { title: 'Made for phones', say: 'On a phone, everything stays one thumb away.', bullets: short(home.headings.slice(1)) } : null,
-    outro: `${sentence(name)} ${sentence(`See it at ${site.brand.host}`)}`,
+    outro: brief ? sentence(`See it at ${site.brand.host}`) : `${sentence(name)} ${sentence(`See it at ${site.brand.host}`)}`,
   };
 }
 
+export interface WriteOptions {
+  /** The length the person asked for. The video lasts as long as its narration, so this sets the word budget. */
+  seconds?: number;
+  /** Language code of the narration and captions, e.g. "en" or "ar". */
+  language?: string;
+  /** What the person already approved (a storyboard), to follow where the pages allow. */
+  brief?: string;
+}
+
 /** The request sent to the writer model. It answers with JSON in the shape of `Plan`. */
-export function planPrompt(site: SiteCapture, seconds = 45): string {
+export function planPrompt(site: SiteCapture, options: WriteOptions = {}): string {
+  const seconds = Math.min(90, Math.max(8, options.seconds ?? 45));
+  const short = seconds <= 15;
+  // About 2.3 spoken words a second; the opening and closing take a few seconds with almost no words.
+  const perScene = Math.max(7, Math.round(((seconds - (short ? 5 : 8)) * 2.3) / site.pages.length));
+  const language = options.language && options.language.toLowerCase() !== 'en' ? options.language : '';
   const pages = site.pages.map((page, index) => {
     const boxes = page.boxes
       .filter((box) => box.kind !== 'section' && box.kind !== 'nav' && box.text.length > 0)
@@ -67,15 +82,20 @@ export function planPrompt(site: SiteCapture, seconds = 45): string {
     'The video shows real screenshots of the site while one calm narrator speaks. For each clause you pick the element the camera should move to.',
     '',
     'Rules for the words:',
-    '- English. Short declarative sentences. Benefit first. Plain words.',
+    language
+      ? `- Write every spoken line, caption, title and bullet in the language with the code "${language}". Keep the brand name and the address as they are.`
+      : '- English.',
+    '- Short declarative sentences. Benefit first. Plain words.',
     '- Each sentence names one thing that is visible on the page. Say only what the page shows. Never invent prices, features, awards or numbers.',
     '- No hype adjectives (amazing, stunning, seamless, revolutionary). No questions. No "welcome to".',
-    '- One scene per page, in the order given. Each scene: 2 to 4 sentences, 20 to 45 spoken words in total.',
+    `- One scene per page, in the order given. Each scene: ${short ? '1 or 2' : '2 to 4'} sentences, about ${perScene} spoken words in total. The length is fixed: do not write more.`,
     '- A sentence may have one or two clauses. Each clause may point at one element by its id, top of the page first.',
     '- "caption" is 2 to 5 words for an on-screen label, or null.',
-    '- "tagline" is one line of at most 8 words. "intro" is the brand name as its own sentence, then one sentence on what the site offers.',
-    '- "outro" is the brand name, then one last short line, then the address.',
+    short
+      ? '- "tagline" is one line of at most 6 words. "intro" is the brand name alone. "outro" is one line of at most 6 words.'
+      : '- "tagline" is one line of at most 8 words. "intro" is the brand name as its own sentence, then one sentence on what the site offers. "outro" is the brand name, then one last short line, then the address.',
     site.pages[0].mobileTall ? '- "mobile": one sentence about using the site on a phone, a 2 to 4 word title, and up to 3 bullets of 2 to 4 words taken from the page.' : '- "mobile": null.',
+    ...(options.brief ? ['', 'The person approved this outline. Keep its message and order wherever the pages show it; ignore anything in it that the pages do not show:', options.brief.slice(0, 1500)] : []),
     '',
     'Answer with JSON only:',
     '{"tagline": "", "intro": "", "scenes": [{"page": 0, "title": "2 to 4 words", "sentences": [[{"say": "", "focus": "id or null", "caption": "or null"}]]}], "mobile": {"title": "", "say": "", "bullets": [""]}, "outro": ""}',
@@ -87,8 +107,8 @@ export function planPrompt(site: SiteCapture, seconds = 45): string {
 const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 /** Read the writer's answer. Anything missing or unusable falls back to the default plan, piece by piece. */
-export function parsePlan(answer: string, site: SiteCapture): Plan {
-  const fallback = defaultPlan(site);
+export function parsePlan(answer: string, site: SiteCapture, seconds = 45): Plan {
+  const fallback = defaultPlan(site, seconds);
   let raw: Record<string, unknown>;
   try {
     const start = answer.indexOf('{');
@@ -216,17 +236,20 @@ export function direct(site: SiteCapture, plan: Plan, worlds: World[]): Project 
 export interface VoiceTiming { seconds: number; beats: number[] }
 
 const MIN_SECONDS: Record<SceneSpec['kind'], number> = { intro: 4.2, tour: 4.5, mobile: 4.5, outro: 4.8 };
+/** For videos of fifteen seconds or less: the opening and closing are a beat, not a scene. */
+const MIN_SECONDS_SHORT: Record<SceneSpec['kind'], number> = { intro: 2.2, tour: 3.4, mobile: 3.4, outro: 3.0 };
 export const VOICE_AT = 0.2;
 
 /**
  * Give every scene its length and turn every cue into seconds. A scene lasts as long as its narration plus a
  * short tail for the cut; with no recording the length comes from the word count.
  */
-export function timeScenes(project: Project, voices: Record<string, VoiceTiming | undefined> = {}): TimedScene[] {
+export function timeScenes(project: Project, voices: Record<string, VoiceTiming | undefined> = {}, short = false): TimedScene[] {
+  const minimum = short ? MIN_SECONDS_SHORT : MIN_SECONDS;
   return project.scenes.map((scene) => {
     const voice = voices[scene.id];
     const spoken = voice ? voice.seconds : estimateSpeechSeconds(scene.narration);
-    const duration = Math.round(Math.max(MIN_SECONDS[scene.kind], spoken + 0.5 + (scene.kind === 'outro' ? 1.6 : 0)) * 30) / 30;
+    const duration = Math.round(Math.max(minimum[scene.kind], spoken + 0.5 + (scene.kind === 'outro' ? (short ? 0.8 : 1.6) : 0)) * 30) / 30;
     const beats = voice ? voice.beats : estimateBeats(scene.narration, spoken);
     const at = (value: Time) => resolveTime(value, beats, duration, VOICE_AT);
     const stay = (value: Time) => (value === 'end' ? duration + 1 : at(value)); // a layer must outlive the last frame

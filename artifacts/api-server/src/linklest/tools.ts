@@ -72,7 +72,7 @@ export const TOOL_DECLARATIONS = [
   },
   {
     name: 'build_storyboard',
-    description: 'Propose a ready-to-post video as an editable storyboard card with its fixed credit price and a Create button. The user confirms on the card; never say the video is being made before that. Use 9:16 for TikTok, Reels and Shorts unless asked otherwise.',
+    description: 'Propose a ready-to-post video as an editable storyboard card with its fixed credit price and a Create button. The user confirms on the card; never say the video is being made before that. Use 9:16 for TikTok, Reels and Shorts unless asked otherwise. When the video is about a link, always pass sourceUrl: the video is then filmed from the real page (real screenshots, camera moves, highlights, captions, voiceover), so write each scene as the part of the page to show and what to say about it, never invented footage.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -81,14 +81,14 @@ export const TOOL_DECLARATIONS = [
         seconds: N('Total length', { enum: [8, 15, 30] }),
         voice: { type: 'BOOLEAN', description: 'Add a voiceover' },
         language: S('Language of on-screen text and voiceover, e.g. en, ar'),
-        sourceUrl: S('The page the video is about, if any'),
+        sourceUrl: S('The page the video is about, if any. With it, the video is filmed from the real page.'),
         scenes: {
           type: 'ARRAY',
           items: {
             type: 'OBJECT',
             properties: {
               seconds: N('Length of this scene'),
-              visual: S('What we see, concrete and filmable'),
+              visual: S('What we see, concrete and filmable. For a link: the part of the page to show (the headline, a product, the price, the button).'),
               onScreen: S('On-screen text (max 6 words) or empty'),
               voice: S('Voiceover line for this scene or empty'),
             },
@@ -174,7 +174,7 @@ export const TOOL_DECLARATIONS = [
     parameters: {
       type: 'OBJECT',
       properties: {
-        kind: S('What to price', { enum: ['video', 'image', 'room', 'voice', 'site', 'site_change'] }),
+        kind: S('What to price. link_video is a video about a link (filmed from the real page, one price for any length); video is a video with no link.', { enum: ['link_video', 'video', 'image', 'room', 'voice', 'site', 'site_change'] }),
         seconds: N('Video length', { enum: [8, 15, 30] }),
         voice: { type: 'BOOLEAN', description: 'Video with voiceover' },
       },
@@ -347,6 +347,8 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
     }
     case 'build_storyboard': {
       const card = normalizeStoryboard(args);
+      // A video about a link is filmed from the real site at one fixed price (linklest/site-video.ts).
+      if (card.sourceUrl) card.credits = ctx.pricing.siteVideo;
       return {
         response: {
           ok: true,
@@ -391,6 +393,7 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
       if (kind === 'site_change') return { response: { credits: ctx.pricing.siteEdit } };
       if (kind === 'image' || kind === 'room') return { response: { credits: ctx.pricing.image } };
       if (kind === 'voice') return { response: { credits: ctx.pricing.voice } };
+      if (kind === 'link_video') return { response: { credits: ctx.pricing.siteVideo } };
       const seconds = [8, 15, 30].includes(Number(args.seconds)) ? Number(args.seconds) : 15;
       return { response: { credits: videoPrice(seconds, args.voice !== false), seconds } };
     }

@@ -21,7 +21,7 @@ const L = {
     prices: 'Prices & offers', save: 'Save', saved: 'Saved', default: 'default', models: 'AI models', role: 'Role', aiOn: 'AI answers', on: 'On', off: 'Paused', classic: 'Classic admin',
     users: 'Users', productions: 'Productions', reports: 'Reports', controls: 'Providers', audit: 'Audit log', landing: 'Examples & homepage media',
     err: 'Could not save. Check the value.', none: 'No data yet',
-    k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_image: 'Image', k_voice: 'Voiceover', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
+    k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_image: 'Image', k_voice: 'Voiceover', k_siteVideo: 'Video of a link (filmed from the real page)', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
     a_chat_fast: 'Fast messages', a_chat_pro: 'Pro messages', a_chat_extras: 'Titles & suggestions', a_video: 'Videos',
   },
 } as const;

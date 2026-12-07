@@ -7,15 +7,17 @@
  * This is browser code kept as text. It must not contain backticks or dollar-brace sequences.
  */
 export const SPEC_PLACEHOLDER = '/*SPEC*/null';
+export const FONTS_PLACEHOLDER = '/*FONTS*/';
 
 export const SCENE_PAGE = String.raw`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <style>
+  /*FONTS*/
   html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
   * { box-sizing: border-box; }
-  #stage { position: relative; overflow: hidden; font-family: "Inter Display", "Inter", "DM Sans", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
+  #stage { position: relative; overflow: hidden; font-family: "Promo Display", "Inter Display", "Inter", "Noto Sans Arabic", "Noto Sans", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
   .abs { position: absolute; left: 0; top: 0; }
   .bg { position: absolute; inset: 0; }
   .glow { position: absolute; left: 0; top: 0; border-radius: 50%; will-change: transform; }
@@ -25,7 +27,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   .win { position: absolute; border-radius: 18px; overflow: hidden; background: #fff; transform-origin: 50% 60%; will-change: transform, opacity; }
   .bar { position: absolute; left: 0; top: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 18px; background: #f1f1f3; border-bottom: 1px solid rgba(0,0,0,.08); }
   .bar u { display: block; width: 12px; height: 12px; border-radius: 50%; background: #d8d8dd; }
-  .bar span { margin-left: 18px; height: 26px; line-height: 26px; padding: 0 16px; border-radius: 13px; background: #fff; color: #5b5b66; font-family: "Inter", system-ui, sans-serif; font-size: 13.5px; font-weight: 500; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .bar span { margin-left: 18px; height: 26px; line-height: 26px; padding: 0 16px; border-radius: 13px; background: #fff; color: #5b5b66; font-size: 13.5px; font-weight: 500; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .view { position: absolute; left: 0; right: 0; top: 44px; bottom: 0; overflow: hidden; background: #fff; }
   .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform, opacity; display: block; }
   .ring { position: absolute; left: 0; top: 0; border: 4px solid var(--accent); border-radius: 16px; will-change: transform, opacity; }
@@ -37,7 +39,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   .dark .chip { background: rgba(14,10,14,.72); color: #fff; box-shadow: 0 10px 30px -12px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.12); }
   .title { position: absolute; font-weight: 600; letter-spacing: -0.025em; line-height: 1.02; }
   .title span, .name span { display: inline-block; white-space: pre; will-change: transform, opacity; }
-  .serif { font-family: "Crimson Text", "Lora", Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -0.005em; }
+  .serif { font-family: "Promo Serif", "Crimson Text", "Lora", Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -0.005em; }
   .center { position: absolute; left: 0; right: 0; text-align: center; }
   .plate { position: absolute; border-radius: 28px; display: flex; align-items: center; justify-content: center; will-change: transform, opacity; }
   .plate img { display: block; }
@@ -86,7 +88,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   function fit(node, maxWidth, size, min) { node.style.fontSize = size + "px"; while (size > min && node.scrollWidth > maxWidth) { size -= 2; node.style.fontSize = size + "px"; } return size; }
   function split(node, text, byWord) {
     var parts = byWord ? text.split(/(\s+)/) : Array.from(text), spans = [];
-    node.textContent = "";
+    node.textContent = ""; node.setAttribute("dir", "auto");
     for (var i = 0; i < parts.length; i++) { if (parts[i] === "") continue; var s = document.createElement("span"); s.textContent = parts[i]; node.appendChild(s); if (/\S/.test(parts[i])) spans.push(s); }
     return spans;
   }
@@ -129,7 +131,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   function addChip(centerX, top) {
     var list = sc.captions || [];
     if (list.length === 0) return;
-    var chip = el("div", "chip"), current = -1;
+    var chip = el("div", "chip"), current = -1; chip.setAttribute("dir", "auto");
     hook(function (t) {
       var index = -1;
       for (var i = 0; i < list.length; i++) if (t >= list[i].from - 0.02 && t <= list[i].to + 0.02) index = i;
@@ -338,7 +340,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
     var images = Array.prototype.slice.call(document.images);
     return Promise.all(images.map(function (img) { return img.decode ? img.decode().catch(function () {}) : Promise.resolve(); }));
   }
-  var fonts = ['600 40px "Inter Display"', '500 40px "Inter Display"', 'italic 400 40px "Crimson Text"', '500 14px "Inter"'];
+  var fonts = ['600 40px "Promo Display"', '500 40px "Promo Display"', 'italic 400 40px "Promo Serif"'];
   Promise.all(fonts.map(function (f) { return document.fonts.load(f).catch(function () {}); }))
     .then(function () { return document.fonts.ready; })
     .then(function () {

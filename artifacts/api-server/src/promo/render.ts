@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import type { Browser, Page } from 'playwright';
-import { SCENE_PAGE, SPEC_PLACEHOLDER } from './scene-page.js';
+import { FONT_CSS } from './fonts.js';
+import { FONTS_PLACEHOLDER, SCENE_PAGE, SPEC_PLACEHOLDER } from './scene-page.js';
 import { FPS, FRAME, type Brand, type Ratio, type TimedScene, type World } from './types.js';
 
 const run = promisify(execFile);
@@ -28,7 +29,7 @@ export async function writeScenePage(dir: string, name: string, doc: SceneDocume
   // U+2028 and U+2029 end a line inside a script tag, and '<' could close it: escape all three.
   const json = JSON.stringify(spec).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
   const file = path.join(dir, `${name}.html`);
-  await fs.writeFile(file, SCENE_PAGE.replace(SPEC_PLACEHOLDER, () => json), 'utf8');
+  await fs.writeFile(file, SCENE_PAGE.replace(FONTS_PLACEHOLDER, () => FONT_CSS).replace(SPEC_PLACEHOLDER, () => json), 'utf8');
   return file;
 }
 

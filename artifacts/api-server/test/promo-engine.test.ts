@@ -4,7 +4,8 @@ import { decodeWav, encodeWav, makeMusic, RATE } from '../src/promo/audio.js';
 import { estimateBeats, parseSilences, pickBeats, resolveTime, splitClauses, toNarration } from '../src/promo/beats.js';
 import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt } from '../src/promo/director.js';
 import { buildWorlds, contrast, pickBrandColors } from '../src/promo/palette.js';
-import { SCENE_PAGE, SPEC_PLACEHOLDER } from '../src/promo/scene-page.js';
+import { FONT_CSS } from '../src/promo/fonts.js';
+import { FONTS_PLACEHOLDER, SCENE_PAGE, SPEC_PLACEHOLDER } from '../src/promo/scene-page.js';
 import type { SiteCapture } from '../src/promo/types.js';
 
 const shot = (file: string, width: number, height: number, scale: number) => ({ file, width, height, scale });
@@ -150,7 +151,37 @@ test('music has the exact length asked for, never clips, and survives a WAV roun
   assert.ok(Math.abs(round.right[40000] - music.right[40000]) < 1 / 16000);
 });
 
+test('a short video is one page with a brief opening and closing, and the writer is told the length and the language', () => {
+  const brand = pickBrandColors(site.brand.colors);
+  const home: SiteCapture = { ...site, pages: [{ ...site.pages[0], mobileTall: undefined }] };
+  const plan = defaultPlan(home, 15);
+  assert.equal(plan.intro, 'Paper Harbor.', 'the opening is the name alone');
+  assert.equal(plan.mobile, null);
+  const project = direct(home, plan, buildWorlds(brand.primary, brand.secondary));
+  assert.deepEqual(project.scenes.map((scene) => scene.kind), ['intro', 'tour', 'outro']);
+  const short = timeScenes(project, {}, true).reduce((sum, scene) => sum + scene.duration, 0);
+  const long = timeScenes(project, {}, false).reduce((sum, scene) => sum + scene.duration, 0);
+  assert.ok(short < long && short <= 20, `short ${short}, long ${long}`);
+
+  const prompt = planPrompt(home, { seconds: 15, language: 'ar', brief: 'Title: Store tour' });
+  assert.match(prompt, /15-second promo video/);
+  assert.match(prompt, /language with the code "ar"/);
+  assert.match(prompt, /1 or 2 sentences/);
+  assert.match(prompt, /Title: Store tour/);
+  assert.match(planPrompt(site), /45-second promo video/);
+  assert.match(planPrompt(site), /- English\./);
+});
+
+test('narration in other scripts is split at its own punctuation', () => {
+  assert.equal(toNarration('متجر جميل وبسيط. كل شيء واضح، والطلب في خطوة واحدة.').length, 2);
+  assert.deepEqual(splitClauses('كل شيء واضح للزائر، والطلب في خطوة واحدة.'), ['كل شيء واضح للزائر،', 'والطلب في خطوة واحدة.']);
+});
+
 test('the scene page is safe to embed and exposes the frame function', () => {
+  assert.equal(SCENE_PAGE.split(FONTS_PLACEHOLDER).length, 2, 'exactly one place for the fonts');
+  assert.match(FONT_CSS, /font-family: "Promo Display"; font-weight: 600 700/);
+  assert.match(FONT_CSS, /font-family: "Promo Serif"; font-weight: 400; font-style: italic/);
+  assert.ok(FONT_CSS.length > 100_000, 'the fonts travel with the code: nothing to install on the server');
   assert.equal(SCENE_PAGE.split(SPEC_PLACEHOLDER).length, 2, 'exactly one place for the scene data');
   assert.ok(!SCENE_PAGE.includes('requestAnimationFrame') && !SCENE_PAGE.includes('setInterval') && !/animation\s*:/.test(SCENE_PAGE), 'every frame is a pure function of time');
   assert.match(SCENE_PAGE, /window\.seek = function/);

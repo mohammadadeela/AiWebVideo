@@ -20,12 +20,12 @@ export function splitClauses(sentence: string): string[] {
     }
     return merged;
   };
-  const pieces = text.split(/(?<=[,;:])\s+|\s+[–—]\s+/).map((part) => part.trim()).filter(Boolean);
+  const pieces = text.split(/(?<=[,;:،؛])\s+|\s+[–—]\s+/).map((part) => part.trim()).filter(Boolean);
   return join(pieces.flatMap((piece) => join(piece.split(/\s+(?=and\s)/i))));
 }
 
 export function splitSentences(text: string): string[] {
-  return text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"'“])/).map((part) => part.trim()).filter(Boolean);
+  return text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?؟。！？])\s+/).map((part) => part.trim()).filter(Boolean);
 }
 
 export function toNarration(text: string): string[][] {

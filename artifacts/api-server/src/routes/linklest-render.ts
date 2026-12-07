@@ -19,6 +19,7 @@ import { getPricing } from '../linklest/pricing.js';
 import { STARTER_CREDITS_DISPLAY } from '../lib/growth-offers.js';
 import { signAssetTree, signPrivateAssetUrl } from '../lib/asset-access.js';
 import { notifyAutomations } from '../linklest/connectors.js';
+import { CHARGE_KIND, MAX_ATTEMPTS, isSiteVideo, jobKey, refundSiteVideo, siteVideoActive, startSiteVideo } from '../linklest/site-video.js';
 import { publicSiteUrl } from '../lib/brand.js';
 import { query as dbQuery } from '../lib/pool.js';
 
@@ -239,13 +240,29 @@ router.post('/chat/render', requireAuth, async (req, res) => {
       ? stored.scenes.map((scene, index) => ({ ...scene, visual: String(body.card!.scenes![index].visual ?? scene.visual).trim().slice(0, 300) || scene.visual }))
       : stored.scenes;
     const card: StoryboardCard = { ...normalizeStoryboard({ ...stored, scenes: edited }, stored.id), state: 'rendering', progress: 3, stage: 'read' };
-    card.credits = videoPrice(card.seconds, card.voice);
+    // A video about a link is filmed from the real site at one fixed price; a video with no link is generated.
+    const filmed = isSiteVideo(card);
+    card.credits = filmed ? (await getPricing()).siteVideo : videoPrice(card.seconds, card.voice);
     const credits = await getVisibleCredits(req.user!.id);
     if (!req.user!.isAdmin && credits < card.credits) throw new AppError('Not enough credits.', 402, 'INSUFFICIENT_CREDITS');
     if (!(await claimDraftCard(message.id, card.id, card))) {
       // Someone (another tab, a double tap) already started it: show that one, start nothing new.
       const again = await findOwnedMessage(owner, message.id);
       res.json({ card: (again?.cards ?? []).find((item) => (item as { id?: string }).id === card.id) ?? stored, credits });
+      return;
+    }
+
+    if (filmed) {
+      // Charged here, once per card (the ledger refuses a second row), and given back by the job if no video comes out.
+      if (!req.user!.isAdmin) {
+        const paid = await chargeCredits(req.user!.id, card.credits, CHARGE_KIND, jobKey(message.id, card.id), card.sourceUrl.slice(0, 120));
+        if (!paid.ok) {
+          await updateCard(message.id, card.id, stored);
+          throw new AppError('Not enough credits.', 402, 'INSUFFICIENT_CREDITS');
+        }
+      }
+      startSiteVideo({ userId: req.user!.id, messageId: message.id, chatId: message.chat_id, card });
+      res.json({ card, credits: await getVisibleCredits(req.user!.id) });
       return;
     }
 
@@ -354,12 +371,43 @@ router.post('/chat/media', requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * Where a filmed video stands. The job writes the card itself, so this only reads it — except after a restart: a
+ * card still "rendering" with no job behind it is started again (it was charged once and is not charged again), and
+ * after the second lost run it fails and the credits go back. `wasActive` is read before the card so a job that
+ * finishes in between is never mistaken for a lost one.
+ */
+async function siteVideoStatus(owner: { userId: string; guestId: null }, messageId: string, cardId: string, wasActive: boolean): Promise<{ card: StoryboardCard; video?: VideoCard }> {
+  const message = await findOwnedMessage(owner, messageId);
+  const cards = (message?.cards ?? []) as Array<{ id?: string }>;
+  let card = cards.find((item) => item.id === cardId) as StoryboardCard | undefined;
+  if (!message || !card) throw new AppError('Not found.', 404, 'NOT_FOUND');
+  if (card.state === 'rendering' && !wasActive) {
+    const attempts = (card.attempts ?? 1) + 1;
+    if (attempts > MAX_ATTEMPTS) {
+      await refundSiteVideo(owner.userId, jobKey(messageId, cardId)).catch((error) => logger.error({ err: error, messageId, cardId }, 'site video refund failed'));
+      card = { ...card, state: 'failed', error: 'failed' };
+      await updateCard(messageId, cardId, card);
+    } else {
+      card = { ...card, attempts, progress: 3, stage: 'read' };
+      await updateCard(messageId, cardId, card);
+      startSiteVideo({ userId: owner.userId, messageId, chatId: message.chat_id, card });
+    }
+  }
+  const video = card.state === 'ready' ? cards.find((item) => item.id === `video-${cardId}`) as VideoCard | undefined : undefined;
+  return { card, video };
+}
+
 router.get('/chat/render/:messageId/:cardId', requireAuth, async (req, res) => {
   try {
     const owner = { userId: req.user!.id, guestId: null };
     const message = await findOwnedMessage(owner, String(req.params.messageId));
     const card = (message?.cards ?? []).find((item) => (item as { id?: string }).id === req.params.cardId) as StoryboardCard | undefined;
     if (!message || !card || card.type !== 'storyboard') throw new AppError('Not found.', 404, 'NOT_FOUND');
+    if (isSiteVideo(card)) {
+      res.json(signAssetTree(await siteVideoStatus(owner, message.id, card.id, siteVideoActive(jobKey(message.id, card.id)))));
+      return;
+    }
     // After a restart a card can be waiting on a step nobody is driving: pick it up again.
     if (card.state === 'rendering' && !active.has(`${message.id}:${card.id}`)) {
       const job = card.jobId ? await getJob(card.jobId) : null;

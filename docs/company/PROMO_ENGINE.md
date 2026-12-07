@@ -18,8 +18,8 @@ It is a second way to make a video, next to the generative one (`lib/video-rende
 | Truthfulness | Can show a product that does not exist | Shows only what is on the site |
 | Best for | Lifestyle and product ads | Website, store, app and feature walkthroughs |
 
-Because no video model is involved, the AI cost of a 45-second video is a few cents (see the text and voice rows of
-`UNIT_ECONOMICS.md`). That is what makes a free preview affordable (see "Wiring", step 6).
+Because no video model is involved, the AI cost of a video is a few cents (see the text and voice rows of
+`UNIT_ECONOMICS.md`). That is what makes the first video free after sign-up affordable.
 
 **No browser extension and nothing on the visitor's computer.** The server opens the site in its own headless
 Chromium (the same Playwright the page reader already uses). A browser extension or a login is only needed for pages
@@ -64,33 +64,31 @@ node /tmp/promo-cli.mjs https://example.com /tmp/promo-job --plan plan.json # a 
 With no writer and no narrator connected the CLI makes the silent preview. Run it from a folder where `playwright`
 resolves (copy the bundle into `artifacts/api-server`, or run it with that folder as the working directory).
 
-## Wiring it into Linklest (not done yet)
+## How Linklest uses it (wired 8 Dec 2026)
 
-The engine is not called by the app yet. It was built and tested in a workspace that could not install the
-project's packages, so the full `pnpm build`, `pnpm test` and the end-to-end suite could not be run there, and
-nothing that the live site depends on was touched. The steps, in order:
+A storyboard card about a link (`sourceUrl` set) is filmed by this engine. A video with no link still goes to the
+generative pipeline, because there is no site to film.
 
-1. **Tool** (`linklest/tools.ts`): add `plan_promo` next to `build_storyboard`. The model calls it when someone asks
-   for a video *of* a website, store or app ("make a video that shows my site"). It returns a draft promo card with
-   the address, the formats and the fixed credit price.
-2. **Card** (`linklest/cards.ts`, `Cards.tsx`): a `promo` card with states draft, rendering (stage and percent from
-   `onProgress`), done (player, download per format, subtitles file) and failed.
-3. **Route** (`routes/linklest-render.ts`): `POST /chat/promo`, same pattern as `/chat/render`: the click comes from
-   the page, `claimDraftCard`, `chargeCredits`, run the job, upload the MP4 files with `uploadBufferToR2`,
-   `updateCard`, and `refundCredits` on any failure.
-4. **Adapters**: `write` is one Gemini text call (the Fast model is enough; ask for JSON). `speak` wraps
-   `synthesizeVoiceover` from `lib/voiceover.ts` and returns the file path. `guard` is `validateUrl`.
-5. **Queue**: one render at a time per two CPUs. Rendering is CPU work on the VPS, so a second job waits and the card
-   shows its place in line. Reuse the pattern of `lib/provider-queue.ts`.
-6. **Free preview**: `stillsOnly: true` gives three real frames per scene of the visitor's own site in about fifteen
-   seconds, with no AI call when `write` is left out. Show that strip to guests before any paywall, then offer the
-   narrated video. This answers "nobody can see a result before paying" at almost no cost.
-7. **Price** (`linklest/pricing.ts`): add `promoVideo`. The AI cost is a few cents, so the 2× rule allows a price far
-   below a generative video. Count CPU time too: measure it on the VPS and record both in `UNIT_ECONOMICS.md`.
-8. **Fonts on the server**: install Inter (with Inter Display) and Crimson Text for the render worker and run
-   `fc-cache`. Without them the page falls back to system fonts and the video loses its look.
-9. **Tests**: add the route to the money tests (charge, refund on failure, guests cannot start a render) and one
-   end-to-end case with the mocked API.
+1. **Tool** (`linklest/tools.ts`): `build_storyboard` prices a link storyboard at `pricing.siteVideo`, and the tool
+   text tells the model the video shows the real page. `estimate_cost` has a `link_video` kind.
+2. **Create** (`routes/linklest-render.ts`, `POST /chat/render`): the card is claimed, the price is charged once
+   (ledger kind `site_video`, one row per card; admins are not charged), and the job is queued.
+3. **Job** (`linklest/site-video.ts`): one render at a time. `write` is one Gemini text call (the Fast model, JSON),
+   `speak` is the same voice model as voiceovers with one retry, `guard` is `validateUrl`. The card's bar moves
+   through the four stages it already had. The MP4 is saved with the chat's files and a video card is added.
+4. **No video, no charge**: any failure (the page does not open, a bot check, the voice fails, a 14 minute limit)
+   refunds exactly what the card was charged and marks it failed. A voiceover that was promised is never delivered
+   silent: the job stops before rendering.
+5. **Restart**: a render lost to a server restart is started again when the page next asks for its status, without
+   a second charge. After the second lost run it fails and is refunded.
+6. **Length**: 8 and 15 seconds show one page with a brief opening and closing, 30 seconds shows two pages. The
+   video lasts as long as its narration, so the real length is close to the one asked for, not exact.
+7. **Fonts** travel inside the code (`promo/fonts.ts`), so the server needs nothing installed.
+8. **Price** (`linklest/pricing.ts`): `siteVideo`, 250 credits by default, the same as a new account's starter
+   credits, so the first video is free after sign-up. The owner changes it in /admin.
+
+Not done yet: a free preview for visitors without an account (`stillsOnly`), a place in the queue shown on the card,
+and measuring the processor time of a render on the production server.
 
 ## Known limits of this version
 
@@ -98,6 +96,6 @@ nothing that the live site depends on was touched. The steps, in order:
 - The camera moves over still captures. Hover states, drawers and menus are not opened yet.
 - Vertical tours zoom into the desktop page. Using the phone capture for 9:16 tours will frame better.
 - Cookie banners are captured if the site shows them.
-- Narration is English. Site content in other languages is shown as it is.
+- Narration follows the storyboard's language. The built-in fonts cover Latin text; other scripts use the server's fonts.
 - Reading a customer's code repository to find features and to render their email and message templates is not built.
   When it is: read-only, never run the customer's code, delete it when the job ends.

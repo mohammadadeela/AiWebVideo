@@ -244,7 +244,9 @@ async function capturePage(page: Page, url: string, outDir: string, index: numbe
   if (!response || response.status() >= 400) return null;
   await settle(page, DESKTOP.height, MAX_TALL_CSS);
   const facts = await readFacts(page);
-  if (facts.textLength < 40 && facts.boxes.length < 3) return null; // blank shell, challenge page or error screen
+  if (facts.textLength < 40 && facts.boxes.length < 3) return null; // blank shell or error screen
+  // A bot check is not the site: a video of it would be worthless, so the job stops and the person is not charged.
+  if (/^(just a moment|attention required|access denied|verify(ing)? you are human|are you a robot|security check|captcha)/i.test(facts.title)) return null;
   const tallHeight = Math.max(DESKTOP.height, Math.min(MAX_TALL_CSS, facts.docHeight));
   const desktop = await shoot(page, path.join(outDir, `p${index}_top.jpg`), DESKTOP.scale);
   const desktopTall = await shoot(page, path.join(outDir, `p${index}_tall.jpg`), DESKTOP.scale, tallHeight);
