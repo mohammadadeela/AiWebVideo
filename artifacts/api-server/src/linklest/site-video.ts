@@ -113,10 +113,15 @@ export function startSiteVideo(job: SiteVideoJob): void {
   line = line.then(() => run(job)).catch((error) => { logger.error({ err: error, key }, 'site video job crashed'); }).finally(() => { active.delete(key); });
 }
 
-/** Give back exactly what this card was charged, once. A card that was never charged (an admin's) gets nothing. */
-export async function refundSiteVideo(userId: string, ref: string): Promise<void> {
+/** What this card was actually charged: 0 for a card that never was (an admin's). */
+async function chargedCredits(ref: string): Promise<number> {
   const { rows } = await query<{ units: number }>('SELECT units FROM credit_ledger WHERE kind = $1 AND ref = $2 LIMIT 1', [CHARGE_KIND, ref]);
-  const charged = rows[0] ? -Number(rows[0].units) : 0;
+  return rows[0] ? Math.max(0, -Number(rows[0].units)) : 0;
+}
+
+/** Give back exactly what this card was charged, once. A card that was never charged gets nothing. */
+export async function refundSiteVideo(userId: string, ref: string): Promise<void> {
+  const charged = await chargedCredits(ref);
   if (charged > 0) await refundCredits(userId, charged, REFUND_KIND, ref, 'not made');
 }
 
@@ -142,7 +147,7 @@ async function run(job: SiteVideoJob): Promise<void> {
   const onProgress: PromoOptions['onProgress'] = (stage, done, total) => {
     const next = progressOf(stage, done, total);
     if (next.progress <= (card.progress ?? 0) && next.stage === card.stage) return;
-    if (next.stage === card.stage && Date.now() - lastShown < 1500) return;
+    if (next.stage === card.stage && Date.now() - lastShown < 3000) return;
     lastShown = Date.now();
     show({ stage: next.stage, progress: Math.max(card.progress ?? 0, next.progress) });
   };
@@ -197,18 +202,19 @@ async function run(job: SiteVideoJob): Promise<void> {
     if (!file) throw new Error('No video file was made.');
     const url = await saveImageFile(chatId, `site-video-${card.id.slice(0, 12)}-${Date.now()}.mp4`, await fs.readFile(file));
     await saving;
-    card = { ...card, state: 'ready', progress: 100, stage: 'finish' };
-    await updateCard(messageId, card.id, card);
     const video: VideoCard = {
       id: `video-${card.id}`, type: 'video', jobId: card.id, url, downloadUrl: url, poster: '',
       format: ratio, seconds: Math.round(result.seconds), title: card.title,
     };
+    // The video card first, then "ready": the page stops asking once the storyboard is ready, so it must already be there.
     await appendCard(messageId, video);
+    card = { ...card, state: 'ready', progress: 100, stage: 'finish' };
+    await updateCard(messageId, card.id, card);
     await touchChat(chatId, { thumbnailUrl: url });
     notifyAutomations(userId, { event: 'video.ready', title: card.title, url: `${publicSiteUrl()}${signPrivateAssetUrl(url, 7 * 24 * 3600)}`, chatUrl: `${publicSiteUrl()}/c/${chatId}` });
     await query(
       'INSERT INTO ai_usage (user_id, chat_id, message_id, action, model, cost_usd, credits_charged) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [userId, chatId, messageId, 'site_video', result.voiced ? `${textModel}+${voiceModel}` : textModel, costUsd, card.credits],
+      [userId, chatId, messageId, 'site_video', result.voiced ? `${textModel}+${voiceModel}` : textModel, costUsd, await chargedCredits(ref).catch(() => 0)],
     ).catch((error) => logger.warn({ error }, 'ai_usage insert failed'));
     logger.info({ messageId, cardId: card.id, seconds: result.seconds, voiced: result.voiced, costUsd, warnings: result.warnings }, 'site video ready');
   } catch (error) {
