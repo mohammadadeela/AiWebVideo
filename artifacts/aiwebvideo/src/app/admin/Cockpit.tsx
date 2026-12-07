@@ -14,7 +14,7 @@ const L = {
     acqNote: 'A visitor’s source is the first way they ever reached Linklest. Your own admin visits are left out. Google does not send search words to websites, so that list stays short.',
     acqChannels: 'Where they came from', acqFeatures: 'What they came for', acqSources: 'Top sources', acqLandings: 'Pages they landed on', acqCampaigns: 'Campaign tags', acqQueries: 'Search words',
     acqPeople: 'Each visitor', acqName: 'Name', acqSent: 'Sent a message', acqRead: 'Read a link', acqPlanned: 'Result card', acqSigned: 'Signed up', acqPaid: 'Paid', acqRevenue: 'Paid (all time)',
-    acqWhen: 'Last seen', acqFrom: 'Came from', acqLanded: 'Landed on', acqWanted: 'Wanted', acqFirst: 'First message', acqStep: 'Got to', acqWhere: 'Where', acqAll: 'All channels', acqNoAccount: 'No account only', foundVia: 'Found via', acqFailed: 'This report could not be loaded. Try again in a moment.',
+    acqWhen: 'Last seen', acqFrom: 'Came from', acqLanded: 'Landed on', acqWanted: 'Wanted', acqFirst: 'First message', acqStep: 'Got to', acqWhere: 'Where', acqAll: 'All channels', acqNoAccount: 'No account only', foundVia: 'Found via', acqFailed: 'This report could not be loaded. Try again in a moment.', acqMore: 'Show more',
     fees: 'PayPal fees (est.)', net: 'Net revenue', profit: 'Profit', profitMargin: 'Profit margin', mrr: 'Monthly recurring', costPerUser: 'AI cost per active user',
     newVisitors: 'New visitors', pageviews: 'Page views', mobile: 'On phones', signupRate: 'Visitor → sign-up', referrers: 'Where visitors come from', pagesTop: 'Pages they land on',
     daily: 'Day by day', day: 'Day', aiCost: 'AI cost', plans: 'Active plans', moneyNote: 'Revenue is what customers paid (fee included). Profit = revenue − refunds − PayPal fees − AI cost. AI cost is metered per call at Google\'s published rates.',
@@ -392,6 +392,8 @@ function AcquisitionTab({ w, days }: { w: (key: Word) => string; days: number })
   const [failed, setFailed] = useState(false);
   const [channel, setChannel] = useState('');
   const [noAccount, setNoAccount] = useState(false);
+  const [shown, setShown] = useState(50);
+  useEffect(() => { setShown(50); }, [channel, noAccount, days]);
   useEffect(() => {
     setData(null);
     setFailed(false);
@@ -452,7 +454,7 @@ function AcquisitionTab({ w, days }: { w: (key: Word) => string; days: number })
             <thead><tr><th>{w('acqWhen')}</th><th>{w('acqFrom')}</th><th>{w('acqLanded')}</th><th>{w('acqWanted')}</th><th>{w('acqFirst')}</th><th>{w('acqStep')}</th><th>{w('acqWhere')}</th></tr></thead>
             <tbody>
               {people.length === 0 && <tr><td colSpan={7} className="cockpit__muted">{w('none')}</td></tr>}
-              {people.map((row) => (
+              {people.slice(0, shown).map((row) => (
                 <tr key={`${row.id}-${row.firstSeen}`}>
                   <td style={{ whiteSpace: 'nowrap' }}>{when(row.lastSeen)}</td>
                   <td>{channelLabel(row.channel)}{row.source ? ` · ${row.source}` : ''}{row.referrer && row.referrer !== row.source ? <><br /><small className="cockpit__muted">{row.referrer}</small></> : null}</td>
@@ -466,6 +468,7 @@ function AcquisitionTab({ w, days }: { w: (key: Word) => string; days: number })
             </tbody>
           </table>
         </div>
+        {people.length > shown && <p style={{ marginTop: 12 }}><button className="btn btn--ghost" onClick={() => setShown(shown + 100)}>{w('acqMore')} ({(people.length - shown).toLocaleString()})</button></p>}
       </section>
     </>
   );
