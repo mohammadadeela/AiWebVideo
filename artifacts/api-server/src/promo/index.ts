@@ -1,0 +1,165 @@
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import type { Browser } from 'playwright';
+import { assemble, detectSilences, encodeWav, makeMusic, mixDown, placeVoices, prepareVoice } from './audio.js';
+import { pickBeats } from './beats.js';
+import { captureSite, type CaptureOptions } from './capture.js';
+import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, type VoiceTiming } from './director.js';
+import { buildWorlds, pickBrandColors } from './palette.js';
+import { renderScene, renderStills, writeScenePage } from './render.js';
+import type { Plan, Project, Ratio, SiteCapture, TimedScene } from './types.js';
+
+export interface PromoOptions {
+  url: string;
+  /** A folder for this job alone. Captures, scene pages, scene files and the result all live here. */
+  workDir: string;
+  browser: Browser;
+  ratios?: Ratio[];
+  maxPages?: number;
+  guard?: CaptureOptions['guard'];
+  /** The writer: a text model call. Without it, or when its answer cannot be used, the built-in plan is used. */
+  write?: (prompt: string) => Promise<string>;
+  /** The narrator: text in, the path of an audio file out. Without it the video is a silent preview with subtitles. */
+  speak?: (text: string, sceneId: string) => Promise<string>;
+  /** A ready plan (for example one a person edited). Skips the writer. */
+  plan?: Plan;
+  /** Only capture, plan and render three frames per scene: the cheap check before a full render. */
+  stillsOnly?: boolean;
+  parallel?: number;
+  onProgress?: (stage: 'capture' | 'write' | 'voice' | 'render' | 'sound' | 'assemble', done: number, total: number) => void;
+}
+
+export interface PromoResult {
+  videos: Partial<Record<Ratio, string>>;
+  stills: string[];
+  seconds: number;
+  voiced: boolean;
+  site: SiteCapture;
+  plan: Plan;
+  project: Project;
+  scenes: TimedScene[];
+  srt: string;
+  warnings: string[];
+}
+
+async function pool<T>(items: T[], size: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const runners = Array.from({ length: Math.max(1, Math.min(size, items.length)) }, async () => {
+    while (next < items.length) { const item = items[next++]; await work(item); }
+  });
+  await Promise.all(runners);
+}
+
+const suffix = (ratio: Ratio) => (ratio === '9:16' ? '9x16' : '16x9');
+
+/**
+ * A website address in, finished videos out: capture → plan → voice → timing → render each scene → music and
+ * mix → join. Every step writes its result to the job folder, so a stopped job continues from the last finished
+ * scene, and changing the voice or music later never re-renders a picture.
+ */
+export async function makePromo(options: PromoOptions): Promise<PromoResult> {
+  const { workDir, browser } = options;
+  const ratios = options.ratios?.length ? options.ratios : (['16:9'] as Ratio[]);
+  const progress = options.onProgress ?? (() => {});
+  await fs.mkdir(workDir, { recursive: true });
+
+  progress('capture', 0, 1);
+  const site = await captureSite(browser, options.url, workDir, { maxPages: options.maxPages, guard: options.guard });
+  const warnings = [...site.warnings];
+  await fs.writeFile(path.join(workDir, 'site.json'), JSON.stringify(site, null, 2));
+  progress('capture', 1, 1);
+
+  progress('write', 0, 1);
+  let plan = options.plan;
+  if (!plan && options.write) {
+    try { plan = parsePlan(await options.write(planPrompt(site)), site); }
+    catch { warnings.push('The writer did not answer: the script was made from the page headings.'); }
+  }
+  plan ??= defaultPlan(site);
+  const brandColors = pickBrandColors(site.brand.colors);
+  const project = direct(site, plan, buildWorlds(brandColors.primary, brandColors.secondary));
+  await fs.writeFile(path.join(workDir, 'project.json'), JSON.stringify({ plan, project }, null, 2));
+  progress('write', 1, 1);
+
+  // One take per scene keeps tone and pace steady. If any take fails the whole video stays silent with subtitles:
+  // a video narrated in some scenes and not in others would look broken.
+  const voices: Record<string, VoiceTiming> = {};
+  const voiceFiles: Record<string, string> = {};
+  let voiced = Boolean(options.speak) && !options.stillsOnly;
+  if (voiced && options.speak) {
+    try {
+      for (const [index, scene] of project.scenes.entries()) {
+        progress('voice', index, project.scenes.length);
+        const script = scene.narration.map((clauses) => clauses.join(' ')).join(' ');
+        const file = path.join(workDir, `voice_${scene.id}.wav`);
+        const seconds = await prepareVoice(await options.speak(script, scene.id), file);
+        voices[scene.id] = { seconds, beats: pickBeats(scene.narration, seconds, await detectSilences(file)) };
+        voiceFiles[scene.id] = file;
+      }
+    } catch {
+      voiced = false;
+      warnings.push('The voice could not be made: this version is silent with subtitles.');
+    }
+  }
+  const scenes = timeScenes(project, voiced ? voices : {});
+  const seconds = scenes.reduce((sum, scene) => sum + scene.duration, 0);
+  const worldOf = (id: string) => project.worlds.find((world) => world.id === id) ?? project.worlds[0];
+  const brand = { name: site.brand.name, host: site.brand.host, logoBackground: site.brand.logoBackground };
+
+  const jobs: Array<{ ratio: Ratio; scene: TimedScene; html: string; mp4: string }> = [];
+  for (const ratio of ratios) {
+    for (const [index, scene] of scenes.entries()) {
+      const name = `s${String(index + 1).padStart(2, '0')}_${suffix(ratio)}`;
+      const html = await writeScenePage(workDir, name, {
+        scene, world: worldOf(scene.world), brand, ratio,
+        subtitles: ratio === '9:16' || !voiced,
+        nextWash: scenes[index + 1] ? worldOf(scenes[index + 1].world).from : undefined,
+      });
+      jobs.push({ ratio, scene, html, mp4: path.join(workDir, `${name}.mp4`) });
+    }
+  }
+
+  const result: PromoResult = { videos: {}, stills: [], seconds, voiced, site, plan, project, scenes, srt: toSrt(subtitles(scenes)), warnings };
+  await fs.writeFile(path.join(workDir, 'subtitles.srt'), result.srt);
+
+  if (options.stillsOnly) {
+    for (const job of jobs) {
+      const d = job.scene.duration;
+      result.stills.push(...await renderStills(browser, job.html, job.ratio, [Math.min(1.4, d * 0.3), d * 0.55, d - 0.5], job.html.replace(/\.html$/, '')));
+    }
+    return result;
+  }
+
+  let rendered = 0;
+  progress('render', 0, jobs.length);
+  await pool(jobs, options.parallel ?? 2, async (job) => {
+    await renderScene(browser, job.html, job.mp4, job.ratio, job.scene.duration);
+    progress('render', ++rendered, jobs.length);
+  });
+
+  progress('sound', 0, 1);
+  const starts: number[] = [];
+  scenes.reduce((offset, scene) => { starts.push(offset); return offset + scene.duration; }, 0);
+  const music = path.join(workDir, 'music.wav');
+  await fs.writeFile(music, encodeWav(makeMusic(seconds, starts.slice(1))));
+  const mix = path.join(workDir, 'mix.wav');
+  if (voiced) {
+    const voice = path.join(workDir, 'voice_full.wav');
+    await placeVoices(scenes.map((scene, index) => ({ file: voiceFiles[scene.id], at: starts[index] + scene.voiceAt })), seconds, voice);
+    await mixDown({ voice, music, output: mix, seconds });
+  } else await mixDown({ music, output: mix, seconds });
+  progress('sound', 1, 1);
+
+  for (const [index, ratio] of ratios.entries()) {
+    progress('assemble', index, ratios.length);
+    const output = path.join(workDir, `promo_${suffix(ratio)}.mp4`);
+    await assemble(jobs.filter((job) => job.ratio === ratio).map((job) => job.mp4), mix, output);
+    result.videos[ratio] = output;
+  }
+  progress('assemble', ratios.length, ratios.length);
+  return result;
+}
+
+export { captureSite } from './capture.js';
+export { defaultPlan, parsePlan, planPrompt } from './director.js';
+export type { Plan, Project, Ratio, SiteCapture, TimedScene } from './types.js';
