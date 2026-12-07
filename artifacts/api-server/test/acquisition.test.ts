@@ -101,6 +101,8 @@ test('the report groups people by channel and feature, and counts a paying perso
   assert.equal(report.visitors.find((item) => item.id === 'c0000000')?.step, 'paid');
   assert.equal(report.visitors.find((item) => item.id === 'b0000000')?.step, 'messaged');
   assert.equal(report.visitors.find((item) => item.id === 'a0000000')?.feature, 'video');
+  const ad = summarizeAcquisition([row({ landing: '/product-video-generator', intent: 'video' })], 7);
+  assert.equal(ad.features[0].name, 'product', 'a product-ad landing page stays more exact than the video tool');
 });
 
 test('one sentence says where the most people are lost, and says nothing on thin data', () => {

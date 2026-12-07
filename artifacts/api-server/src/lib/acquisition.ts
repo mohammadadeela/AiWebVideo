@@ -199,7 +199,10 @@ export function noteVisitorMessage(req: Pick<Request, 'cookies'>, who: { guestId
   ).catch(quiet('visitor message not noted'));
 }
 
-/** The answer came back with cards: a page was read, or a result was planned. The first real tool sets the feature. */
+/**
+ * The answer came back with cards: a page was read, or a result was planned. The first real tool sets the feature,
+ * except that "a video" does not replace a more exact guess (a product ad and a listing video are videos too).
+ */
 export function noteVisitorCards(req: Pick<Request, 'cookies'>, cards: Array<{ type?: string; kind?: string }>): void {
   const visitor = visitorOf(req);
   const found = visitor ? featureOfCards(cards) : null;
@@ -211,7 +214,7 @@ export function noteVisitorCards(req: Pick<Request, 'cookies'>, cards: Array<{ t
        read_link_at = CASE WHEN $2 THEN COALESCE(read_link_at, NOW()) ELSE read_link_at END,
        planned_at = CASE WHEN $3 THEN COALESCE(planned_at, NOW()) ELSE planned_at END,
        first_tool = CASE WHEN $3 THEN COALESCE(first_tool, $4) ELSE first_tool END,
-       intent = CASE WHEN $3 AND first_tool IS NULL AND $5::text IS NOT NULL THEN $5 ELSE intent END
+       intent = CASE WHEN $3 AND first_tool IS NULL AND $5::text IS NOT NULL AND NOT ($5 = 'video' AND COALESCE(intent, '') IN ('product', 'realestate')) THEN $5 ELSE intent END
      WHERE visitor = $1`,
     [visitor, read, planned, found.tool, found.feature],
   ).catch(quiet('visitor result not noted'));
@@ -306,7 +309,9 @@ export function summarizeAcquisition(rows: ProfileRow[], days: number) {
     const money = Number(row.paid_usd ?? 0) || 0;
     const firstPaid = money > 0 && row.user_id !== null && !paidUsers.has(row.user_id);
     if (firstPaid && row.user_id) paidUsers.add(row.user_id);
-    const feature = row.intent ?? featureOfLanding(row.landing) ?? '(not clear yet)';
+    const landed = featureOfLanding(row.landing);
+    // A landing page for product ads or listings is more exact than "a video" learned later.
+    const feature = (row.intent === 'video' && (landed === 'product' || landed === 'realestate') ? landed : row.intent ?? landed) ?? '(not clear yet)';
     const step: Step = money > 0 ? 'paid' : row.signed_up ? 'signed_up' : row.planned_at ? 'planned' : row.read_link_at ? 'read_link' : row.messaged_at ? 'messaged' : 'visited';
     const add = (funnel: Funnel) => {
       funnel.visitors += 1;

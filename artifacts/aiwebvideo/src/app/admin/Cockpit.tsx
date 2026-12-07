@@ -14,7 +14,7 @@ const L = {
     acqNote: 'A visitor’s source is the first way they ever reached Linklest. Your own admin visits are left out. Google does not send search words to websites, so that list stays short.',
     acqChannels: 'Where they came from', acqFeatures: 'What they came for', acqSources: 'Top sources', acqLandings: 'Pages they landed on', acqCampaigns: 'Campaign tags', acqQueries: 'Search words',
     acqPeople: 'Each visitor', acqName: 'Name', acqSent: 'Sent a message', acqRead: 'Read a link', acqPlanned: 'Result card', acqSigned: 'Signed up', acqPaid: 'Paid', acqRevenue: 'Paid (all time)',
-    acqWhen: 'Last seen', acqFrom: 'Came from', acqLanded: 'Landed on', acqWanted: 'Wanted', acqFirst: 'First message', acqStep: 'Got to', acqWhere: 'Where', acqAll: 'All channels', acqNoAccount: 'No account only', foundVia: 'Found via',
+    acqWhen: 'Last seen', acqFrom: 'Came from', acqLanded: 'Landed on', acqWanted: 'Wanted', acqFirst: 'First message', acqStep: 'Got to', acqWhere: 'Where', acqAll: 'All channels', acqNoAccount: 'No account only', foundVia: 'Found via', acqFailed: 'This report could not be loaded. Try again in a moment.',
     fees: 'PayPal fees (est.)', net: 'Net revenue', profit: 'Profit', profitMargin: 'Profit margin', mrr: 'Monthly recurring', costPerUser: 'AI cost per active user',
     newVisitors: 'New visitors', pageviews: 'Page views', mobile: 'On phones', signupRate: 'Visitor → sign-up', referrers: 'Where visitors come from', pagesTop: 'Pages they land on',
     daily: 'Day by day', day: 'Day', aiCost: 'AI cost', plans: 'Active plans', moneyNote: 'Revenue is what customers paid (fee included). Profit = revenue − refunds − PayPal fees − AI cost. AI cost is metered per call at Google\'s published rates.',
@@ -389,12 +389,16 @@ function FunnelTable({ w, rows, label }: { w: (key: Word) => string; rows: Array
 
 function AcquisitionTab({ w, days }: { w: (key: Word) => string; days: number }) {
   const [data, setData] = useState<Acquisition | null>(null);
+  const [failed, setFailed] = useState(false);
   const [channel, setChannel] = useState('');
   const [noAccount, setNoAccount] = useState(false);
   useEffect(() => {
     setData(null);
-    call<Acquisition>(`/acquisition?days=${days}`).then(setData).catch(() => setData({ days, total: { visitors: 0, messaged: 0, readLink: 0, planned: 0, signedUp: 0, paid: 0, revenueUsd: 0 }, leak: null, channels: [], features: [], landings: [], campaigns: [], sources: [], queries: [], visitors: [] }));
+    setFailed(false);
+    // A failed load says so: showing zeros would look like "nobody came".
+    call<Acquisition>(`/acquisition?days=${days}`).then(setData).catch(() => setFailed(true));
   }, [days]);
+  if (failed) return <p className="msg__error">{w('acqFailed')}</p>;
   if (!data) return <p className="cockpit__muted">{w('loading')}</p>;
   const when = (value: string) => new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const people = data.visitors.filter((row) => (!channel || row.channel === channel) && (!noAccount || !row.email));
