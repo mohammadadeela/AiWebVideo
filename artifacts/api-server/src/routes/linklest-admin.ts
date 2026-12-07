@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAdmin } from '../lib/auth.js';
 import { query } from '../lib/pool.js';
 import { sendError } from '../lib/errors.js';
+import { acquisitionReport } from '../lib/acquisition.js';
 import { AI_ROLES, DEFAULT_AI_MODELS, adminModelOverrides, currentModelMap, isRetiredModel, type AiRole } from '../config/ai-models.js';
 import { DEFAULT_PRICING, WORST_CREDIT_VALUE_USD, clearPricingCache, getPricing, mergePricing, type LinklestPricing } from '../linklest/pricing.js';
 import { DEFAULT_FLAGS, mergeFlags, refreshOwnerSettings } from '../linklest/settings.js';
@@ -159,6 +160,17 @@ router.get('/overview', async (req, res) => {
 });
 
 /** Every account with what it paid, what its AI use cost and what is left: who is profitable, who is not. */
+// Where visitors came from, what they wanted and how far they got (lib/acquisition.ts).
+router.get('/acquisition', async (req, res) => {
+  try {
+    const days = Math.max(1, Math.min(365, Number(req.query.days) || 7));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await acquisitionReport(days));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
 router.get('/users', async (req, res) => {
   try {
     const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
@@ -169,6 +181,7 @@ router.get('/users', async (req, res) => {
               (SELECT MAX(m.created_at) FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE c.user_id = u.id AND m.role = 'user') AS last_active,
               (SELECT COUNT(*) FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE c.user_id = u.id AND m.role = 'user') AS messages,
               (SELECT COALESCE(SUM(amount_usd), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'paid') AS paid,
+              (SELECT v.channel || COALESCE(' · ' || v.source, '') FROM visitor_profiles v WHERE v.user_id = u.id ORDER BY v.first_seen ASC LIMIT 1) AS found_via,
               (SELECT COALESCE(SUM(cost_usd), 0) FROM ai_usage a WHERE a.user_id = u.id)
                 + (SELECT COALESCE(SUM(generation_cost_usd), 0) FROM jobs j WHERE j.user_id = u.id) AS ai_cost
          FROM users u
@@ -191,6 +204,7 @@ router.get('/users', async (req, res) => {
           admin: Boolean(row.is_admin),
           createdAt: row.created_at,
           lastActive: row.last_active,
+          foundVia: row.found_via ? String(row.found_via) : null,
           messages: num(row.messages),
           credits: Math.max(0, num(row.credits_balance) * UNITS_PER_INTERNAL - num(row.credit_units_pending)),
           paidUsd: paid,

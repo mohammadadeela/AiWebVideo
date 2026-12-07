@@ -158,7 +158,7 @@ export function UpgradeModal({ topup = false, needed = 0 }: { topup?: boolean; n
       <PlanTrust />
       <div className="faq faq--plans">
         <h3 className="plans-section__title">{t('faq')}</h3>
-        <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? '—', video: (me?.prices.video[15] ?? 0).toLocaleString('en-US') })}</p></details>
+        <details><summary>{t('faqCreditQ')}</summary><p>{t('faqCreditA', { chat: me?.prices.fast ?? '—', video: (me?.prices.linkVideo ?? me?.prices.video[15] ?? 0).toLocaleString('en-US') })}</p></details>
         <details><summary>{t('faqUpgradeQ')}</summary><p>{t('faqUpgradeA')}</p></details>
         <details><summary>{t('faqCancelQ')}</summary><p>{t('faqCancelA')}</p></details>
         <details><summary>{t('faqFailQ')}</summary><p>{t('faqFailA')}</p></details>

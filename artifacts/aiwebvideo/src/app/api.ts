@@ -13,6 +13,7 @@ export interface Prices {
   siteBuild?: number;
   siteEdit?: number;
   video: Record<string, number>;
+  linkVideo?: number;
 }
 
 export interface Me {

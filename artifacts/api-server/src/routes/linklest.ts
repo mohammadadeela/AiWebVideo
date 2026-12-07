@@ -18,6 +18,7 @@ import { UNITS_PER_INTERNAL, chargeCredits, getVisibleCredits, refundCredits } f
 import { PLAN_IDS, PRODUCTS, currentPlanOf } from './paypal.js';
 import { getPricing, messagePrice, turnBudgetUsd, type ChatMode } from '../linklest/pricing.js';
 import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday } from '../linklest/guest.js';
+import { linkVisitor, noteVisitorCards, noteVisitorMessage } from '../lib/acquisition.js';
 import { runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
 import {
   claimGuestChats, createChat, deleteChat, finishMessage, getChat, getSharedChat, insertMessage, listChats, listMessages,
@@ -77,6 +78,8 @@ router.get('/me', tryAuth, async (req, res) => {
       siteBuild: pricing.siteBuild,
       siteEdit: pricing.siteEdit,
       video: { 8: videoPrice(8, true), 15: videoPrice(15, true), 30: videoPrice(30, true) },
+      // A video of a link is filmed from the real page at one price, whatever its length.
+      linkVideo: pricing.siteVideo,
     };
     if (req.user) {
       setSessionCookie(res, req.user.id, req.user.sessionVersion);
@@ -85,6 +88,7 @@ router.get('/me', tryAuth, async (req, res) => {
       await settleReferralRewards(req.user.id).catch((error) => logger.warn({ error }, 'invite rewards not settled'));
       const guestId = readGuest(req);
       if (guestId) await claimGuestChats(guestId, req.user.id).catch(() => 0);
+      linkVisitor(req, { userId: req.user.id });
       const [credits, usage, bonus, plan] = await Promise.all([getVisibleCredits(req.user.id), usageToday([accountKey(req.user.id)]), firstPurchaseBonusFor(req.user.id), currentPlanOf(req.user.id)]);
       const planProduct = plan ? (PRODUCTS as Record<string, { name: string; credits: number }>)[plan.plan] : null;
       res.json({
@@ -107,6 +111,7 @@ router.get('/me', tryAuth, async (req, res) => {
       return;
     }
     const guestId = ensureGuest(req, res);
+    linkVisitor(req, { guestId });
     const usage = await usageToday([guestId, addressKey(clientIp(req))]);
     res.json({
       user: null,
@@ -374,6 +379,7 @@ router.post('/chat', tryAuth, async (req, res) => {
 
     if (!owner.userId) await countUsage(guestKeys, 'messages');
     else if (free) await countUsage([accountKey(owner.userId)], 'messages');
+    if (text) noteVisitorMessage(req, owner, text);
 
     const started = Date.now();
     let linkCharged = 0;
@@ -438,6 +444,7 @@ router.post('/chat', tryAuth, async (req, res) => {
     charged += linkCharged;
     const status = failure && !produced ? 'error' : stopped ? 'stopped' : 'done';
     const cards = result?.cards ?? [];
+    noteVisitorCards(req, cards as Array<{ type?: string; kind?: string }>);
     await finishMessage(assistant.id, {
       text: result?.text ?? streamedText,
       thinking: result?.thinking ?? '',

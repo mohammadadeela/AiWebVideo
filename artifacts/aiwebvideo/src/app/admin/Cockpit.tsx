@@ -8,9 +8,13 @@ import { Mark } from '../components/Logo';
 
 const L = {
   en: {
-    title: 'Cockpit', today: 'Today', d7: '7 days', d30: '30 days', loading: 'Loading…', signIn: 'Sign in with your admin account on the main page, then come back.', open: 'Open Linklest',
+    title: 'Admin', today: 'Today', d7: '7 days', d30: '30 days', loading: 'Loading…', signIn: 'Sign in with your admin account on the main page, then come back.', open: 'Open Linklest',
     visitors: 'Visitors', signups: 'Sign-ups', active: 'Active users', paying: 'Paying users', revenue: 'Revenue', refunds: 'Refunds', spend: 'AI cost (Gemini)', margin: 'Gross margin', subs: 'Subscribers', videos: 'Videos made', failed: 'failed', love: 'Liked answers',
-    tabOverview: 'Overview', tabMoney: 'Money', tabVisitors: 'Visitors', tabUsers: 'Users', tabSettings: 'Settings',
+    tabOverview: 'Overview', tabMoney: 'Money', tabVisitors: 'Visitors', tabAcquisition: 'Acquisition', tabUsers: 'Users', tabSettings: 'Settings',
+    acqNote: 'A visitor’s source is the first way they ever reached Linklest. Your own admin visits are left out. Google does not send search words to websites, so that list stays short.',
+    acqChannels: 'Where they came from', acqFeatures: 'What they came for', acqSources: 'Top sources', acqLandings: 'Pages they landed on', acqCampaigns: 'Campaign tags', acqQueries: 'Search words',
+    acqPeople: 'Each visitor', acqName: 'Name', acqSent: 'Sent a message', acqRead: 'Read a link', acqPlanned: 'Result card', acqSigned: 'Signed up', acqPaid: 'Paid', acqRevenue: 'Paid (all time)',
+    acqWhen: 'Last seen', acqFrom: 'Came from', acqLanded: 'Landed on', acqWanted: 'Wanted', acqFirst: 'First message', acqStep: 'Got to', acqWhere: 'Where', acqAll: 'All channels', acqNoAccount: 'No account only', foundVia: 'Found via',
     fees: 'PayPal fees (est.)', net: 'Net revenue', profit: 'Profit', profitMargin: 'Profit margin', mrr: 'Monthly recurring', costPerUser: 'AI cost per active user',
     newVisitors: 'New visitors', pageviews: 'Page views', mobile: 'On phones', signupRate: 'Visitor → sign-up', referrers: 'Where visitors come from', pagesTop: 'Pages they land on',
     daily: 'Day by day', day: 'Day', aiCost: 'AI cost', plans: 'Active plans', moneyNote: 'Revenue is what customers paid (fee included). Profit = revenue − refunds − PayPal fees − AI cost. AI cost is metered per call at Google\'s published rates.',
@@ -67,9 +71,9 @@ export default function Cockpit() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [models, setModels] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
-  const [tab, setTab] = useState<'overview' | 'money' | 'visitors' | 'users' | 'settings'>('overview');
+  const [tab, setTab] = useState<'overview' | 'money' | 'visitors' | 'acquisition' | 'users' | 'settings'>('overview');
 
-  useEffect(() => { document.title = 'Linklest · Cockpit'; }, []);
+  useEffect(() => { document.title = 'Linklest · Admin'; }, []);
   useEffect(() => {
     setData(null);
     call<Overview>(`/overview?days=${days}`).then(setData).catch((error) => { if ([401, 403].includes(error.status)) setDenied(true); });
@@ -141,13 +145,13 @@ export default function Cockpit() {
         </div>
       </header>
       <nav className="cockpit__tabs">
-        {(['overview', 'money', 'visitors', 'users', 'settings'] as const).map((id) => (
+        {(['overview', 'money', 'visitors', 'acquisition', 'users', 'settings'] as const).map((id) => (
           <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{w(`tab${id[0].toUpperCase()}${id.slice(1)}` as Word)}</button>
         ))}
       </nav>
       {note && <div className="toast" role="status">{note}</div>}
 
-      {tab !== 'settings' && tab !== 'users' && !data ? <p className="cockpit__muted">{w('loading')}</p> : null}
+      {tab !== 'settings' && tab !== 'users' && tab !== 'acquisition' && !data ? <p className="cockpit__muted">{w('loading')}</p> : null}
 
       {tab === 'overview' && data && (
         <>
@@ -251,6 +255,8 @@ export default function Cockpit() {
         </>
       )}
 
+      {tab === 'acquisition' && <AcquisitionTab w={w} days={days} />}
+
       {tab === 'users' && <UsersTab w={w} />}
 
       {tab === 'settings' && settings && (
@@ -290,7 +296,7 @@ export default function Cockpit() {
   );
 }
 
-interface AdminUser { id: string; email: string; plan: string; admin: boolean; createdAt: string; lastActive: string | null; messages: number; credits: number; paidUsd: number; aiCostUsd: number; profitUsd: number }
+interface AdminUser { id: string; email: string; plan: string; admin: boolean; createdAt: string; lastActive: string | null; foundVia: string | null; messages: number; credits: number; paidUsd: number; aiCostUsd: number; profitUsd: number }
 
 function UsersTab({ w }: { w: (key: Word) => string }) {
   const [q, setQ] = useState('');
@@ -312,12 +318,13 @@ function UsersTab({ w }: { w: (key: Word) => string }) {
       </div>
       <div className="cockpit__scroll">
         <table className="cockpit__table">
-          <thead><tr><th>{w('email')}</th><th>{w('plan')}</th><th>{w('credits')}</th><th>{w('msgs')}</th><th>{w('paidCol')}</th><th>{w('costCol')}</th><th>{w('profitCol')}</th><th>{w('joined')}</th><th>{w('lastActive')}</th></tr></thead>
+          <thead><tr><th>{w('email')}</th><th>{w('foundVia')}</th><th>{w('plan')}</th><th>{w('credits')}</th><th>{w('msgs')}</th><th>{w('paidCol')}</th><th>{w('costCol')}</th><th>{w('profitCol')}</th><th>{w('joined')}</th><th>{w('lastActive')}</th></tr></thead>
           <tbody>
-            {!data && <tr><td colSpan={9} className="cockpit__muted">{w('loading')}</td></tr>}
+            {!data && <tr><td colSpan={10} className="cockpit__muted">{w('loading')}</td></tr>}
             {data?.users.map((user) => (
               <tr key={user.id}>
                 <td>{user.email}{user.admin ? ' · admin' : ''}</td>
+                <td>{user.foundVia ? sourceLabel(user.foundVia) : '—'}</td>
                 <td>{user.plan}</td>
                 <td>{user.credits.toLocaleString()}</td>
                 <td>{user.messages.toLocaleString()}</td>
@@ -332,5 +339,130 @@ function UsersTab({ w }: { w: (key: Word) => string }) {
         </table>
       </div>
     </section>
+  );
+}
+
+interface AcqFunnel { visitors: number; messaged: number; readLink: number; planned: number; signedUp: number; paid: number; revenueUsd: number }
+interface AcqVisitor { id: string; firstSeen: string; lastSeen: string; channel: string; source: string | null; referrer: string | null; landing: string; feature: string; firstPrompt: string | null; step: string; country: string | null; device: string | null; language: string | null; email: string | null }
+interface Acquisition {
+  days: number;
+  total: AcqFunnel;
+  leak: string | null;
+  channels: Array<AcqFunnel & { name: string }>;
+  features: Array<AcqFunnel & { name: string }>;
+  landings: Array<AcqFunnel & { name: string }>;
+  campaigns: Array<AcqFunnel & { name: string }>;
+  sources: Array<AcqFunnel & { name: string; channel: string }>;
+  queries: Array<{ name: string; count: number }>;
+  visitors: AcqVisitor[];
+}
+
+const CHANNELS: Record<string, string> = {
+  organic_search: 'Search', ai_engine: 'AI assistant', social: 'Social', paid: 'Paid ads', email: 'Email', referral: 'Another site', invite: 'Invite link', share: 'Shared result', direct: 'Direct', unclassified: 'Earlier visit',
+};
+const FEATURES: Record<string, string> = {
+  video: 'Video from a link', product: 'Product ads', interior: 'Interior design', architecture: 'Architecture', realestate: 'Real estate', voice: 'Voiceover', sites: 'Websites and apps',
+};
+const STEPS: Record<string, string> = { visited: 'Only visited', messaged: 'Sent a message', read_link: 'Read a link', planned: 'Saw a result card', signed_up: 'Signed up', paid: 'Paid' };
+const channelLabel = (name: string) => CHANNELS[name] ?? name;
+/** "social · tiktok" as stored → "Social · tiktok". */
+const sourceLabel = (value: string) => { const [channel, ...rest] = value.split(' · '); return [channelLabel(channel), ...rest].join(' · '); };
+
+function FunnelTable({ w, rows, label }: { w: (key: Word) => string; rows: Array<AcqFunnel & { name: string }>; label: (name: string) => string }) {
+  if (rows.length === 0) return <p className="cockpit__muted">{w('none')}</p>;
+  return (
+    <div className="cockpit__scroll">
+      <table className="cockpit__table">
+        <thead><tr><th>{w('acqName')}</th><th>{w('visitors')}</th><th>{w('acqSent')}</th><th>{w('acqRead')}</th><th>{w('acqPlanned')}</th><th>{w('acqSigned')}</th><th>{w('acqPaid')}</th><th>{w('acqRevenue')}</th></tr></thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.name}>
+              <td>{label(row.name)}</td><td>{row.visitors.toLocaleString()}</td><td>{row.messaged.toLocaleString()}</td><td>{row.readLink.toLocaleString()}</td>
+              <td>{row.planned.toLocaleString()}</td><td>{row.signedUp.toLocaleString()}</td><td>{row.paid.toLocaleString()}</td><td>{usd(row.revenueUsd)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AcquisitionTab({ w, days }: { w: (key: Word) => string; days: number }) {
+  const [data, setData] = useState<Acquisition | null>(null);
+  const [channel, setChannel] = useState('');
+  const [noAccount, setNoAccount] = useState(false);
+  useEffect(() => {
+    setData(null);
+    call<Acquisition>(`/acquisition?days=${days}`).then(setData).catch(() => setData({ days, total: { visitors: 0, messaged: 0, readLink: 0, planned: 0, signedUp: 0, paid: 0, revenueUsd: 0 }, leak: null, channels: [], features: [], landings: [], campaigns: [], sources: [], queries: [], visitors: [] }));
+  }, [days]);
+  if (!data) return <p className="cockpit__muted">{w('loading')}</p>;
+  const when = (value: string) => new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const people = data.visitors.filter((row) => (!channel || row.channel === channel) && (!noAccount || !row.email));
+  const total = data.total;
+  return (
+    <>
+      <section className="cockpit__tiles">
+        {([
+          ['visitors', total.visitors], ['acqSent', total.messaged], ['acqRead', total.readLink], ['acqPlanned', total.planned], ['acqSigned', total.signedUp], ['acqPaid', total.paid],
+        ] as Array<[Word, number]>).map(([key, value]) => <div key={key} className="tile"><span className="tile__label">{w(key)}</span><strong className="tile__value">{value.toLocaleString()}</strong></div>)}
+      </section>
+      <section className="cockpit__card">
+        {data.leak && <p><strong>{data.leak}</strong></p>}
+        <p className="cockpit__muted">{w('acqNote')}</p>
+      </section>
+      <section className="cockpit__card"><h2>{w('acqChannels')}</h2><FunnelTable w={w} rows={data.channels} label={channelLabel} /></section>
+      <section className="cockpit__card"><h2>{w('acqFeatures')}</h2><FunnelTable w={w} rows={data.features} label={(name) => FEATURES[name] ?? name} /></section>
+      <section className="cockpit__grid">
+        <div className="cockpit__card">
+          <h2>{w('acqSources')}</h2>
+          {data.sources.length === 0 ? <p className="cockpit__muted">{w('none')}</p> : data.sources.map((row) => (
+            <div key={`${row.channel}|${row.name}`} className="kv"><span>{channelLabel(row.channel)} · {row.name}</span><strong>{row.visitors.toLocaleString()}{row.signedUp ? ` · ${row.signedUp} ${w('acqSigned').toLowerCase()}` : ''}</strong></div>
+          ))}
+        </div>
+        <div className="cockpit__card">
+          <h2>{w('acqLandings')}</h2>
+          {data.landings.length === 0 ? <p className="cockpit__muted">{w('none')}</p> : data.landings.map((row) => <div key={row.name} className="kv"><code>{row.name}</code><strong>{row.visitors.toLocaleString()}{row.messaged ? ` · ${row.messaged} ${w('acqSent').toLowerCase()}` : ''}</strong></div>)}
+        </div>
+      </section>
+      <section className="cockpit__grid">
+        <div className="cockpit__card">
+          <h2>{w('acqQueries')}</h2>
+          {data.queries.length === 0 ? <p className="cockpit__muted">{w('none')}</p> : data.queries.map((row) => <div key={row.name} className="kv"><span dir="auto">{row.name}</span><strong>{row.count}</strong></div>)}
+        </div>
+        <div className="cockpit__card">
+          <h2>{w('acqCampaigns')}</h2>
+          {data.campaigns.length === 0 ? <p className="cockpit__muted">{w('none')}</p> : data.campaigns.map((row) => <div key={row.name} className="kv"><code>{row.name}</code><strong>{row.visitors.toLocaleString()}</strong></div>)}
+        </div>
+      </section>
+      <section className="cockpit__card">
+        <div className="cockpit__toolbar">
+          <h2>{w('acqPeople')} <small className="cockpit__muted">{people.length.toLocaleString()}</small></h2>
+          <select className="field" value={channel} onChange={(e) => setChannel(e.target.value)} aria-label={w('acqChannels')}>
+            <option value="">{w('acqAll')}</option>
+            {data.channels.map((row) => <option key={row.name} value={row.name}>{channelLabel(row.name)}</option>)}
+          </select>
+          <label className="cockpit__muted" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={noAccount} onChange={(e) => setNoAccount(e.target.checked)} />{w('acqNoAccount')}</label>
+        </div>
+        <div className="cockpit__scroll">
+          <table className="cockpit__table">
+            <thead><tr><th>{w('acqWhen')}</th><th>{w('acqFrom')}</th><th>{w('acqLanded')}</th><th>{w('acqWanted')}</th><th>{w('acqFirst')}</th><th>{w('acqStep')}</th><th>{w('acqWhere')}</th></tr></thead>
+            <tbody>
+              {people.length === 0 && <tr><td colSpan={7} className="cockpit__muted">{w('none')}</td></tr>}
+              {people.map((row) => (
+                <tr key={`${row.id}-${row.firstSeen}`}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{when(row.lastSeen)}</td>
+                  <td>{channelLabel(row.channel)}{row.source ? ` · ${row.source}` : ''}{row.referrer && row.referrer !== row.source ? <><br /><small className="cockpit__muted">{row.referrer}</small></> : null}</td>
+                  <td><code>{row.landing}</code></td>
+                  <td>{FEATURES[row.feature] ?? row.feature}</td>
+                  <td dir="auto" style={{ maxWidth: 320 }}>{row.firstPrompt ?? '—'}{row.email ? <><br /><small className="cockpit__muted">{row.email}</small></> : null}</td>
+                  <td><span className={`badge ${row.step === 'paid' || row.step === 'signed_up' ? 'badge--ok' : ''}`}>{STEPS[row.step] ?? row.step}</span></td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{[row.country, row.device, row.language].filter(Boolean).join(' · ') || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
   );
 }

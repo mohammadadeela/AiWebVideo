@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
+import { classifyTouch, recordTouch } from './acquisition.js';
 import { query } from './pool.js';
 import { logger } from './logger.js';
 
@@ -62,4 +63,7 @@ export function recordVisit(req: Request, res: Response, path: string): void {
      ON CONFLICT (day, visitor) DO UPDATE SET pageviews = site_visits.pageviews + 1, last_seen = NOW()`,
     [visitor, path.slice(0, 200), referrerHost(req.headers.referer, req.headers.host), source, device, country, isNew],
   ).catch((error) => logger.debug({ error }, 'visit not recorded'));
+  // Where this visitor came from. Only the first arrival sets the first touch; later ones move the last touch.
+  const language = String(req.headers['accept-language'] ?? '').split(',')[0].trim().slice(0, 12).toLowerCase() || null;
+  if (visitor) recordTouch(visitor, classifyTouch({ referrer: req.headers.referer, ownHost: req.headers.host, params: url.searchParams }), path, device, country, language);
 }

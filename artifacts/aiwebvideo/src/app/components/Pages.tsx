@@ -102,7 +102,7 @@ export function PricingPage() {
   const prices = me?.prices;
   const rows: Array<[string, number | undefined]> = prices ? [
     [t('rowFast'), prices.fast], [t('rowPro'), prices.pro], [t('rowLink'), prices.linkRead], [t('rowImage'), prices.image],
-    [t('rowVoice'), prices.voice], [t('rowVideo8'), prices.video[8]], [t('rowVideo15'), prices.video[15]], [t('rowVideo30'), prices.video[30]],
+    [t('rowVoice'), prices.voice], [t('rowLinkVideo'), prices.linkVideo], [t('rowVideo8'), prices.video[8]], [t('rowVideo15'), prices.video[15]], [t('rowVideo30'), prices.video[30]],
   ] : [];
   return (
     <PageShell className="page--pricing">
@@ -145,7 +145,7 @@ function HelpFaq() {
   useT();
   const me = useStore((s) => s.me);
   const items: Array<[string, string]> = [
-    [t('faqCreditQ'), t('faqCreditA', { chat: me?.prices.fast ?? '—', video: (me?.prices.video[15] ?? 0).toLocaleString('en-US') })],
+    [t('faqCreditQ'), t('faqCreditA', { chat: me?.prices.fast ?? '—', video: (me?.prices.linkVideo ?? me?.prices.video[15] ?? 0).toLocaleString('en-US') })],
     [t('faqCancelQ'), t('faqCancelA')],
     [t('faqFailQ'), t('faqFailA')],
     [t('faqRefundQ'), t('faqRefundA')],

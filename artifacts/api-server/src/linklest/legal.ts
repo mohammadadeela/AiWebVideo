@@ -45,6 +45,7 @@ export function legalDocs(supportEmail: string = BRAND.supportEmail): Record<Leg
         ['Why', 'To run your requests, keep your chats and results, prevent abuse, handle payments and improve quality.'],
         ['AI processing', 'Your messages, links and files are sent to our AI provider to produce answers and media. They are not used to advertise to you.'],
         ['Visitors', 'Before you sign up, a cookie lets you chat and keeps your conversation; network addresses are stored only as one-way codes to limit free use.'],
+        ['How you found us', 'When you first open the site we note which site, search engine or AI assistant sent you (its address without any search words in it), any campaign tag on the link, the page you landed on, your browser language and device type, and later the first request you typed. We use it to see which features people come for. It stays on our servers, is never sold or used for advertising, and is deleted after 13 months for visitors without an account.'],
         ['Cookies', 'Only what is needed: the sign-in session, the visitor cookie, a first-party visit counter (it counts visits to this site and nothing else) and the payment provider during checkout. No advertising or cross-site tracking cookies.'],
         ['Your choices', `You can delete chats, export your data or delete your account from Settings, or write to ${supportEmail}.`],
       ],

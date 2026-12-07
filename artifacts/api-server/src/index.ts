@@ -6,6 +6,7 @@ import { ensurePaymentClawbackProtection } from './lib/billing.js';
 import { refreshOwnerSettings } from './linklest/settings.js';
 import { ensureCreditScale } from './linklest/credit-scale.js';
 import { ensureShowcase } from './linklest/showcase.js';
+import { maintainVisitorProfiles } from './lib/acquisition.js';
 import { ensureSubscriptionReceiptGuard } from './lib/subscription-billing-guards.js';
 import { startManagedSubscriptionReconciliation } from './lib/managed-subscription-reconciliation.js';
 import { startManagedSubscriptionRenewals } from './routes/paypal-card-subscriptions.js';
@@ -59,6 +60,11 @@ async function start() {
 
   // Real pictures for the Features page, made once by the image model (missing ones only; never blocks start).
   void ensureShowcase().catch((err) => logger.warn({ err }, 'showcase skipped'));
+
+  // Where visitors came from: classify the ones counted before the table existed and drop rows past their keep time.
+  const tidyVisitors = () => void maintainVisitorProfiles().catch((err) => logger.warn({ err }, 'visitor profiles not maintained'));
+  tidyVisitors();
+  setInterval(tidyVisitors, 24 * 60 * 60 * 1000).unref();
 
   app.listen(port, (err) => {
     if (err) {

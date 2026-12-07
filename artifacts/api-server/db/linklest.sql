@@ -162,6 +162,51 @@ CREATE TABLE IF NOT EXISTS site_visits (
 );
 CREATE INDEX IF NOT EXISTS site_visits_day_idx ON site_visits(day);
 
+-- How each visitor found the site, what they came for and how far they got (Dec 2026). One row per visitor cookie.
+-- The first touch (channel .. country) is written once; later visits only move last_*. The same row learns the
+-- guest, the account, the first message and the first result, so sign-ups and revenue can be grouped by channel.
+-- No click id value and no query string is stored. Rows without an account are removed after 13 months.
+CREATE TABLE IF NOT EXISTS visitor_profiles (
+  visitor       TEXT PRIMARY KEY,
+  first_seen    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  channel       TEXT NOT NULL DEFAULT 'direct',
+  source        TEXT,
+  referrer      TEXT,
+  landing       TEXT,
+  utm_source    TEXT,
+  utm_medium    TEXT,
+  utm_campaign  TEXT,
+  utm_term      TEXT,
+  utm_content   TEXT,
+  click_id      TEXT,
+  search_query  TEXT,
+  language      TEXT,
+  device        TEXT,
+  country       TEXT,
+  last_channel  TEXT,
+  last_source   TEXT,
+  last_landing  TEXT,
+  guest_id      TEXT,
+  user_id       UUID REFERENCES users(id) ON DELETE SET NULL,
+  first_prompt  TEXT,
+  first_tool    TEXT,
+  intent        TEXT,
+  messaged_at   TIMESTAMPTZ,
+  read_link_at  TIMESTAMPTZ,
+  planned_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS visitor_profiles_last_seen_idx ON visitor_profiles(last_seen DESC);
+CREATE INDEX IF NOT EXISTS visitor_profiles_user_idx ON visitor_profiles(user_id) WHERE user_id IS NOT NULL;
+-- Visitors counted before this table existed: their earliest visit becomes their first touch. The server names
+-- the channel on its next start (lib/acquisition.ts, maintainVisitorProfiles).
+INSERT INTO visitor_profiles (visitor, first_seen, last_seen, channel, referrer, landing, utm_source, device, country)
+SELECT DISTINCT ON (v.visitor) v.visitor, v.first_seen, m.last_seen, 'unclassified', v.referrer, v.first_path, v.source, v.device, v.country
+  FROM site_visits v
+  JOIN (SELECT visitor, MAX(last_seen) AS last_seen FROM site_visits GROUP BY visitor) m ON m.visitor = v.visitor
+ ORDER BY v.visitor, v.day ASC
+ON CONFLICT (visitor) DO NOTHING;
+
 -- Connected apps (Nov 2026): one row per person and app. Secrets (tokens, keys, webhook addresses) are encrypted with
 -- AES-256-GCM before they are stored and are never sent to the browser.
 CREATE TABLE IF NOT EXISTS connections (
