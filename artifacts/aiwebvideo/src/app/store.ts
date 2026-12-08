@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { api, ApiError, streamChat, streamSite, type Attachment, type ChatSummary, type Me, type Message, type StreamEvent } from './api';
 import type { ChatCard, MediaCard, SiteCard, StoryboardCard } from '../../../api-server/src/linklest/cards';
 import { t } from './i18n';
+import { fill, toolById, type ToolId, type Values } from './tools';
 
 /** App state in one small store (no framework): the page subscribes with useStore(selector). */
 
@@ -23,7 +24,7 @@ export type Modal =
 export type Page = 'features' | 'pricing' | 'help' | 'projects' | 'project' | 'connectors' | 'examples';
 export interface Project { id: string; name: string; instructions: string; updatedAt: string; chats: number }
 
-export interface Connection { id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null }
+export interface Connection { id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null; /** The app's picture, when the owner has added one. */ logo?: string | null }
 
 /** A site being built right now: what the person watches (thinking, each file as it is written, photos). */
 export interface SiteLive { thinking: string; files: Array<{ path: string; bytes: number; done: boolean }>; images: { total: number; done: number }; preview: string | null; text: Record<string, string> }
@@ -56,6 +57,10 @@ export interface State {
   toastAction: { label: string; onClick: () => void } | null;
   draft: string;
   draftVersion: number;
+  /** The tool the chat box is set to (Create video, Create image…), with its choices; null for a plain message. */
+  tool: ActiveTool | null;
+  /** Goes up when someone who was asked to sign up in the middle of a tool has signed in: the chat box carries on. */
+  toolResume: number;
   online: boolean;
 }
 
@@ -84,6 +89,8 @@ let state: State = {
   toastAction: null,
   draft: '',
   draftVersion: 0,
+  tool: null,
+  toolResume: 0,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
 };
 
@@ -206,6 +213,8 @@ export async function afterSignIn() {
   await loadChats();
   if (state.chatId) await openChat(state.chatId, false);
   try { sessionStorage.removeItem('aiwebvideo_pending'); } catch { /* ignore */ }
+  if (awaitingAccount && state.me?.user && state.tool) setState({ toolResume: state.toolResume + 1 });
+  awaitingAccount = false;
 }
 
 export async function logout() {
@@ -220,22 +229,108 @@ export async function logout() {
 
 export function newChat() {
   if (state.streaming) stop();
-  setState({ page: null, projectId: null, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1 });
+  setState({ page: null, projectId: null, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1, tool: null });
   go('/');
   closeSidebarOnMobile();
 }
 
-/** Start a new chat with a prompt ready in the box (Create image, Create video, feature "Try it" buttons). */
+/** A new, empty chat with the cursor in the box ("Start free"). */
 export function startWith(prompt: string) {
   newChat();
   setDraft(prompt);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Tools: Create image, Create video, Build a website, a starter card or "Try it" switch the chat box to that tool
+// (tools.ts, components/Composer.tsx). No page and no window open, and no sentence is written into the box: the box
+// shows the tool's own choices and asks for the one thing it needs.
+
+export interface ActiveTool { id: ToolId; values: Values }
+
+/** True from the moment a tool asked for an account until they sign in (it carries on) or close the window (it does not). */
+let awaitingAccount = false;
+export function forgetToolRun() { awaitingAccount = false; }
+
+/** Set the chat box to a tool (or back to a plain message with null), where the person is. */
+export function setTool(id: ToolId | null, values: Values = {}) {
+  awaitingAccount = false;
+  if (!id) { setState({ tool: null }); return; }
+  const tool = toolById(id);
+  // Choices go to the menus; a link or words (a product picked from a store, an example's description) go into the box.
+  const typed = tool.fields.filter((field) => field.kind !== 'choice' && field.kind !== 'files').map((field) => (values[field.key] ?? '').trim()).filter(Boolean).join(' ');
+  const choices = Object.fromEntries(Object.entries(values).filter(([key]) => tool.fields.some((field) => field.kind === 'choice' && field.key === key)));
+  setState({ tool: { id, values: { ...tool.defaults, ...choices } }, ...(typed ? { draft: typed, draftVersion: state.draftVersion + 1 } : {}) });
+}
+
+/** A button outside the chat box (the sidebar, a starter card, "Try it", an example): a fresh chat set to that tool. */
+export function openTool(id: ToolId, values: Values = {}) {
+  const emptyChat = state.page === null && !state.chatId && !state.messages.length;
+  const emptyProject = state.page === 'project' && Boolean(state.projectId) && !state.chatId;
+  if (!emptyChat && !emptyProject) newChat();
+  closeSidebarOnMobile();
+  setState({ modal: null });
+  setTool(id, values);
+}
+
+export function setToolValue(key: string, value: string) {
+  if (!state.tool) return;
+  setState({ tool: { ...state.tool, values: { ...state.tool.values, [key]: value } } });
+}
+
+/**
+ * Send the chat box in tool mode. 'sent': it is on its way and the box can be emptied. 'account': a free account is
+ * needed first (the box keeps everything and goes on by itself after signing in). 'kept': nothing was sent.
+ */
+export async function runTool(typed: string, files: OutgoingFile[]): Promise<'sent' | 'account' | 'kept'> {
+  const active = state.tool;
+  if (!active || state.streaming) return 'kept';
+  const tool = toolById(active.id);
+  const values = fill(tool, active.values, typed);
+  const photos = files.filter((file) => /^image\/(jpeg|png|webp)$/.test(file.type)).length;
+  if (tool.missing(values, photos)) return 'kept';
+  const run = tool.run(values, photos);
+  if (run.via === 'chat') {
+    // The AI reads the page and plans: the request goes out as a message and the answer streams in the chat.
+    setState({ tool: null });
+    void send(run.text, files);
+    return 'sent';
+  }
+  if (!state.me?.user) {
+    openModal({ type: 'auth', reason: 'signup' });
+    awaitingAccount = true;
+    return 'account';
+  }
+  try {
+    const chatId = state.chatId ?? undefined;
+    const projectId = !chatId && state.page === 'project' && state.projectId ? state.projectId : undefined;
+    const data = await api.start({ tool: run.tool, prompt: run.prompt, style: run.style, format: run.format, kind: run.kind, attachments: files.map(({ name, type, data: bytes }) => ({ name, type, data: bytes })), projectId, chatId });
+    const id = data.chat.id;
+    setState((current) => ({
+      tool: null, modal: null, page: null, projectId: null, chatId: id, loadingChat: false, notFound: false, shared: null,
+      messages: chatId && current.chatId === chatId ? [...current.messages.map((message) => ({ ...message, suggestions: undefined })), ...data.messages] : data.messages,
+      chats: [{ id, title: data.chat.title, pinned: current.chats.find((chat) => chat.id === id)?.pinned ?? false, thumbnail_url: current.chats.find((chat) => chat.id === id)?.thumbnail_url ?? null, updated_at: new Date().toISOString() }, ...current.chats.filter((chat) => chat.id !== id)],
+    }));
+    go(`/c/${id}`);
+    // The press on the button, with its price on it, was the confirmation: the card starts at once. Not enough
+    // credits is handled there (the card stays, the window to continue opens).
+    const message = [...data.messages].reverse().find((item) => item.role === 'assistant');
+    const card = message?.cards[0];
+    if (message && card?.type === 'media') void createMedia(message.id, card, {});
+    else if (message && card?.type === 'site') void runSite(message.id, card);
+    return 'sent';
+  } catch (error) {
+    const code = error instanceof ApiError ? error.code : 'NETWORK';
+    if (error instanceof ApiError && error.status === 401) { openModal({ type: 'auth', reason: 'signup' }); awaitingAccount = true; return 'account'; }
+    toast(t(code === 'NETWORK' ? 'errNetwork' : code === 'RATE_LIMITED' ? 'errLimit' : code === 'FILE_TOO_LARGE' ? 'errFileSize' : code === 'FILE_TYPE' ? 'errFileType' : code === 'PHOTO_NEEDED' ? 'stNeedPhoto' : 'errGeneric'));
+    return 'kept';
+  }
 }
 
 const PAGE_PATHS: Record<Exclude<Page, 'project'>, string> = { features: '/features', pricing: '/pricing', help: '/help', projects: '/projects', connectors: '/connectors', examples: '/examples' };
 
 export function openPage(page: Exclude<Page, 'project'>, push = true) {
   if (state.streaming) stop();
-  setState({ page, projectId: null, chatId: null, messages: [], notFound: false, shared: null });
+  setState({ page, projectId: null, chatId: null, messages: [], notFound: false, shared: null, tool: null });
   if (push) go(PAGE_PATHS[page]);
   closeSidebarOnMobile();
   if (page === 'projects') void loadProjects();
@@ -243,15 +338,17 @@ export function openPage(page: Exclude<Page, 'project'>, push = true) {
 
 export function openProject(id: string, push = true) {
   if (state.streaming) stop();
-  setState({ page: 'project', projectId: id, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1 });
+  setState({ page: 'project', projectId: id, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1, tool: null });
   if (push) go(`/projects/${id}`);
   closeSidebarOnMobile();
 }
 
 export async function loadConnections(): Promise<Connection[]> {
-  if (!state.me?.user) return [];
   try {
-    const { providers } = await api.connectors();
+    // Without an account: which apps exist and can be connected, so the page is honest before sign-up.
+    const providers: Connection[] = state.me?.user
+      ? (await api.connectors()).providers
+      : (await api.connectorCatalog()).providers.map((item) => ({ ...item, connected: false, label: '', error: null }));
     setState({ connections: providers });
     return providers;
   } catch { return state.connections; }
@@ -277,7 +374,8 @@ export async function createProject(name: string, instructions: string): Promise
 
 export async function openChat(id: string, push = true) {
   if (state.streaming) stop();
-  setState({ page: null, chatId: id, messages: [], loadingChat: true, notFound: false, shared: null });
+  // Opening another chat is a plain chat again; coming back to the same one (after signing in) keeps the tool.
+  setState({ page: null, chatId: id, messages: [], loadingChat: true, notFound: false, shared: null, ...(push ? { tool: null } : {}) });
   if (push) go(`/c/${id}`);
   closeSidebarOnMobile();
   try {

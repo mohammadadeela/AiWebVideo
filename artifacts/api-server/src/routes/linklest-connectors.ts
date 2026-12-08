@@ -13,6 +13,8 @@ import {
   wooVerify, youtubeUpload, type ProviderId, type StoreProduct,
 } from '../linklest/connectors.js';
 import { socialConfigured } from '../linklest/connectors.js';
+import { connectorCatalog, connectorSettings } from '../linklest/connector-settings.js';
+import { refreshOwnerSettings } from '../linklest/settings.js';
 import {
   authUrl, canvaConnect, canvaFresh, canvaOpen, canvaSize, facebookPublish, instagramPublish, metaConnect, openState, packTokens, pkce, sealState,
   tiktokConnect, tiktokFresh, tiktokSendDraft, unpackTokens,
@@ -20,6 +22,12 @@ import {
 
 /** Connected apps for the signed-in person. Secrets never leave the server; every app call is scoped to its owner. */
 const router = Router();
+
+// App keys the owner saved in the cockpit are in force before any app call (read at most every 30 s).
+router.use('/connectors', async (_req, _res, next) => {
+  await refreshOwnerSettings().catch(() => undefined);
+  next();
+});
 
 interface ConnectionRow { id: string; provider: ProviderId; label: string; settings: Record<string, unknown>; secret: string | null; status: string; last_error: string | null; updated_at: Date }
 
@@ -42,6 +50,14 @@ function absolute(url: string): string {
   return url.startsWith('http') ? url : `${publicSiteUrl()}${url}`;
 }
 
+// What anyone may see before signing in: which apps can be connected today, and their pictures.
+router.get('/connectors/catalog', async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.json({ providers: connectorCatalog() });
+  } catch (error) { sendError(res, error); }
+});
+
 router.get('/connectors', requireAuth, async (req, res) => {
   try {
     const [{ rows }, requested] = await Promise.all([
@@ -52,7 +68,7 @@ router.get('/connectors', requireAuth, async (req, res) => {
     res.json({
       providers: PROVIDERS.map((id) => {
         const row = rows.find((item) => item.provider === id);
-        return { id, state: providerState(id), connected: Boolean(row && row.status === 'connected'), label: row?.label ?? '', error: row?.last_error ?? null };
+        return { id, state: providerState(id), connected: Boolean(row && row.status === 'connected'), label: row?.label ?? '', error: row?.last_error ?? null, logo: connectorSettings().logos[id] ?? null };
       }),
       requested: requested.rows.map((row) => row.connector),
     });

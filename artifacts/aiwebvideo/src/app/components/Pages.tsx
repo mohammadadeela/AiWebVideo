@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api, type Catalog, type ChatSummary } from '../api';
 import { FEATURES } from '../features';
 import { t, useT } from '../i18n';
-import { IconArrowRight, IconCheck, IconFolder, IconPlug, IconSparkle } from '../icons';
-import { createProject, loadConnections, loadProjects, openChat, openModal, openPage, openProject, startWith, toast, useStore } from '../store';
-import { PROVIDER_INFO, ProviderLogo, connectProvider, providerInfo, type ProviderKind } from './Connect';
+import { IconArrowRight, IconCheck, IconFolder, IconPlug, IconSearch, IconSparkle } from '../icons';
+import { createProject, loadConnections, loadProjects, openChat, openModal, openPage, openProject, openTool, startWith, toast, useStore } from '../store';
+import { PROVIDER_INFO, ProviderLogo, connectProvider, providerInfo, type ProviderGroup } from './Connect';
 import { Mark } from './Logo';
 import { CurrentPlanBanner, PlanCards, PlanTrust, TopupCards } from './Dialogs';
 import { prewarmCheckout } from './Checkout';
@@ -60,7 +60,7 @@ export function FeaturesPage() {
               <h2>{feature.title}</h2>
               <p>{feature.body}</p>
               <ol className="fx__steps">{feature.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-              <button className="btn btn--primary" onClick={() => startWith(feature.prompt)}>{t('tryIt')} <IconArrowRight size={16} /></button>
+              <button className="btn btn--primary" onClick={() => openTool(feature.tool)}>{t('tryIt')} <IconArrowRight size={16} /></button>
             </div>
             <div className="fx__visual"><FeatureVisual id={feature.id} /></div>
           </Reveal>
@@ -321,8 +321,8 @@ export function ProjectPage({ id }: { id: string }) {
 }
 
 /* ------------------------------------------------------------------------------------------------------------ */
-/* Connectors and plugins: what works today, and which integrations people ask for next. Nothing pretends to be   */
-/* connected.                                                                                                    */
+/* Connectors: a directory of the apps Linklest works with. Each app opens its own window (what it does, what it   */
+/* can see, how to connect). An app that is not switched on yet says so; nothing pretends to be connected.         */
 
 const WORKS_TODAY: Array<{ name: string; body: string }> = [
   { name: 'Any website', body: 'Landing pages, apps, portfolios: paste the address.' },
@@ -333,18 +333,20 @@ const WORKS_TODAY: Array<{ name: string; body: string }> = [
   { name: 'Photos & PDFs', body: 'Attach product photos, rooms, floor plans, menus.' },
 ];
 
+type AppFilter = 'all' | 'connected' | ProviderGroup;
+
 export function ConnectorsPage() {
   useT();
   const me = useStore((s) => s.me);
   const connections = useStore((s) => s.connections);
-  const [requested, setRequested] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<AppFilter>('all');
   useEffect(() => {
-    if (!me?.user) { setLoaded(true); return; }
+    if (!me) return;
     void loadConnections().finally(() => setLoaded(true));
-    api.connectorRequests().then((data) => setRequested(data.requested)).catch(() => undefined);
-  }, [me?.user?.id]);
-  // Back from Google sign-in: say how it went, then clean the address.
+  }, [me?.user?.id, Boolean(me)]);
+  // Back from the app's own sign-in page: say how it went, then clean the address.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const done = params.get('connected');
@@ -356,69 +358,61 @@ export function ConnectorsPage() {
     else toast(t(failed === 'cancelled' ? 'connectCancelled' : 'connectFailed'));
     window.history.replaceState(window.history.state, '', '/connectors');
   }, []);
-  const ask = async (id: string) => {
-    if (!me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
-    setRequested((current) => [...new Set([...current, id])]);
-    try { await api.requestConnector(id); toast(t('connectorRequested')); } catch { toast(t('errGeneric')); }
-  };
-  const disconnect = async (id: string) => {
-    try { await api.disconnect(id); await loadConnections(); toast(t('disconnected')); } catch { toast(t('errGeneric')); }
-  };
   const stateOf = (id: string) => connections.find((item) => item.id === id);
-  const groups: Array<{ title: string; sub: string; kinds: ProviderKind[] }> = [
-    { title: t('groupStores'), sub: t('groupStoresSub'), kinds: ['store'] },
-    { title: t('groupSave'), sub: t('groupSaveSub'), kinds: ['google', 'hook'] },
-    { title: t('groupSocial'), sub: t('groupSocialSub'), kinds: ['oauth'] },
-  ];
   const connectedCount = connections.filter((item) => item.connected).length;
+  const words = search.trim().toLowerCase();
+  // Connected apps first, then the ones that can be connected now, then the ones not switched on yet.
+  const rank = (id: string, kind: string) => (stateOf(id)?.connected ? 0 : (kind === 'oauth' || kind === 'google') && loaded && stateOf(id)?.state !== 'ready' ? 2 : 1);
+  const shown = PROVIDER_INFO.filter((info) => {
+    if (filter === 'connected' && !stateOf(info.id)?.connected) return false;
+    if (filter !== 'all' && filter !== 'connected' && info.group !== filter) return false;
+    return !words || `${info.name} ${info.body}`.toLowerCase().includes(words);
+  }).sort((a, b) => rank(a.id, a.kind) - rank(b.id, b.kind));
+  const chips: Array<[AppFilter, string]> = [
+    ['all', t('cxAll')],
+    ...(connectedCount ? [['connected', `${t('cxConnected')} · ${connectedCount}`] as [AppFilter, string]] : []),
+    ['store', t('groupStores')],
+    ['publish', t('groupSocial')],
+    ['save', t('groupSave')],
+  ];
   return (
     <PageShell className="page--connectors">
       <header className="page-head">
         <span className="eyebrow">{t('connectors')}</span>
         <h1>{t('connectorsTitle')}</h1>
         <p>{t('connectorsSub')}</p>
-        {me?.user && loaded && <p className="connectors-count">{connectedCount ? t('appsConnected', { n: connectedCount }) : t('noAppsYet')}</p>}
       </header>
-      {groups.map((group) => (
-        <Reveal key={group.title} className="pricing-block">
-          <h2>{group.title}</h2>
-          <p className="muted">{group.sub}</p>
-          <div className="app-grid">
-            {PROVIDER_INFO.filter((info) => group.kinds.includes(info.kind)).map((info) => {
-              const connection = stateOf(info.id);
-              const connected = Boolean(connection?.connected);
-              const waiting = (info.kind === 'oauth' || info.kind === 'google') && Boolean(me?.user) && connection?.state !== 'ready';
-              const asked = requested.includes(info.id);
-              return (
-                <div key={info.id} className={`app ${connected ? 'app--on' : ''}`}>
-                  <div className="app__top">
-                    <ProviderLogo info={info} />
-                    <div className="app__name">
-                      <strong>{info.name}</strong>
-                      {connected ? <span className="pill pill--on"><IconCheck size={12} /> {connection?.label || t('connectedShort')}</span>
-                        : waiting ? <span className="pill">{t('comingSoon')}</span> : null}
-                    </div>
-                  </div>
-                  <p>{info.body}</p>
-                  {connection?.error && connected && <p className="app__error">{t('lastSendFailed')}: {connection.error}</p>}
-                  <div className="app__actions">
-                    {connected ? (
-                      <>
-                        {info.kind === 'store' && <button className="btn btn--sm btn--line" onClick={() => openModal({ type: 'products' })}>{t('seeProducts')}</button>}
-                        <button className="btn btn--sm btn--ghost" onClick={() => void disconnect(info.id)}>{t('disconnect')}</button>
-                      </>
-                    ) : waiting ? (
-                      <button className={`btn btn--sm ${asked ? 'btn--ghost' : 'btn--line'}`} disabled={asked} onClick={() => void ask(info.id)}>{asked ? t('requested') : t('requestIt')}</button>
-                    ) : (
-                      <button className="btn btn--sm btn--primary" onClick={() => connectProvider(info.id, connection)}>{t('connect')}</button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Reveal>
-      ))}
+      <div className="cx-bar">
+        <label className="products-search cx-search"><IconSearch size={16} /><input type="search" placeholder={t('cxSearch')} aria-label={t('cxSearch')} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <div className="cx-chips" role="tablist">
+          {chips.map(([id, label]) => <button key={id} role="tab" aria-selected={filter === id} className="files-tab" onClick={() => setFilter(id)}>{label}</button>)}
+        </div>
+      </div>
+      {shown.length === 0 ? <p className="muted cx-none">{t('cxNone')}</p> : (
+        <div className="app-grid">
+          {shown.map((info) => {
+            const connection = stateOf(info.id);
+            const connected = Boolean(connection?.connected);
+            // An app that signs in on its own page works once it is switched on for this site.
+            const soon = (info.kind === 'oauth' || info.kind === 'google') && loaded && connection?.state !== 'ready';
+            return (
+              <button key={info.id} type="button" className={`app app--card ${connected ? 'app--on' : ''}`} onClick={() => connectProvider(info.id)} aria-label={`${info.name}: ${t('cxOpen')}`}>
+                <span className="app__top">
+                  <ProviderLogo info={info} />
+                  <span className="app__name">
+                    <strong>{info.name}</strong>
+                    {connected ? <span className="pill pill--on"><IconCheck size={12} /> {connection?.label || t('connectedShort')}</span>
+                      : soon ? <span className="pill">{t('comingSoon')}</span> : null}
+                  </span>
+                  <span className={`app__cta ${connected || soon ? 'app__cta--quiet' : ''}`}>{connected ? t('cxOpen') : soon ? t('cxOpen') : t('connect')}</span>
+                </span>
+                <span className="app__body">{info.body}</span>
+                {connection?.error && connected && <span className="app__error">{t('lastSendFailed')}: {connection.error}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <Reveal className="pricing-block">
         <h2><IconCheck size={18} /> {t('worksToday')}</h2>
         <p className="muted">{t('worksTodaySub')}</p>
@@ -429,11 +423,11 @@ export function ConnectorsPage() {
         </div>
       </Reveal>
       <Reveal className="pricing-block">
-        <h2><IconSparkle size={18} /> {t('plugins')}</h2>
-        <p className="muted">{t('pluginsSub')}</p>
+        <h2><IconSparkle size={18} /> {t('cxTools')}</h2>
+        <p className="muted">{t('cxToolsSub')}</p>
         <div className="starters starters--wide">
           {FEATURES.map((feature, index) => (
-            <StarterCard key={feature.id} index={index} starter={{ icon: feature.icon, title: feature.name, from: feature.steps[0], meta: t('use'), prompt: feature.prompt }} onPick={(starter) => startWith(starter.prompt)} />
+            <StarterCard key={feature.id} index={index} starter={{ icon: feature.icon, title: feature.name, from: feature.steps[0], meta: t('use'), open: { tool: feature.tool } }} />
           ))}
         </div>
       </Reveal>

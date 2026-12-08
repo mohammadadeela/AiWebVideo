@@ -21,9 +21,9 @@ export function useMenu() {
   return { open, setOpen, ref };
 }
 
-export function Menu({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+export function Menu({ children, style, className = '' }: { children: ReactNode; style?: CSSProperties; className?: string }) {
   return (
-    <div className="menu" role="menu" style={style}
+    <div className={`menu ${className}`.trim()} role="menu" style={style}
       onKeyDown={(event) => {
         const items = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.menu__item'));
         const index = items.indexOf(document.activeElement as HTMLElement);

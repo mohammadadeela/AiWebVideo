@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark } from './Logo';
 import { Menu, MenuItem, useMenu } from './Menu';
-import { IconFolder, IconGallery, IconGlobe, IconImage, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconSparkle, IconVideo } from '../icons';
+import { IconFolder, IconGallery, IconGlobe, IconImage, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconSparkle, IconVideo, IconTag } from '../icons';
 import { t, useT } from '../i18n';
-import { CREATE_IMAGE_PROMPT, CREATE_VIDEO_PROMPT, BUILD_SITE_PROMPT } from '../features';
 import { api, type ChatSummary } from '../api';
-import { deleteChat, loadChats, loadProjects, newChat, openChat, openModal, openPage, openProject, pinChat, renameChat, shareChat, startWith, toast, toggleSidebar, useStore } from '../store';
+import { deleteChat, loadChats, loadProjects, newChat, openChat, openModal, openPage, openProject, openTool, pinChat, renameChat, shareChat, toast, toggleSidebar, useStore } from '../store';
 
 type Group = 'pinned' | 'today' | 'yesterday' | 'week' | 'older';
 
@@ -114,6 +113,7 @@ export function Sidebar() {
   const page = useStore((s) => s.page);
   const projects = useStore((s) => s.projects);
   const projectId = useStore((s) => s.projectId);
+  const tool = useStore((s) => s.tool?.id);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<ChatSummary[] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -141,9 +141,11 @@ export function Sidebar() {
     return order.filter((group) => map.has(group)).map((group) => ({ group, chats: map.get(group)! }));
   }, [list]);
 
+  // The plan they are on. Accounts on a plan without a running subscription (the owner, a gifted plan) are not "Free".
+  const planName = me?.subscription?.name ?? (me?.user?.isAdmin ? 'Admin' : me?.user?.plan && me.user.plan !== 'free' ? me.user.plan.replace(/^./, (letter) => letter.toUpperCase()) : '');
   const meter = me?.user
     ? <span className="meter__text">
-        <span className={`meter__plan${me.subscription ? ' meter__plan--paid' : ''}`}>{me.subscription ? me.subscription.name : t('freePlan')}</span>
+        <span className={`meter__plan${planName ? ' meter__plan--paid' : ''}`}>{planName || t('freePlan')}</span>
         <span><strong>{me.credits.toLocaleString('en-US')}</strong> {t('credits', { n: '' }).trim()}{!me.subscription && me.freeMessagesLeft ? ` · ${t('freeLeft', { n: me.freeMessagesLeft })}` : ''}</span>
       </span>
     : me?.guest ? <span className="meter__text">{t('freeLeft', { n: me.guest.messagesLeft })}</span> : null;
@@ -164,13 +166,15 @@ export function Sidebar() {
             <IconSearch size={18} />
             <input ref={searchRef} type="search" value={query} placeholder={t('search')} aria-label={t('search')} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <button className="nav-item" onClick={() => startWith(CREATE_IMAGE_PROMPT)}><IconImage size={18} />{t('createImage')}</button>
-          <button className="nav-item" onClick={() => startWith(CREATE_VIDEO_PROMPT)}><IconVideo size={18} />{t('createVideo')}</button>
-          <button className="nav-item" onClick={() => startWith(BUILD_SITE_PROMPT)}><IconGlobe size={18} />{t('buildSite')}</button>
+          {/* These set the chat box to a tool (the model, the length, the shape…); the one that is on stays lit. */}
+          <button className="nav-item" aria-current={!page && tool === 'image' ? 'true' : undefined} onClick={() => openTool('image')}><IconImage size={18} />{t('createImage')}</button>
+          <button className="nav-item" aria-current={!page && tool === 'video' ? 'true' : undefined} onClick={() => openTool('video')}><IconVideo size={18} />{t('createVideo')}</button>
+          <button className="nav-item" aria-current={!page && tool === 'site' ? 'true' : undefined} onClick={() => openTool('site')}><IconGlobe size={18} />{t('buildSite')}</button>
           <button className="nav-item" aria-current={page === 'examples' ? 'page' : undefined} onClick={() => openPage('examples')}><IconGallery size={18} />{t('examples')}</button>
           <button className="nav-item" aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => openPage('projects')}><IconFolder size={18} />{t('projects')}</button>
           <button className="nav-item" aria-current={page === 'connectors' ? 'page' : undefined} onClick={() => openPage('connectors')}><IconPlug size={18} />{t('connectors')}</button>
           <button className="nav-item" aria-current={page === 'features' ? 'page' : undefined} onClick={() => openPage('features')}><IconSparkle size={18} />{t('features')}</button>
+          <button className="nav-item" aria-current={page === 'pricing' ? 'page' : undefined} onClick={() => openPage('pricing')}><IconTag size={18} />{t('pricing')}</button>
         </div>
         {projects.length > 0 && (
           <section className="sidebar__projects">

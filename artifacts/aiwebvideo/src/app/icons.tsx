@@ -50,6 +50,7 @@ export const IconCode = (p: IconProps) => <Icon {...p}><path d="m8.5 8-4 4 4 4" 
 export const IconRocket = (p: IconProps) => <Icon {...p}><path d="M5.5 15.5c-1.5 1.2-2 3.8-2 5 1.2 0 3.8-.5 5-2" /><path d="M14.5 4.5c2.8-1.2 5-1 5-1s.2 2.2-1 5c-1.4 3.2-5 6.3-8 7.8l-2.8-2.8c1.5-3 4.6-6.6 7.8-8Z" /><path d="M9 10.5 5.5 10l2-3h4" /><path d="m13.5 15 .5 3.5 3-2v-4" /><circle cx="15.5" cy="8.5" r="1.3" /></Icon>;
 export const IconGallery = (p: IconProps) => <Icon {...p}><rect x="3.5" y="3.5" width="7.5" height="10" rx="2" /><rect x="13" y="3.5" width="7.5" height="6" rx="2" /><rect x="13" y="11.5" width="7.5" height="9" rx="2" /><rect x="3.5" y="15.5" width="7.5" height="5" rx="2" /></Icon>;
 export const IconBolt = (p: IconProps) => <Icon {...p}><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12l1-8z" /></Icon>;
+export const IconTools = (p: IconProps) => <Icon {...p}><path d="M4 7h9" /><path d="M19 7h1" /><circle cx="16" cy="7" r="2.6" /><path d="M4 17h1" /><path d="M11 17h9" /><circle cx="8" cy="17" r="2.6" /></Icon>;
 export const IconLock = (p: IconProps) => <Icon {...p}><rect x="5" y="11" width="14" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Icon>;
 // Sidebar and pages.
 export const IconImage = (p: IconProps) => <Icon {...p}><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-9 9" /></Icon>;

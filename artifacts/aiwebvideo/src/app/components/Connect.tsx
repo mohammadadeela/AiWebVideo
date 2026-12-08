@@ -2,57 +2,115 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
 import { t, useT } from '../i18n';
 import { IconBag, IconCheck, IconExternal, IconSearch, IconShare } from '../icons';
-import { closeModal, getState, loadConnections, openModal, openPage, setDraft, toast, useStore, type Connection } from '../store';
+import { closeModal, loadConnections, openModal, openPage, openTool, toast, useStore, type Connection } from '../store';
 import { Modal } from './Modal';
 import { Menu, MenuItem, useMenu } from './Menu';
 
-/* Connected apps: how each one connects, the connect window, the product picker and "Send to" on results. */
+/* Connected apps: what each one does and how it connects, its window, the product picker and "Send to" on results. */
 
 export type ProviderKind = 'store' | 'hook' | 'google' | 'oauth';
-export interface ProviderInfo { id: string; name: string; kind: ProviderKind; body: string; color: string; steps: string[]; docs?: string }
+export type ProviderGroup = 'store' | 'publish' | 'save';
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  /** Where it sits in the directory. */
+  group: ProviderGroup;
+  /** One line under the name. */
+  body: string;
+  /** The tile colour behind the first letter, until the owner adds the app's own picture. */
+  color: string;
+  /** What you can do once it is connected. */
+  can: string[];
+  /** What Linklest is allowed to see or do in that app. */
+  sees: string;
+  steps: string[];
+  docs?: string;
+}
 
 export const PROVIDER_INFO: ProviderInfo[] = [
   {
-    id: 'shopify', name: 'Shopify', kind: 'store', color: '#5e8e3e', body: 'Pick products from your store in the chat. No copying links.',
+    id: 'shopify', name: 'Shopify', kind: 'store', group: 'store', color: '#5e8e3e', body: 'Pick products from your store in the chat. No copying links.',
+    can: ['Pick any product from your store inside Linklest', 'Make a video ad, studio photos or captions from it in one step'],
+    sees: 'Reads your product names, prices and pictures. It cannot see orders or customers and cannot change your store.',
     steps: ['In Shopify admin open Settings → Apps and sales channels → Develop apps.', 'Create an app, give it the read_products access, and install it.', 'Copy the Admin API access token (starts with shpat_) and your store address.'],
     docs: 'https://help.shopify.com/en/manual/apps/app-types/custom-apps',
   },
   {
-    id: 'woocommerce', name: 'WooCommerce', kind: 'store', color: '#7f54b3', body: 'Your WooCommerce products, ready to turn into videos.',
+    id: 'woocommerce', name: 'WooCommerce', kind: 'store', group: 'store', color: '#7f54b3', body: 'Your WooCommerce products, ready to turn into videos.',
+    can: ['Pick any product from your store inside Linklest', 'Make a video ad, studio photos or captions from it in one step'],
+    sees: 'Reads your products with a read-only key. It cannot see orders or customers and cannot change your store.',
     steps: ['In WordPress open WooCommerce → Settings → Advanced → REST API.', 'Add a key with Read permission.', 'Copy the Consumer key and Consumer secret.'],
     docs: 'https://woocommerce.com/document/woocommerce-rest-api/',
   },
   {
-    id: 'google_drive', name: 'Google Drive', kind: 'google', color: '#1a73e8', body: 'Save videos, images and voiceovers to a Linklest folder.',
-    steps: ['Sign in with Google and allow Linklest to add files.', 'Linklest only sees the files it creates.'],
+    id: 'instagram', name: 'Instagram', kind: 'oauth', group: 'publish', color: '#d62976', body: 'Post Reels and pictures to your Instagram professional account.',
+    can: ['Post a finished video as a Reel', 'Post a picture with its caption and hashtags'],
+    sees: 'Posts only what you send, when you press Send. It does not read your messages or followers.',
+    steps: ['Sign in with the Facebook account that manages your Instagram professional account.'],
   },
   {
-    id: 'youtube', name: 'YouTube', kind: 'google', color: '#ff0033', body: 'Upload a finished video to your channel as private, then publish it yourself.',
+    id: 'tiktok', name: 'TikTok', kind: 'oauth', group: 'publish', color: '#111111', body: 'Send videos to your TikTok drafts, add a sound and post from the app.',
+    can: ['Send a finished video to your TikTok drafts', 'Add a sound and post it yourself from the TikTok app'],
+    sees: 'Uploads only the videos you send. Nothing is posted publicly without you.',
+    steps: ['Sign in with TikTok and allow Linklest to upload videos.'],
+  },
+  {
+    id: 'facebook', name: 'Facebook Page', kind: 'oauth', group: 'publish', color: '#0866ff', body: 'Post videos and pictures to your Facebook Page.',
+    can: ['Post a finished video or picture to your Page', 'Send the caption with it'],
+    sees: 'Posts only what you send to the Page you choose. It does not read your personal profile.',
+    steps: ['Sign in with Facebook and choose your Page.'],
+  },
+  {
+    id: 'youtube', name: 'YouTube', kind: 'google', group: 'publish', color: '#ff0033', body: 'Upload a finished video to your channel as private, then publish it yourself.',
+    can: ['Upload a finished video to your channel', 'It arrives as private, so nothing goes live by surprise'],
+    sees: 'Can only upload videos. It cannot see or change the videos already on your channel.',
     steps: ['Sign in with the Google account of your channel.', 'Uploads start as private so nothing goes live by surprise.'],
   },
   {
-    id: 'zapier', name: 'Zapier', kind: 'hook', color: '#ff4f00', body: 'Send every finished video and image to 7,000+ apps.',
+    id: 'canva', name: 'Canva', kind: 'oauth', group: 'publish', color: '#00c4cc', body: 'Open pictures in Canva to edit them, and keep videos in your Canva uploads.',
+    can: ['Open a picture in Canva to edit it', 'Keep finished videos in your Canva uploads'],
+    sees: 'Adds files to your Canva account. It does not read your existing designs.',
+    steps: ['Sign in with Canva and allow Linklest to add files.'],
+  },
+  {
+    id: 'google_drive', name: 'Google Drive', kind: 'google', group: 'save', color: '#1a73e8', body: 'Save videos, images and voiceovers to a Linklest folder.',
+    can: ['Save any finished video, image or voiceover to Drive', 'Everything goes into one Linklest folder'],
+    sees: 'Sees only the files it creates. It cannot open the rest of your Drive.',
+    steps: ['Sign in with Google and allow Linklest to add files.', 'Linklest only sees the files it creates.'],
+  },
+  {
+    id: 'zapier', name: 'Zapier', kind: 'hook', group: 'save', color: '#ff4f00', body: 'Send every finished video and image to 7,000+ apps.',
+    can: ['Start a Zap every time a video, image or voiceover is ready', 'Send it on to your sheet, your team chat or your scheduler'],
+    sees: 'Receives the title and a download link of each finished result. Nothing else.',
     steps: ['In Zapier create a Zap with the trigger “Webhooks by Zapier → Catch Hook”.', 'Copy the webhook address and paste it here.', 'Every finished result is sent with its title and download link.'],
     docs: 'https://zapier.com/apps/webhook/integrations',
   },
   {
-    id: 'make', name: 'Make', kind: 'hook', color: '#6d00cc', body: 'Start a scenario when a video or image is ready.',
+    id: 'make', name: 'Make', kind: 'hook', group: 'save', color: '#6d00cc', body: 'Start a scenario when a video or image is ready.',
+    can: ['Start a scenario every time a result is ready', 'Route it to any app Make supports'],
+    sees: 'Receives the title and a download link of each finished result. Nothing else.',
     steps: ['In Make add the module “Webhooks → Custom webhook”.', 'Copy the address and paste it here.', 'Every finished result is sent with its title and download link.'],
     docs: 'https://www.make.com/en/help/tools/webhooks',
   },
   {
-    id: 'webhook', name: 'Webhook', kind: 'hook', color: '#1f2937', body: 'Your own server gets a message for every finished result.',
+    id: 'webhook', name: 'Webhook', kind: 'hook', group: 'save', color: '#1f2937', body: 'Your own server gets a message for every finished result.',
+    can: ['Get a POST request with JSON for every finished result', 'Build your own automation on top'],
+    sees: 'Sends the title and a download link of each finished result to the address you give.',
     steps: ['Paste an https address that accepts POST requests with JSON.', 'We send a test message now, then one for every finished video, image and voiceover.'],
   },
-  { id: 'instagram', name: 'Instagram', kind: 'oauth', color: '#d62976', body: 'Post Reels and pictures to your Instagram professional account.', steps: ['Sign in with the Facebook account that manages your Instagram professional account.'] },
-  { id: 'tiktok', name: 'TikTok', kind: 'oauth', color: '#111111', body: 'Send videos to your TikTok drafts, add a sound and post from the app.', steps: ['Sign in with TikTok and allow Linklest to upload videos.'] },
-  { id: 'facebook', name: 'Facebook Page', kind: 'oauth', color: '#0866ff', body: 'Post videos and pictures to your Facebook Page.', steps: ['Sign in with Facebook and choose your Page.'] },
-  { id: 'canva', name: 'Canva', kind: 'oauth', color: '#00c4cc', body: 'Open pictures in Canva to edit them, and keep videos in your Canva uploads.', steps: ['Sign in with Canva and allow Linklest to add files.'] },
 ];
 
 export const providerInfo = (id: string) => PROVIDER_INFO.find((item) => item.id === id);
 
+/**
+ * The app's picture. The owner uploads each app's own official logo in the cockpit; until then a neutral tile with
+ * the first letter stands in (we do not ship other companies' logos in the code).
+ */
 export function ProviderLogo({ info, size = 40 }: { info: ProviderInfo; size?: number }) {
+  const logo = useStore((s) => s.connections.find((item) => item.id === info.id)?.logo ?? null);
+  const [broken, setBroken] = useState(false);
+  if (logo && !broken) return <img className="plogo plogo--img" src={logo} width={size} height={size} alt="" onError={() => setBroken(true)} />;
   return <span className="plogo" style={{ width: size, height: size, background: info.color, fontSize: size * 0.42 }} aria-hidden>{info.name.slice(0, 1)}</span>;
 }
 
@@ -71,24 +129,27 @@ export function startOauth(provider: string) {
   window.location.assign(`/api/connectors/oauth/${encodeURIComponent(provider)}/start`);
 }
 
-export function connectProvider(id: string, connection?: Connection) {
-  const info = providerInfo(id);
-  if (!info) return;
-  if (!getState().me?.user) { openModal({ type: 'auth', reason: 'signup' }); return; }
-  if (info.kind === 'google' && connection?.state === 'ready') { startGoogle(id); return; }
-  if (info.kind === 'oauth' && connection?.state === 'ready') { startOauth(id); return; }
-  openModal({ type: 'connect', provider: id });
+/** Every app opens its own window first: what it does, what it can see, then Connect. */
+export function connectProvider(id: string) {
+  if (providerInfo(id)) openModal({ type: 'connect', provider: id });
 }
 
 export function ConnectModal({ provider }: { provider: string }) {
   useT();
   const info = providerInfo(provider);
+  const me = useStore((s) => s.me);
   const connection = useStore((s) => s.connections.find((item) => item.id === provider));
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [asked, setAsked] = useState(false);
   if (!info) return null;
   const set = (key: string) => (event: { target: { value: string } }) => setValues((current) => ({ ...current, [key]: event.target.value }));
+  const signedIn = Boolean(me?.user);
+  const connected = Boolean(connection?.connected);
+  const signIn = info.kind === 'oauth' || info.kind === 'google';
+  // An app that signs in on its own page works once the owner has added that app's keys in the cockpit.
+  const available = !signIn || connection?.state === 'ready';
 
   const submit = async () => {
     setBusy(true);
@@ -104,6 +165,15 @@ export function ConnectModal({ provider }: { provider: string }) {
       setError(errorText(failure));
     } finally { setBusy(false); }
   };
+  const disconnect = async () => {
+    setBusy(true);
+    try { await api.disconnect(info.id); await loadConnections(); toast(t('disconnected')); } catch { toast(t('errGeneric')); } finally { setBusy(false); }
+  };
+  const ask = async () => {
+    if (!signedIn) { openModal({ type: 'auth', reason: 'signup' }); return; }
+    setAsked(true);
+    try { await api.requestConnector(info.id); toast(t('connectorRequested')); } catch { toast(t('errGeneric')); }
+  };
 
   const fields = info.id === 'shopify'
     ? [{ key: 'shop', label: t('storeAddress'), placeholder: 'your-store.myshopify.com' }, { key: 'token', label: t('accessToken'), placeholder: 'shpat_…', secret: true }]
@@ -111,46 +181,77 @@ export function ConnectModal({ provider }: { provider: string }) {
       ? [{ key: 'url', label: t('storeAddress'), placeholder: 'https://your-store.com' }, { key: 'key', label: t('consumerKey'), placeholder: 'ck_…', secret: true }, { key: 'secret', label: t('consumerSecret'), placeholder: 'cs_…', secret: true }]
       : info.kind === 'hook' ? [{ key: 'url', label: t('webhookAddress'), placeholder: 'https://hooks.zapier.com/…' }] : [];
   const ready = fields.every((field) => (values[field.key] ?? '').trim().length > 3);
+  const group = info.group === 'store' ? t('groupStores') : info.group === 'publish' ? t('groupSocial') : t('groupSave');
 
   return (
     <Modal onClose={closeModal} label={info.name} className="connect-modal">
       <div className="connect-modal__head">
-        <ProviderLogo info={info} size={44} />
+        <ProviderLogo info={info} size={52} />
         <div>
-          <h2 className="modal__title">{t('connectName', { name: info.name })}</h2>
-          <p className="modal__sub">{info.body}</p>
+          <h2 className="modal__title">{info.name}</h2>
+          <p className="modal__sub">{group}{connected ? <> · <span className="cx-on"><IconCheck size={13} /> {connection?.label || t('connectedShort')}</span></> : null}</p>
         </div>
       </div>
-      {(info.kind === 'oauth' || info.kind === 'google') && connection?.state !== 'ready' ? (
-        <div className="connect-modal__note">{t('googleSoon')}</div>
+      <p className="cx-body">{info.body}</p>
+      <section className="cx-block">
+        <h3>{t('cxCan')}</h3>
+        <ul className="cx-list">{info.can.map((line) => <li key={line}><IconCheck size={15} />{line}</li>)}</ul>
+      </section>
+      <section className="cx-block">
+        <h3>{t('cxSees')}</h3>
+        <p className="cx-sees">{info.sees}</p>
+      </section>
+
+      {connected ? (
+        <div className="cx-actions">
+          {connection?.error && <p className="app__error">{t('lastSendFailed')}: {connection.error}</p>}
+          {info.kind === 'store' && <button className="btn btn--primary btn--block" onClick={() => openModal({ type: 'products' })}>{t('seeProducts')}</button>}
+          <button className="btn btn--line btn--block" disabled={busy} onClick={() => void disconnect()}>{t('disconnect')}</button>
+        </div>
+      ) : !available ? (
+        <div className="cx-actions">
+          <div className="connect-modal__note">{t('cxNotYet', { name: info.name })}</div>
+          {me?.user?.isAdmin
+            ? <a className="btn btn--primary btn--block" href="/admin#connectors">{t('cxSetUp')}</a>
+            : <button className="btn btn--line btn--block" disabled={asked} onClick={() => void ask()}>{asked ? t('requested') : t('cxTellMe')}</button>}
+        </div>
+      ) : !signedIn ? (
+        <div className="cx-actions">
+          <button className="btn btn--primary btn--block" data-autofocus onClick={() => openModal({ type: 'auth', reason: 'signup' })}>{t('connectName', { name: info.name })}</button>
+          <p className="connect-safe">{t('cxNeedAccount')}</p>
+        </div>
+      ) : signIn ? (
+        <div className="cx-actions">
+          <button className="btn btn--primary btn--block" data-autofocus onClick={() => (info.kind === 'google' ? startGoogle(info.id) : startOauth(info.id))}>
+            {info.kind === 'google' ? t('continueWithGoogle') : t('continueWith', { name: info.id === 'instagram' ? 'Facebook' : info.name })}
+          </button>
+          <p className="connect-safe"><IconCheck size={13} /> {t('cxApprove', { name: info.kind === 'google' ? 'Google' : info.id === 'instagram' ? 'Facebook' : info.name })}</p>
+        </div>
       ) : (
-        <>
-          <ol className="connect-steps">{info.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-          {info.docs && <a className="connect-docs" href={info.docs} target="_blank" rel="noreferrer">{t('howToGetIt')} <IconExternal size={13} /></a>}
-          {info.kind === 'google' || info.kind === 'oauth' ? (
-            <button className="btn btn--primary btn--block" onClick={() => (info.kind === 'google' ? startGoogle(info.id) : startOauth(info.id))}>{info.kind === 'google' ? t('continueWithGoogle') : t('continueWith', { name: info.id === 'instagram' ? 'Facebook' : info.name })}</button>
-          ) : (
-            <form className="connect-form" onSubmit={(event) => { event.preventDefault(); if (ready && !busy) void submit(); }}>
-              {fields.map((field, index) => (
-                <label key={field.key} className="connect-field">
-                  <span>{field.label}</span>
-                  <input className="field" type={field.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false} placeholder={field.placeholder}
-                    value={values[field.key] ?? ''} onChange={set(field.key)} data-autofocus={index === 0 ? true : undefined} />
-                </label>
-              ))}
-              {error && <div className="msg__error" role="alert">{error}</div>}
-              <button className="btn btn--primary btn--block" type="submit" disabled={!ready || busy}>{busy ? t('checking') : t('connect')}</button>
-              <p className="connect-safe"><IconCheck size={13} /> {t('keysSafe')}</p>
-            </form>
-          )}
-        </>
+        <form className="connect-form" onSubmit={(event) => { event.preventDefault(); if (ready && !busy) void submit(); }}>
+          <details className="cx-how">
+            <summary>{t('cxWhere')}</summary>
+            <ol className="connect-steps">{info.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+            {info.docs && <a className="connect-docs" href={info.docs} target="_blank" rel="noreferrer">{t('howToGetIt')} <IconExternal size={13} /></a>}
+          </details>
+          {fields.map((field, index) => (
+            <label key={field.key} className="connect-field">
+              <span>{field.label}</span>
+              <input className="field" type={field.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false} placeholder={field.placeholder}
+                value={values[field.key] ?? ''} onChange={set(field.key)} data-autofocus={index === 0 ? true : undefined} />
+            </label>
+          ))}
+          {error && <div className="msg__error" role="alert">{error}</div>}
+          <button className="btn btn--primary btn--block" type="submit" disabled={!ready || busy}>{busy ? t('checking') : t('connect')}</button>
+          <p className="connect-safe"><IconCheck size={13} /> {t('keysSafe')}</p>
+        </form>
       )}
     </Modal>
   );
 }
 
 /* ------------------------------------------------------------------------------------------------------------ */
-/* "From my store": pick a product, it goes in the box as a link, and the usual ideas (video, ad, photos) appear.  */
+/* "From my store": pick a product and the product tool opens with its page already in the link field.             */
 
 type Product = { id: string; title: string; url: string; image: string | null; price: string | null; store: string };
 
@@ -166,10 +267,7 @@ export function ProductsModal() {
       .catch(() => { setProducts([]); setErrors([t('errGeneric')]); });
   }, []);
   const shown = useMemo(() => (products ?? []).filter((product) => product.title.toLowerCase().includes(search.trim().toLowerCase())), [products, search]);
-  const pick = (product: Product) => {
-    closeModal();
-    setDraft(product.url);
-  };
+  const pick = (product: Product) => openTool('product', { link: product.url });
   return (
     <Modal onClose={closeModal} label={t('fromMyStore')} wide className="products-modal">
       <h2 className="modal__title">{t('fromMyStore')}</h2>

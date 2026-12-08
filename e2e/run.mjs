@@ -15,11 +15,15 @@ const { chromium } = require('playwright');
 
 let browser;
 const servers = [];
+let lastServer;
 async function site(options = {}) {
   const server = await startMock({ root, ...options });
   servers.push(server);
+  lastServer = server;
   return `http://127.0.0.1:${server.address().port}`;
 }
+// A real picture for the photo fields.
+const PHOTO = path.resolve(here, '../artifacts/aiwebvideo/public/icon-192.png');
 async function open(base, route = '/', { width = 1280, height = 860, lang } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
   if (lang) await context.addInitScript((value) => { try { localStorage.setItem('aiwebvideo_lang', value); } catch {} }, lang);
@@ -148,25 +152,63 @@ test('free accounts that run out are asked to choose a plan, not to buy credits'
 
 test('connectors: connect a store and a Zap, pick a product from the chat box, send a result', async () => {
   const { page, errors } = await open(await site({ signedIn: true }), '/connectors');
-  await page.waitForSelector('.app');
-  assert.match(await page.locator('.page--connectors').innerText(), /Shopify[\s\S]*Zapier[\s\S]*Instagram/);
-  await page.locator('.app:has-text("Shopify") .btn--primary').click();
+  await page.waitForSelector('.app--card');
+  assert.match(await page.locator('.page--connectors').innerText(), /Shopify[\s\S]*Zapier[\s\S]*Instagram/, 'apps that can be connected come before the ones not switched on');
+  // Every app opens its own window: what it does, what it can see, then how to connect.
+  await page.locator('.app--card:has-text("Shopify")').click();
+  await page.waitForSelector('.connect-modal');
+  assert.match(await page.locator('.connect-modal').innerText(), /With it you can[\s\S]*Pick any product[\s\S]*What Linklest can see[\s\S]*cannot see orders or customers/i);
   await page.locator('.connect-modal input').first().fill('lucerne.myshopify.com');
   await page.locator('.connect-modal input[type=password]').fill('shpat_0123456789abcdef');
   await page.locator('.connect-modal button[type=submit]').click();
   await page.waitForSelector('.modal', { state: 'detached' });
   await page.waitForSelector('.app--on:has-text("Lucerne Boutique")');
-  await page.locator('.app:has-text("Zapier") .btn--primary').click();
+  await page.locator('.app--card:has-text("Zapier")').click();
   await page.locator('.connect-modal input').fill('https://hooks.zapier.com/hooks/catch/1/abc/');
   await page.locator('.connect-modal button[type=submit]').click();
   await page.waitForSelector('.app--on:has-text("Zapier")');
-  assert.equal(await page.locator('.app:has-text("Instagram") .btn--primary').count(), 0, 'Instagram is requested, not faked');
+  assert.match(await page.locator('.files-tab:has-text("Connected")').innerText(), /Connected · 2/);
+  // An app that is not switched on says so; it can be asked for, never faked.
+  assert.equal(await page.locator('.app--card:has-text("Instagram") .app__cta--quiet').count(), 1, 'no Connect button on an app that is not switched on');
+  await page.locator('.app--card:has-text("Instagram")').click();
+  assert.match(await page.locator('.connect-modal').innerText(), /not switched on yet/);
+  assert.equal(await page.locator('.connect-modal button:has-text("Continue with")').count(), 0);
+  await page.locator('.connect-modal .modal__close').click();
+  // A connected app's window offers its own actions.
+  await page.locator('.app--card:has-text("Shopify")').click();
+  assert.ok(await page.locator('.connect-modal button:has-text("Disconnect")').isVisible());
+  await page.locator('.connect-modal .modal__close').click();
+  // Search and groups.
+  await page.locator('.cx-search input').fill('drive');
+  assert.equal(await page.locator('.app--card').count(), 1);
+  await page.locator('.cx-search input').fill('');
+  await page.locator('.files-tab:has-text("Your store")').click();
+  assert.equal(await page.locator('.app--card').count(), 2);
   await page.goto(page.url().replace('/connectors', '/'));
   await page.locator('.composer [aria-label="Attach"]').click();
   await page.locator('.menu__item:has-text("From my store")').click();
   await page.locator('.product:has-text("Air Runner")').click();
-  await page.waitForSelector('.link-chip');
+  // A picked product sets the chat box to the product tool with that product's page in it: one press away from an ad.
+  await page.waitForSelector('.composer--tool[data-tool=product]');
   assert.equal(await page.locator('.composer textarea').inputValue(), 'https://lucerne.example/products/air-runner');
+  assert.match(await page.locator('.send--tool').innerText(), /Plan my ad/);
+  assert.equal(await page.locator('.send--tool').isDisabled(), false);
+  assert.deepEqual(errors, []);
+});
+
+test('connectors for a visitor: the real list without an account, the owner\'s pictures, and Connect asks to sign up', async () => {
+  const { page, errors } = await open(await site({ logos: true }), '/connectors');
+  await page.waitForSelector('.app--card');
+  assert.equal(await page.locator('.app--card').count(), 11);
+  await page.waitForSelector('.app--card:has-text("Shopify") img.plogo--img');
+  assert.equal(await page.locator('.app--card:has-text("Zapier") img.plogo--img').count(), 0, 'no picture uploaded: a neutral letter tile');
+  assert.equal(await page.locator('.app--card:has-text("TikTok") .pill:has-text("Coming soon")').count(), 1, 'a visitor also sees what is not switched on');
+  await page.locator('.app--card:has-text("Google Drive")').click();
+  await page.waitForSelector('.connect-modal');
+  assert.match(await page.locator('.connect-modal').innerText(), /Sees only the files it creates/);
+  await page.locator('.connect-modal .btn--primary').click();
+  await page.waitForSelector('.modal input[type=email]');
+  assert.match(await page.locator('.modal__title').innerText(), /Create a free account/);
   assert.deepEqual(errors, []);
 });
 
@@ -203,9 +245,182 @@ test('Examples: a gallery in the sidebar; open one and start your own from it', 
   await page.waitForSelector('.ex-view');
   await page.locator('.ex-view .btn--primary').click();
   await page.waitForSelector('.ex-view', { state: 'detached' });
-  await page.waitForFunction(() => (document.querySelector('.composer textarea'))?.value.includes('Redesign'), null, { timeout: 5000 }).catch(() => undefined);
-  assert.match(await page.locator('.composer textarea').inputValue(), /Redesign my room in this style: Japandi living room/);
+  await page.waitForSelector('.composer--tool[data-tool=room]');
+  assert.match(await page.locator('.composer textarea').inputValue(), /Like this: Japandi living room/, 'the example comes along as the description');
+  assert.equal(await page.locator('.send--tool').isDisabled(), true, 'the room tool waits for a photo');
+  assert.match(await page.locator('.composer__hint').innerText(), /Add a photo of the room/);
   assert.deepEqual(errors, []);
+});
+
+const pickOption = async (page, key, label) => {
+  await page.locator(`[data-option=${key}]`).click();
+  await page.locator(`.menu--up .menu__item:has-text("${label}")`).click();
+};
+
+test('tools: Create image, Create video and Build a website set the chat box itself; no window, nothing typed for you', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }));
+  // Create image: the chat box becomes the image tool, with its choices as small menus and its price on the button.
+  await page.locator('.nav-item:has-text("Create image")').click();
+  await page.waitForSelector('.composer--tool[data-tool=image]');
+  assert.equal(await page.locator('.modal').count(), 0, 'no window opens');
+  assert.equal(new URL(page.url()).pathname, '/', 'and no page');
+  assert.equal(await page.locator('.composer textarea').inputValue(), '', 'nothing is written into the box');
+  assert.equal(await page.locator('.composer textarea').getAttribute('placeholder'), 'Describe the image…');
+  assert.equal((await page.locator('.toolpick__btn').innerText()).trim(), 'Image');
+  assert.equal(await page.locator('.send--tool').isDisabled(), true, 'nothing to make yet');
+  assert.match(await page.locator('.composer__hint').innerText(), /Say what you want/);
+  await page.locator('.composer textarea').fill('A white sneaker on wet asphalt at golden hour');
+  await pickOption(page, 'shape', 'Vertical');
+  await pickOption(page, 'look', 'Cinematic');
+  assert.match(await page.locator('.send--tool').innerText(), /Create image\s*80 credits/);
+  assert.match(await page.locator('.composer__hint').innerText(), /80 credits when it starts/);
+  await page.locator('.send--tool').click();
+  await page.waitForURL(/\/c\/66666666-/);
+  assert.deepEqual([lastServer.lastStart.tool, lastServer.lastStart.format, lastServer.lastStart.prompt], ['image', '9:16', 'A white sneaker on wet asphalt at golden hour']);
+  assert.match(lastServer.lastStart.style, /cinematic/);
+  await page.waitForSelector('.media img, .card img', { timeout: 8000 });
+  assert.equal(await page.locator('.composer textarea').inputValue(), '');
+  assert.equal(await page.locator('.composer--tool').count(), 0, 'afterwards the box is a plain message again');
+
+  // Create video: the format, the length (each with its price) and the sound are in the box; a link is all it needs.
+  await page.locator('.nav-item:has-text("Create video")').click();
+  await page.waitForSelector('.composer--tool[data-tool=video]');
+  assert.equal(new URL(page.url()).pathname, '/', 'a fresh chat');
+  await page.locator('.composer textarea').fill('allbirds.com/products/mens-tree-runners the summer offer');
+  await page.waitForSelector('.link-chip__title:has-text("Tree Runners")');
+  assert.equal(await page.locator('.ideas').count(), 0, 'the tool says what to make, so the link offers no other ideas');
+  await pickOption(page, 'goal', 'Instagram Reel');
+  await page.locator('[data-option=seconds]').click();
+  assert.match(await page.locator('.menu--up .menu__item:has-text("30 s")').innerText(), /3,300 credits/, 'each length shows its price');
+  await page.locator('.menu--up .menu__item:has-text("30 s")').click();
+  assert.match(await page.locator('[data-option=seconds]').innerText(), /30 s/);
+  assert.match(await page.locator('.composer__hint').innerText(), /3,300 credits, only when you press Create/);
+  await page.locator('.composer textarea').press('Enter');
+  await page.waitForSelector('.think');
+  assert.equal(lastServer.lastChat.text, 'Make a 30-second Instagram Reel (9:16, with voiceover) from this link: https://allbirds.com/products/mens-tree-runners\nFocus on: the summer offer');
+  await page.waitForSelector('text=Your feet called', { timeout: 15_000 });
+
+  // Build a website: website or app, the type and the look are choices; the words say whose it is.
+  await page.locator('.nav-item:has-text("Build a website")').click();
+  await page.waitForSelector('.composer--tool[data-tool=site]');
+  await pickOption(page, 'kind', 'Mobile app');
+  await pickOption(page, 'type', 'Booking');
+  assert.equal(await page.locator('.composer textarea').getAttribute('placeholder'), 'Describe the app…');
+  await page.locator('.composer textarea').fill('For my barber shop in Jerusalem');
+  assert.match(await page.locator('.send--tool').innerText(), /Build app\s*800 credits/);
+  await page.locator('.send--tool').click();
+  await page.waitForSelector('.site--building, .site-live, .site', { timeout: 8000 });
+  assert.deepEqual([lastServer.lastStart.tool, lastServer.lastStart.kind], ['site', 'app']);
+  assert.match(lastServer.lastStart.prompt, /^A booking site or app.*For my barber shop in Jerusalem$/);
+  assert.deepEqual(errors, []);
+});
+
+test('tools: starter cards, categories and "Try it" set the chat box with their choices; a room needs its photo', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }));
+  await page.locator('.starter:has-text("TikTok ad")').click();
+  await page.waitForSelector('.composer--tool[data-tool=video]');
+  assert.match(await page.locator('[data-option=goal]').innerText(), /TikTok/);
+  assert.match(await page.locator('[data-option=seconds]').innerText(), /15 s/);
+  assert.equal(await page.locator('.composer textarea').inputValue(), '', 'the card did not write into the box');
+  assert.equal(await page.locator('.modal').count(), 0);
+  // A category sets the box to its tool; its cards make the finer choices.
+  await page.locator('.tab:has-text("Interior design")').click();
+  await page.waitForSelector('.composer--tool[data-tool=room]');
+  await page.locator('.starter:has-text("Japandi living room")').click();
+  assert.match(await page.locator('[data-option=style]').innerText(), /Japandi/);
+  assert.equal(await page.locator('.send--tool').isDisabled(), true);
+  assert.match(await page.locator('.composer__hint').innerText(), /Add a photo of the room/);
+  assert.equal(await page.locator('.composer__hint-btn').count(), 1, 'the missing photo is one press away');
+  await page.locator('.composer input[type=file]').setInputFiles(PHOTO);
+  await page.waitForSelector('.composer__file img');
+  assert.match(await page.locator('.send--tool').innerText(), /Redesign\s*80 credits/);
+  await page.locator('.send--tool').click();
+  await page.waitForURL(/\/c\/66666666-/);
+  assert.deepEqual([lastServer.lastStart.tool, lastServer.lastStart.style, lastServer.lastStart.attachments.length], ['room', 'Japandi', 1]);
+
+  // Inside a chat: Tools in the box lists everything; what is made lands in the same chat.
+  await page.locator('.chat-item:has-text("Sneaker TikTok ad")').click();
+  await page.waitForSelector('.thread .msg, .thread__inner > *');
+  await page.locator('.composer textarea').fill('A flat-lay of the shoe box');
+  await page.locator('.toolpick__btn').click();
+  assert.equal(await page.locator('.toolpick__item').count(), 8, 'every tool is one press away');
+  await page.locator('.toolpick__item:has-text("Image")').click();
+  await page.waitForSelector('.composer--tool[data-tool=image]');
+  assert.equal(await page.locator('.composer textarea').inputValue(), 'A flat-lay of the shoe box', 'picking a tool keeps what was typed');
+  await page.locator('.send--tool').click();
+  await page.waitForSelector('.composer--tool', { state: 'detached' });
+  assert.equal(lastServer.lastStart.chatId, '11111111-1111-4111-8111-111111111111', 'it continues the open chat');
+  assert.match(new URL(page.url()).pathname, /\/c\/11111111-/);
+  assert.ok(await page.locator('text=Your feet called').count() > 0, 'the earlier messages are still there');
+
+  // The x on the tool goes back to a plain message.
+  await page.locator('.toolpick__btn').click();
+  await page.locator('.toolpick__item:has-text("Voice")').click();
+  await page.locator('.toolpick__x').click();
+  assert.equal(await page.locator('.composer--tool').count(), 0);
+  assert.equal(await page.locator('.model__btn').count(), 1);
+
+  // Features page: "Try it" sets a fresh chat to that feature's tool.
+  await page.locator('.nav-item:has-text("Features")').click();
+  await page.locator('#fx-architecture .btn--primary').click();
+  await page.waitForSelector('.composer--tool[data-tool=render]');
+  assert.equal(new URL(page.url()).pathname, '/');
+  assert.match(await page.locator('.composer__hint').innerText(), /Add your floor plan or sketch/);
+  assert.deepEqual(errors, []);
+});
+
+test('tools: a visitor can set everything; creating asks for a free account and then goes on by itself', async () => {
+  const { page, errors } = await open(await site());
+  await page.locator('.nav-item:has-text("Create image")').click();
+  await page.waitForSelector('.composer--tool[data-tool=image]');
+  await page.locator('.composer textarea').fill('A poster for a summer sale');
+  assert.match(await page.locator('.composer__hint').innerText(), /free account is needed/i);
+  await page.locator('.send--tool').click();
+  await page.waitForSelector('.modal input[type=email]');
+  assert.match(await page.locator('.modal__title').innerText(), /Create a free account/);
+  assert.equal(lastServer.lastStart, undefined, 'nothing was started without an account');
+  // Closing the window by hand drops it: signing in later from somewhere else must not start anything.
+  await page.locator('.modal .modal__close').click();
+  await page.waitForSelector('.modal', { state: 'detached' });
+  assert.equal(await page.locator('.composer textarea').inputValue(), 'A poster for a summer sale', 'the box keeps everything');
+  // Pressing the button again and signing up carries on.
+  await page.locator('.send--tool').click();
+  await page.locator('.modal input[type=email]').fill('someone@example.com');
+  await page.locator('.modal button[type=submit]').click();
+  await page.waitForSelector('.field--code');
+  await page.locator('.field--code').fill('123456');
+  await page.waitForSelector('.modal', { state: 'detached', timeout: 3000 });
+  await page.waitForURL(/\/c\/66666666-/);
+  assert.equal(lastServer.lastStart.prompt, 'A poster for a summer sale');
+  await page.waitForFunction(() => document.querySelector('.composer textarea')?.value === '');
+  await page.waitForSelector('.media img, .card img', { timeout: 8000 });
+  assert.deepEqual(errors, []);
+});
+
+test('tools on a phone: the choices take their own line, menus stay on screen, nothing is wider than the screen', async () => {
+  for (const width of [390, 320]) {
+    const { page, errors } = await open(await site({ signedIn: true }), '/', { width, height: 760 });
+    await page.locator('.starter').first().click();
+    await page.waitForSelector('.composer--tool');
+    await page.waitForTimeout(600);
+    const box = await page.locator('.composer').boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width, `the box fits at ${width}`);
+    for (const pill of await page.locator('.composer .pillbtn').all()) {
+      const at = await pill.boundingBox();
+      assert.ok(at.x >= 0 && at.x + at.width <= width, `a choice is off screen at ${width}`);
+    }
+    const send = await page.locator('.send--tool').boundingBox();
+    assert.ok(send.x + send.width <= width && send.y + send.height <= 760, 'the button is on screen');
+    await page.locator('.composer .optmenu .pillbtn').last().click();
+    const menu = await page.locator('.menu--up').boundingBox();
+    assert.ok(menu.x >= 0 && menu.x + menu.width <= width && menu.y >= 0, `the menu stays on screen at ${width}`);
+    await page.keyboard.press('Escape');
+    await page.locator('.toolpick__btn').click();
+    const tools = await page.locator('.menu--up').boundingBox();
+    assert.ok(tools.x >= 0 && tools.x + tools.width <= width && tools.y >= 0, `the tools menu stays on screen at ${width}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no sideways scrolling');
+    assert.deepEqual(errors, []);
+  }
 });
 
 test('websites: a plan with its price, a live build you can watch, then preview, code and versions', async () => {
@@ -249,6 +464,23 @@ test('owner cockpit: admins see money and settings; others are asked to sign in'
   assert.match(await owner.page.locator('.cockpit').innerText(), /New visitors/);
   await owner.page.getByRole('button', { name: 'Users', exact: true }).click();
   await owner.page.waitForSelector('text=sara@example.com');
+  // Connected apps: the owner adds each app's picture and switches the sign-in apps on, with no server change.
+  await owner.page.getByRole('button', { name: 'Connected apps' }).click();
+  await owner.page.waitForSelector('.apps-admin__row');
+  assert.equal(await owner.page.locator('.apps-admin__row').count(), 11);
+  await owner.page.locator('.apps-admin__row:has-text("Shopify") input[type=file]').setInputFiles(PHOTO);
+  await owner.page.waitForSelector('.apps-admin__row:has-text("Shopify") img.apps-admin__logo');
+  assert.deepEqual(lastServer.lastApps.logos, { shopify: '/icon-192.png' });
+  const meta = owner.page.locator('.apps-keys__group:has-text("Meta")');
+  assert.match(await meta.innerText(), /Not set[\s\S]*Instagram, Facebook Page[\s\S]*oauth\/instagram\/callback/);
+  assert.equal(await meta.locator('.btn--primary').isDisabled(), true, 'nothing to save yet');
+  await meta.locator('input').first().fill('1234567890');
+  await meta.locator('input[type=password]').fill('app-secret-value');
+  await meta.locator('.btn--primary').click();
+  await owner.page.waitForSelector('.apps-keys__group:has-text("Meta") .pill--on');
+  assert.equal(await meta.locator('input[type=password]').inputValue(), '', 'a saved secret is never shown again');
+  assert.equal(await owner.page.locator('.apps-admin__row:has-text("Instagram") small').innerText(), 'Can be connected');
+  assert.deepEqual(owner.errors, []);
   const visitor = await open(await site(), '/admin');
   await visitor.page.waitForSelector('.cockpit--center');
 });

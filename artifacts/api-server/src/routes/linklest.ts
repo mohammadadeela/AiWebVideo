@@ -27,6 +27,7 @@ import {
 } from '../linklest/store.js';
 import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
+import { planStart } from '../linklest/start.js';
 import renderRouter from './linklest-render.js';
 import { compactHistory } from '../linklest/history.js';
 import { refreshOwnerSettings } from '../linklest/settings.js';
@@ -513,6 +514,67 @@ router.post('/chat', tryAuth, async (req, res) => {
 });
 
 interface StoredAttachment { name: string; type: string; data: string; url: string }
+
+// ---------------------------------------------------------------------------------------------------------------
+// POST /api/chat/start — the chat box in tool mode (Create image, Redesign a room, Build a website…) gets its card
+// drawn at once (linklest/start.ts), in a new chat or in the open one. No AI turn: free and instant. The card is made
+// on the usual endpoints (/api/chat/media, /api/sites/run), never here.
+
+const StartBody = z.object({
+  tool: z.enum(['image', 'room', 'render', 'voice', 'site']),
+  prompt: z.string().max(3000).default(''),
+  style: z.string().max(160).default(''),
+  format: z.enum(['1:1', '9:16', '16:9']).optional(),
+  kind: z.enum(['website', 'app']).optional(),
+  title: z.string().max(80).default(''),
+  language: z.string().max(10).default(''),
+  attachments: z.array(Attachment).max(4).default([]),
+  projectId: z.string().uuid().optional(),
+  chatId: z.string().uuid().optional(),
+});
+
+router.post('/chat/start', requireAuth, async (req, res) => {
+  try {
+    const body = StartBody.parse(req.body);
+    const operations = await getOperationsSettings();
+    if (operations.maintenanceMode && !req.user?.isAdmin) throw new AppError(`${BRAND.name} is being updated. Try again in a few minutes.`, 503, 'MAINTENANCE_MODE');
+    await refreshOwnerSettings();
+    const userId = req.user!.id;
+    const owner: Owner = { userId, guestId: null };
+    if (!allowBurst(`start:${userId}`, 12, 60_000)) throw new AppError('You are starting things very quickly. Give it a few seconds.', 429, 'RATE_LIMITED');
+
+    const photos = body.attachments.filter((file) => /^image\/(jpeg|png|webp)$/.test(file.type)).length;
+    const plan = planStart({ ...body, photos }, await getPricing());
+    if (!plan.ok) {
+      if (plan.error === 'photo') throw new AppError('Add a photo first.', 400, 'PHOTO_NEEDED');
+      throw new AppError('Describe what to make first.', 400, 'EMPTY');
+    }
+
+    // In the open chat when there is one (and it is theirs), otherwise a new chat.
+    const open = body.chatId ? await getChat(owner, body.chatId) : null;
+    if (body.chatId && !open) throw new AppError('That chat was not found.', 404, 'NOT_FOUND');
+    let chat = open ?? await createChat(owner, plan.text.slice(0, 60));
+    if (!open && body.projectId && (await ownedProject(userId, body.projectId))) {
+      await query('UPDATE chats SET project_id = $2 WHERE id = $1 AND user_id = $3', [chat.id, body.projectId, userId]);
+      chat = { ...chat, project_id: body.projectId };
+    }
+    const attachments = await storeAttachments(chat.id, body.attachments);
+    const userMessage = await insertMessage({ chatId: chat.id, role: 'user', text: plan.text, attachments: attachments.map(({ name, type, url }) => ({ name, type, url })), mode: 'fast' });
+    const storedUser: Content = { role: 'user', parts: [{ text: plan.text }, ...attachments.map((file) => ({ text: `[attached ${file.type.startsWith('image/') ? 'image' : 'file'}: ${file.name}]` }))] };
+    await updateUserMessageHistory(userMessage.id, [storedUser]);
+    const assistant = await insertMessage({ chatId: chat.id, role: 'assistant', mode: 'fast', status: 'streaming' });
+    await finishMessage(assistant.id, { text: '', thinking: '', thinkingMs: null, cards: [plan.card], history: [{ role: 'model', parts: [{ text: plan.note }] }], model: '', creditsCharged: 0, status: 'done' });
+    await touchChat(chat.id);
+    noteVisitorCards(req, [plan.card]);
+    linkVisitor(req, { userId });
+
+    const added = new Set([userMessage.id, assistant.id]);
+    const messages = (await listMessages(chat.id, 6)).filter((message) => added.has(message.id)).map(publicMessage);
+    res.json({ chat: { id: chat.id, title: chat.title }, messages });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
 
 async function storeAttachments(chatId: string, files: Array<z.infer<typeof Attachment>>): Promise<StoredAttachment[]> {
   const stored: StoredAttachment[] = [];

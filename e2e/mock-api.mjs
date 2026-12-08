@@ -2,8 +2,8 @@
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false }) {
-const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '' };
+export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false, logos = false }) {
+const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '', LOGOS: logos ? '1' : '' };
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, siteBuild: 800, siteEdit: 500, video: { 8: 1100, 15: 1800, 30: 3300 } };
 const now = Date.now();
@@ -79,13 +79,14 @@ const FAKE_PAYPAL = `(function () {
 function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); }
 const SITE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lucerne Shoes</title><style>body{margin:0;font-family:Georgia,serif;background:#f6f1e7;color:#2f3a22}header{display:flex;justify-content:space-between;padding:22px 48px;font:600 15px system-ui}h1{font-size:64px;line-height:1;margin:80px 48px 16px;letter-spacing:-.03em}p{margin:0 48px;font:18px/1.6 system-ui;max-width:520px;color:#5a6450}a.cta{display:inline-block;margin:28px 48px;padding:14px 26px;border-radius:999px;background:#2f3a22;color:#f6f1e7;font:600 15px system-ui;text-decoration:none}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:40px 48px}.grid div{aspect-ratio:4/5;border-radius:18px;background:linear-gradient(135deg,#d9cdb4,#b8a988)}</style></head><body><header><span>LUCERNE</span><span>Shop · About · Cart (0)</span></header><h1>Walk in quiet luxury.</h1><p>Handmade leather shoes from our Jerusalem boutique. Free delivery over 300 ₪.</p><a class="cta" href="#">Shop new arrivals</a><div class="grid"><div></div><div></div><div></div></div></body></html>';
 const connected = new Set(env.CONNECTED ? String(env.CONNECTED).split(',') : []);
+const adminApps = { logos: {}, keys: {} };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   if (p.startsWith('/api/admin/') && !admin) return json(res, 403, { error: 'Admins only' });
   if (p === '/api/me') return json(res, 200, signedIn ? { user: { id: 'u1', email: 'mohammad@example.com', plan: env.PRO ? 'lk_plus' : 'free', isAdmin: false }, credits: Number(env.CREDITS || 2450), freeMessagesLeft: 7, subscription: env.PRO ? { id: 'lk_plus', name: 'Plus', credits: 2500, autoRenew: true, periodEnd: '2026-12-30T00:00:00Z' } : null, prices } : { user: null, credits: 0, guest: { messagesLeft: 6, linkReadsLeft: 2 }, starterCredits: 250, prices });
   if (p === '/api/auth/code/request') return json(res, 200, { sent: true, expiresInSeconds: 600 });
-  if (p === '/api/auth/code/verify') return json(res, 200, { ok: true, created: false });
+  if (p === '/api/auth/code/verify') { signedIn = true; return json(res, 200, { ok: true, created: false }); }
   if (p === '/api/projects' && req.method === 'POST') return json(res, 201, { project: { id: '99999999-9999-4999-8999-999999999999', name: 'New brand', instructions: '', updatedAt: new Date().toISOString(), chats: 0 } });
   if (p === '/api/projects') return json(res, 200, { projects: signedIn ? [{ id: '55555555-5555-4555-8555-555555555555', name: 'Lucerne Boutique', instructions: 'Shoe store. Young, sporty tone. End with the SPRING code.', updatedAt: new Date().toISOString(), chats: 3 }] : [] });
   if (p.startsWith('/api/projects/')) return json(res, 200, { project: { id: p.split('/')[3], name: 'Lucerne Boutique', instructions: 'Shoe store. Young, sporty tone. End with the SPRING code.', updatedAt: new Date().toISOString() }, chats: chats.slice(0, 2) });
@@ -117,9 +118,13 @@ const server = http.createServer(async (req, res) => {
   ] } });
   if (p === '/api/showcase') return json(res, 200, { images: env.SHOWCASE ? Object.fromEntries(['video-frame', 'product-photo', 'product-ad', 'product-lifestyle', 'room-before', 'room-after', 'floor-plan', 'plan-render', 'estate-front', 'estate-living', 'estate-bedroom'].map((id) => [id, '/og-image.png'])) : {} });
   if (p === '/api/connectors/requests') return json(res, 200, { requested: ['instagram'] });
+  if (p === '/api/connectors/catalog') {
+    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
+    return json(res, 200, { providers: ids.map((id) => ({ id, state: ['instagram', 'facebook', 'tiktok', 'canva'].includes(id) ? 'needs_setup' : 'ready', logo: id === 'shopify' && env.LOGOS ? '/icon-192.png' : null })) });
+  }
   if (p === '/api/connectors' && req.method === 'GET') {
     const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
-    return json(res, 200, { providers: ids.map((id) => ({ id, state: ['instagram', 'facebook', 'tiktok', 'canva'].includes(id) ? 'needs_setup' : 'ready', connected: connected.has(id), label: id === 'shopify' ? 'Lucerne Boutique' : connected.has(id) ? 'hooks.zapier.com' : '', error: null })), requested: ['instagram'] });
+    return json(res, 200, { providers: ids.map((id) => ({ id, state: ['instagram', 'facebook', 'tiktok', 'canva'].includes(id) ? 'needs_setup' : 'ready', connected: connected.has(id), label: id === 'shopify' ? 'Lucerne Boutique' : connected.has(id) ? 'hooks.zapier.com' : '', error: null, logo: id === 'shopify' && env.LOGOS ? '/icon-192.png' : null })), requested: ['instagram'] });
   }
   if (p === '/api/connectors/products') return json(res, 200, connected.has('shopify') ? { connected: true, errors: [], products: [
     { id: '1', title: 'Air Runner sneakers', url: 'https://lucerne.example/products/air-runner', image: null, price: '89.00', store: 'Lucerne Boutique' },
@@ -154,16 +159,52 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/paypal/subscriptions/confirm') return json(res, 200, { ok: true, active: true, plan: 'lk_pro' });
   if (p === '/api/paypal/subscriptions') return json(res, 200, { subscriptions: env.PRO ? [{ id: 's1', plan: 'lk_plus', status: 'active', source: 'card', card: { brand: 'VISA', lastDigits: '4242' }, autoRenew: true, currentPeriodEnd: '2026-12-29T00:00:00Z' }] : [] });
   if (p === '/api/paypal/billing-history') return json(res, 200, { payments: [{ id: 'p1', kind: 'subscription_initial', amountUsd: 24.99, creditsGranted: 7000, status: 'paid', createdAt: '2026-11-29T10:00:00Z' }, { id: 'p2', kind: 'one_time', amountUsd: 4.99, creditsGranted: 900, status: 'paid', createdAt: '2026-11-20T10:00:00Z' }] });
+  if (p === '/api/admin/cockpit/connectors') {
+    if (req.method === 'PUT') { let body = ''; for await (const c of req) body += c; server.lastApps = JSON.parse(body); Object.assign(adminApps.logos, server.lastApps.logos || {}); for (const [id, value] of Object.entries(server.lastApps.keys || {})) adminApps.keys[id] = { id: value.id ?? adminApps.keys[id]?.id ?? '', secret: Boolean(value.secret) || (value.secret === undefined && Boolean(adminApps.keys[id]?.secret)) }; }
+    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
+    const groups = [['google', 'Google', 'Client ID', 'Client secret', ['google_drive', 'youtube'], 'https://console.cloud.google.com/apis/credentials', ['/api/connectors/google/callback']], ['meta', 'Meta', 'App ID', 'App secret', ['instagram', 'facebook'], 'https://developers.facebook.com/apps', ['/api/connectors/oauth/instagram/callback', '/api/connectors/oauth/facebook/callback']], ['tiktok', 'TikTok', 'Client key', 'Client secret', ['tiktok'], 'https://developers.tiktok.com/apps', ['/api/connectors/oauth/tiktok/callback']], ['canva', 'Canva', 'Client ID', 'Client secret', ['canva'], 'https://www.canva.com/developers/integrations', ['/api/connectors/oauth/canva/callback']]];
+    const ready = (id) => Boolean(adminApps.keys[id]?.id && adminApps.keys[id]?.secret);
+    return json(res, 200, {
+      providers: ids.map((id) => ({ id, state: groups.some((g) => g[4].includes(id) && !ready(g[0])) ? 'needs_setup' : 'ready', logo: adminApps.logos[id] || null })),
+      groups: groups.map(([id, name, idLabel, secretLabel, providers, consoleUrl, callbacks]) => ({ id, name, idLabel, secretLabel, providers, console: consoleUrl, callbacks: callbacks.map((c) => `https://linklest.com${c}`), clientId: adminApps.keys[id]?.id || '', idSet: Boolean(adminApps.keys[id]?.id), secretSet: Boolean(adminApps.keys[id]?.secret), fromServer: false, ready: ready(id) })),
+    });
+  }
+  if (p === '/api/admin/marketing/upload' && req.method === 'POST') { for await (const _ of req) { /* drain */ } return json(res, 201, { url: '/icon-192.png', kind: 'image', posterUrl: null }); }
   if (p === '/api/admin/cockpit/overview') return json(res, 200, { days: 7, people: { visitors: 1840, guestChats: 960, signups: 212, activeUsers: 340 }, money: { revenueUsd: 1289.4, refundsUsd: 15.99, payingUsers: 41, payments: 52, activeSubscriptions: 18, creditsSold: 219000, geminiSpendUsd: 301.25, grossMargin: 0.766, paypalFeesUsd: 69.9, netRevenueUsd: 1203.51, profitUsd: 902.26, profitMargin: 0.7, mrrUsd: 449.82, aiCostPerUserUsd: 0.89 }, traffic: { visitors: 1840, newVisitors: 1510, pageviews: 3920, mobileShare: 0.71, signupRate: 0.115, referrers: [{ name: '(direct)', count: 820 }, { name: 'google.com', count: 540 }, { name: 'tiktok.com', count: 310 }], pages: [{ name: '/', count: 1210 }, { name: '/features', count: 300 }, { name: '/pricing', count: 210 }] }, series: Array.from({ length: 7 }, (_, n) => ({ day: new Date(Date.now() - (6 - n) * 864e5).toISOString().slice(0, 10), visitors: [210, 240, 260, 230, 300, 280, 320][n], signups: [20, 28, 31, 25, 40, 33, 35][n], revenueUsd: [120, 210, 160, 90, 300, 180, 229.4][n], aiCostUsd: [30, 41, 44, 38, 52, 47, 49.25][n] })), plans: [{ plan: 'lk_pro', count: 11 }, { plan: 'lk_plus', count: 5 }, { plan: 'lk_max', count: 2 }], spendByModel: [{ model: 'gemini-omni-1.1-flash', costUsd: 248.1 }, { model: 'gemini-3.8-flash', costUsd: 39.7 }, { model: 'gemini-4-argon', costUsd: 12.9 }, { model: 'gemini-3.5-flash-lite', costUsd: 0.55 }], actions: [{ action: 'chat_extras', count: 2400, credits: 0, costUsd: 0.55, margin: null, alert: false }, { action: 'chat_fast', count: 5120, credits: 6900, costUsd: 61.2, margin: 0.819, alert: false }, { action: 'chat_pro', count: 310, credits: 1240, costUsd: 19.4, margin: 0.68, alert: true }, { action: 'video', count: 96, credits: 17280, costUsd: 226.4, margin: 0.733, alert: false }], videos: { done: 96, failed: 3 }, love: { up: 410, down: 38, upRate: 0.915, reasons: [{ reason: 'reasonUnhelpful', count: 21 }, { reason: 'reasonLong', count: 12 }] }, funnel: { chatted: 1300, readLink: 820, storyboard: 390, video: 96, signups: 212, paid: 41 } });
   if (p === '/api/admin/cockpit/users') return json(res, 200, { total: 212, onPlan: 18, users: [{ id: 'u1', email: 'mohammad@example.com', plan: 'lk_pro', admin: true, createdAt: '2026-11-01T10:00:00Z', lastActive: new Date().toISOString(), messages: 420, credits: 6200, paidUsd: 49.98, aiCostUsd: 6.12, profitUsd: 41.86 }, { id: 'u2', email: 'sara@example.com', plan: 'free', admin: false, createdAt: '2026-11-28T10:00:00Z', lastActive: null, messages: 6, credits: 190, paidUsd: 0, aiCostUsd: 0.08, profitUsd: -0.08 }] });
   if (p === '/api/admin/cockpit/settings') return json(res, 200, { pricing: { chatFast: 10, chatPro: 40, linkRead: 10, freeDailyMessages: 10, guestMessages: 6, guestLinkReads: 2, image: 80, voice: 20, firstPurchaseBonus: 0, referralReward: 0 }, pricingDefaults: { chatFast: 10, chatPro: 40, linkRead: 10, freeDailyMessages: 10, guestMessages: 6, guestLinkReads: 2, image: 80, voice: 20, firstPurchaseBonus: 0, referralReward: 0 }, models: { fast: 'gemini-3.5-flash-lite', chat: 'gemini-3.8-flash', pro: 'gemini-4-argon', video: 'gemini-omni-1.1-flash', tts: 'gemini-3.8-flash-tts' }, modelOverrides: {}, modelDefaults: { fast: 'gemini-3.5-flash-lite', chat: 'gemini-3.8-flash', pro: 'gemini-4-argon', video: 'gemini-omni-1.1-flash', tts: 'gemini-3.8-flash-tts' }, flags: { aiEnabled: true, campaign: '' } });
   if (p === '/api/referral') return json(res, 200, { code: 'K7Q2M9XA', link: 'https://aiwebvideo.com/?ref=K7Q2M9XA', reward: 50, joined: 2, rewarded: 1 });
   if (p === '/api/link-preview') return json(res, 200, { host: 'allbirds.com', title: "Men's Tree Runners", image: img, kind: 'product' });
+  // A page tool starts a chat with its card already drawn; the card is then made by the usual Create call.
+  if (p === '/api/chat/start' && req.method === 'POST') {
+    if (!signedIn) return json(res, 401, { error: 'Sign in first.', code: 'UNAUTHORIZED' });
+    let body = ''; for await (const c of req) body += c;
+    const input = JSON.parse(body);
+    server.lastStart = input;
+    if ((input.tool === 'room' || input.tool === 'render') && !(input.attachments || []).length) return json(res, 400, { error: 'Add a photo first.', code: 'PHOTO_NEEDED' });
+    const card = input.tool === 'site'
+      ? { id: 'site-draft', type: 'site', mode: 'build', kind: input.kind || 'website', title: 'Lucerne Shoes', brief: input.prompt, style: input.style || '', pages: [], features: [], language: 'en', credits: prices.siteBuild, state: 'draft' }
+      : { id: 'start-card', type: 'media', kind: input.tool === 'voice' ? 'voice' : input.tool === 'room' ? 'room' : 'image', title: input.tool === 'voice' ? 'Voiceover' : input.tool === 'room' ? 'Room redesign' : input.tool === 'render' ? '3D render' : 'Image', prompt: input.prompt, format: input.format || '1:1', style: input.style || '', language: 'en', credits: input.tool === 'voice' ? prices.voice : prices.image, state: 'draft', outputs: [] };
+    const text = `${input.tool}: ${input.prompt || input.style}`;
+    // In the open chat when one is named, otherwise a new chat.
+    return json(res, 200, { chat: { id: input.chatId || '66666666-6666-4666-8666-666666666666', title: text.slice(0, 60) }, messages: [
+      { id: 'start-user', role: 'user', text, thinking: '', thinkingMs: null, cards: [], attachments: (input.attachments || []).map((file) => ({ name: file.name, type: file.type, url: '/og-image.png' })), status: 'done' },
+      { id: 'start-assistant', role: 'assistant', text: '', thinking: '', thinkingMs: null, cards: [card], attachments: [], status: 'done' },
+    ] });
+  }
+  if (p === '/api/chat/media' && req.method === 'POST') {
+    let body = ''; for await (const c of req) body += c;
+    const input = JSON.parse(body);
+    const kind = server.lastStart?.tool === 'voice' ? 'voice' : server.lastStart?.tool === 'room' ? 'room' : 'image';
+    await new Promise((r) => setTimeout(r, Number(env.DELAY || 40) * 4));
+    return json(res, 200, { card: { id: input.cardId, type: 'media', kind, title: kind === 'voice' ? 'Voiceover' : 'Image', prompt: server.lastStart?.prompt || 'x', format: server.lastStart?.format || '1:1', style: server.lastStart?.style || '', language: 'en', credits: kind === 'voice' ? prices.voice : prices.image, state: 'ready', outputs: [kind === 'voice' ? { type: 'audio', url: '/voice.m4a' } : { type: 'image', url: '/og-image.png' }] }, credits: Number(env.CREDITS || 2450) - (kind === 'voice' ? prices.voice : prices.image) });
+  }
   if (p === '/api/chat/render') { renderProgress = 10; return json(res, 200, { card: { ...cards.storyboard, state: 'rendering', progress: 10, stage: 'read', jobId: 'j1' }, credits: 650 }); }
   if (p.startsWith('/api/chat/render/')) { renderProgress = Math.min(100, renderProgress + 30); const card = { ...cards.storyboard, state: renderProgress >= 100 ? 'ready' : 'rendering', progress: renderProgress, stage: renderProgress < 30 ? 'read' : renderProgress < 50 ? 'plan' : 'render', jobId: 'j1' }; return json(res, 200, { card }); }
   if (p === '/api/chat' && req.method === 'POST') {
     let body = ''; for await (const c of req) body += c;
     const text = JSON.parse(body).text || '';
+    server.lastChat = JSON.parse(body);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const send = (e, d) => res.write(`event: ${e}\ndata: ${JSON.stringify(d)}\n\n`);
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -3,7 +3,7 @@ import { Modal } from './Modal';
 import { Mark } from './Logo';
 import { t, useT } from '../i18n';
 import { api, ApiError } from '../api';
-import { afterSignIn, closeModal, openModal, useStore } from '../store';
+import { afterSignIn, closeModal, forgetToolRun, openModal, useStore } from '../store';
 import { googleAvailable, signInWithGoogle } from '../google';
 
 function GoogleG() {
@@ -89,7 +89,7 @@ export function AuthModal() {
   };
 
   return (
-    <Modal onClose={closeModal} label={t('welcome')}>
+    <Modal onClose={() => { forgetToolRun(); closeModal(); }} label={t('welcome')}>
       <div style={{ display: 'grid', placeItems: 'center', marginTop: 6 }}><Mark size={40} tile /></div>
       {step === 'start' ? (
         <>

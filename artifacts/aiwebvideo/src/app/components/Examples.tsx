@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t, useT, type Key } from '../i18n';
 import { IconArrowRight, IconPlay } from '../icons';
-import { openPage, startWith, useStore } from '../store';
+import { openPage, openTool, startWith, useStore } from '../store';
+import type { ToolLink } from '../tools';
 import { Modal } from './Modal';
 import { useShowcase } from './Showcase';
 
@@ -34,18 +35,17 @@ const LABEL: Record<Category, Key> = {
   video: 'exVideo', website: 'exWebsite', product: 'exProduct', photo: 'exPhoto', interior: 'exInterior', architecture: 'exArchitecture', realestate: 'exRealEstate', story: 'exStory',
 };
 
-/** What "Make one like this" writes in the chat box for each kind of example. */
-export function promptFor(example: Pick<Example, 'category' | 'caption' | 'kind'>): string {
-  const like = example.caption ? ` like this: ${example.caption}.` : '.';
+/** The tool "Make one like this" opens for each kind of example, with what the example shows already filled in. */
+export function toolFor(example: Pick<Example, 'category' | 'caption' | 'kind'>): ToolLink {
+  const caption = example.caption.trim();
   switch (example.category) {
-    case 'website': return 'Make a 15-second vertical video from this website: ';
-    case 'product': return example.kind === 'video' ? 'Make a 15-second product video from this product page: ' : 'Make ad photos for this product: ';
-    case 'interior': return `Redesign my room${example.caption ? ` in this style: ${example.caption}` : ''}. I will attach a photo.`;
-    case 'architecture': return 'Turn my floor plan into a photorealistic 3D render. I will attach the plan.';
-    case 'realestate': return 'Make a 30-second listing video from this property page: ';
-    case 'story': return `Make a short video story${like}`;
-    case 'photo': return `Make an image${like}`;
-    default: return `Make a 15-second vertical video${like}`;
+    case 'website': return { tool: 'video', values: { goal: 'reel' } };
+    case 'product': return { tool: 'product', values: { output: example.kind === 'video' ? 'ad' : 'photos' } };
+    case 'interior': return { tool: 'room', values: caption ? { notes: `Like this: ${caption}` } : {} };
+    case 'architecture': return { tool: 'render' };
+    case 'realestate': return { tool: 'listing' };
+    case 'photo': return { tool: 'image', values: caption ? { prompt: caption } : {} };
+    default: return { tool: 'video', values: caption ? { details: `Like this: ${caption}` } : {} };
   }
 }
 
@@ -106,7 +106,7 @@ function ExampleView({ example, onClose }: { example: Example; onClose: () => vo
           <span className="ex-view__cat">{t(LABEL[example.category])}</span>
           <h2 className="ex-view__title">{example.caption || t(LABEL[example.category])}</h2>
           <p className="muted">{t('exMadeWith')}</p>
-          <button className="btn btn--primary btn--block" data-autofocus onClick={() => { onClose(); startWith(promptFor(example)); }}>{t('exMakeOne')} <IconArrowRight size={16} /></button>
+          <button className="btn btn--primary btn--block" data-autofocus onClick={() => { onClose(); const link = toolFor(example); openTool(link.tool, link.values); }}>{t('exMakeOne')} <IconArrowRight size={16} /></button>
           <a className="btn btn--line btn--block" href={`${example.url}${example.url.includes('?') ? '&' : '?'}download=1`} download>{t('download')}</a>
         </div>
       </div>
@@ -127,7 +127,8 @@ export function ExamplesPage() {
   const chips: Array<['all' | 'videos' | 'images' | Category, string]> = [
     ['all', t('filesAll')],
     ...(hasVideos && hasImages ? [['videos', t('exVideos')] as ['videos', string], ['images', t('exImages')] as ['images', string]] : []),
-    ...categories.map((category) => [category, t(LABEL[category])] as [Category, string]),
+    // "Video" and "Image" would repeat the two chips before them.
+    ...categories.filter((category) => !(hasVideos && hasImages && (category === 'video' || category === 'photo'))).map((category) => [category, t(LABEL[category])] as [Category, string]),
   ];
   return (
     <div className="page page--examples">

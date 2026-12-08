@@ -25,6 +25,13 @@ const L = {
     prices: 'Prices & offers', save: 'Save', saved: 'Saved', default: 'default', models: 'AI models', role: 'Role', aiOn: 'AI answers', on: 'On', off: 'Paused', classic: 'Classic admin',
     users: 'Users', productions: 'Productions', reports: 'Reports', controls: 'Providers', audit: 'Audit log', landing: 'Examples & homepage media',
     err: 'Could not save. Check the value.', none: 'No data yet',
+    tabApps: 'Connected apps',
+    appsLogos: 'App pictures', appsLogosNote: 'Upload each app’s own official logo (PNG, JPG or WebP), from that company’s brand or press page. Until you do, a letter on a colored tile stands in.',
+    appsUpload: 'Upload picture', appsReplace: 'Replace', appsRemove: 'Remove', appsOn: 'Can be connected', appsOff: 'Not switched on',
+    appsKeys: 'Switch on sign-in apps', appsKeysNote: 'Google Drive, YouTube, Instagram, Facebook, TikTok and Canva let people connect by signing in on that company’s own page. Each company first gives you two values for your app. Paste them here and the Connect button starts working, with no server change.',
+    appsStep1: '1. Create your app here:', appsStep2: '2. In that app, allow these return addresses:', appsStep3: '3. Paste the two values it gives you:',
+    appsReady: 'Ready', appsNotSet: 'Not set', appsFromServer: 'Set on the server', appsSecretSaved: 'Saved. Type a new one to replace it.', appsCopy: 'Copy', appsCopied: 'Copied',
+    appsFor: 'Switches on', appsUploadErr: 'That picture could not be uploaded. Use PNG, JPG or WebP.',
     aiBilling: 'The AI is not answering: the Gemini balance is empty.', aiBillingDo: 'Add credit in Google AI Studio (Billing), then send one message on the site to check. Visitors see “could not answer” until then.',
     aiFailing: 'The AI is failing to answer.', aiFailingDo: 'The newest answers all ended in an error. Check the server log and the AI models in Settings.', aiFailed24: 'failed answers in the last 24 hours', aiLastOk: 'Last good answer',
     k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_image: 'Image', k_voice: 'Voiceover', k_siteVideo: 'Video of a link (filmed from the real page)', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
@@ -75,7 +82,7 @@ export default function Cockpit() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [models, setModels] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
-  const [tab, setTab] = useState<'overview' | 'money' | 'visitors' | 'acquisition' | 'users' | 'settings'>('overview');
+  const [tab, setTab] = useState<'overview' | 'money' | 'visitors' | 'acquisition' | 'users' | 'apps' | 'settings'>(() => (typeof window !== 'undefined' && window.location.hash === '#connectors' ? 'apps' : 'overview'));
 
   useEffect(() => { document.title = 'Linklest · Admin'; }, []);
   useEffect(() => {
@@ -149,7 +156,7 @@ export default function Cockpit() {
         </div>
       </header>
       <nav className="cockpit__tabs">
-        {(['overview', 'money', 'visitors', 'acquisition', 'users', 'settings'] as const).map((id) => (
+        {(['overview', 'money', 'visitors', 'acquisition', 'users', 'apps', 'settings'] as const).map((id) => (
           <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{w(`tab${id[0].toUpperCase()}${id.slice(1)}` as Word)}</button>
         ))}
       </nav>
@@ -165,7 +172,7 @@ export default function Cockpit() {
         </section>
       )}
 
-      {tab !== 'settings' && tab !== 'users' && tab !== 'acquisition' && !data ? <p className="cockpit__muted">{w('loading')}</p> : null}
+      {tab !== 'settings' && tab !== 'users' && tab !== 'acquisition' && tab !== 'apps' && !data ? <p className="cockpit__muted">{w('loading')}</p> : null}
 
       {tab === 'overview' && data && (
         <>
@@ -273,6 +280,8 @@ export default function Cockpit() {
 
       {tab === 'users' && <UsersTab w={w} />}
 
+      {tab === 'apps' && <AppsTab w={w} say={setNote} />}
+
       {tab === 'settings' && settings && (
         <section className="cockpit__grid">
           <div className="cockpit__card">
@@ -307,6 +316,121 @@ export default function Cockpit() {
         </section>
       )}
     </main>
+  );
+}
+
+interface AppsData {
+  providers: Array<{ id: string; state: 'ready' | 'needs_setup'; logo: string | null }>;
+  groups: Array<{ id: string; name: string; idLabel: string; secretLabel: string; providers: string[]; console: string; callbacks: string[]; clientId: string; idSet: boolean; secretSet: boolean; fromServer: boolean; ready: boolean }>;
+}
+
+const APP_NAMES: Record<string, string> = {
+  shopify: 'Shopify', woocommerce: 'WooCommerce', zapier: 'Zapier', make: 'Make', webhook: 'Webhook', google_drive: 'Google Drive', youtube: 'YouTube',
+  instagram: 'Instagram', facebook: 'Facebook Page', tiktok: 'TikTok', canva: 'Canva',
+};
+
+/**
+ * Connected apps, owner side: the picture people see for each app, and the app keys that switch on the apps people
+ * connect by signing in. A secret is typed in once and never shown again (the server only says that one is saved).
+ */
+function AppsTab({ w, say }: { w: (key: Word) => string; say: (text: string) => void }) {
+  const [data, setData] = useState<AppsData | null>(null);
+  const [typed, setTyped] = useState<Record<string, { id?: string; secret?: string }>>({});
+  const [busy, setBusy] = useState('');
+  useEffect(() => { call<AppsData>('/connectors').then(setData).catch(() => null); }, []);
+
+  const change = async (body: unknown, key: string) => {
+    setBusy(key);
+    try {
+      setData(await call<AppsData>('/connectors', { method: 'PUT', body: JSON.stringify(body) }));
+      say(w('saved'));
+      return true;
+    } catch { say(w('err')); return false; } finally { setBusy(''); }
+  };
+  const upload = async (provider: string, file: File | undefined) => {
+    if (!file) return;
+    setBusy(provider);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const response = await fetch('/api/admin/marketing/upload', { method: 'POST', credentials: 'same-origin', body: form });
+      const result = await response.json().catch(() => ({})) as { url?: string; kind?: string };
+      if (!response.ok || !result.url || result.kind !== 'image') throw new Error('upload');
+      await change({ logos: { [provider]: result.url } }, provider);
+    } catch { say(w('appsUploadErr')); setBusy(''); }
+  };
+  const saveKeys = async (group: AppsData['groups'][number]) => {
+    const entry = typed[group.id] ?? {};
+    const keys: { id?: string; secret?: string } = {};
+    if (entry.id !== undefined) keys.id = entry.id;
+    if (entry.secret) keys.secret = entry.secret;
+    if (await change({ keys: { [group.id]: keys } }, group.id)) setTyped((current) => ({ ...current, [group.id]: {} }));
+  };
+
+  if (!data) return <p className="cockpit__muted">{w('loading')}</p>;
+  return (
+    <>
+      <section className="cockpit__card" id="connectors">
+        <h2>{w('appsLogos')}</h2>
+        <p className="cockpit__muted">{w('appsLogosNote')}</p>
+        <div className="apps-admin">
+          {data.providers.map((provider) => (
+            <div key={provider.id} className="apps-admin__row">
+              {provider.logo ? <img className="apps-admin__logo" src={provider.logo} alt="" /> : <span className="apps-admin__logo apps-admin__logo--none">{(APP_NAMES[provider.id] ?? provider.id).slice(0, 1)}</span>}
+              <span className="apps-admin__name"><strong>{APP_NAMES[provider.id] ?? provider.id}</strong><small>{provider.state === 'ready' ? w('appsOn') : w('appsOff')}</small></span>
+              <label className={`btn btn--line btn--sm ${busy === provider.id ? 'is-busy' : ''}`}>
+                {provider.logo ? w('appsReplace') : w('appsUpload')}
+                <input type="file" hidden accept="image/png,image/jpeg,image/webp" disabled={Boolean(busy)} onChange={(event) => { void upload(provider.id, event.target.files?.[0]); event.target.value = ''; }} />
+              </label>
+              {provider.logo && <button className="btn btn--ghost btn--sm" disabled={Boolean(busy)} onClick={() => void change({ logos: { [provider.id]: null } }, provider.id)}>{w('appsRemove')}</button>}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="cockpit__card">
+        <h2>{w('appsKeys')}</h2>
+        <p className="cockpit__muted">{w('appsKeysNote')}</p>
+        <div className="apps-keys">
+          {data.groups.map((group) => {
+            const entry = typed[group.id] ?? {};
+            const dirty = entry.id !== undefined || Boolean(entry.secret);
+            return (
+              <div key={group.id} className="apps-keys__group">
+                <div className="apps-keys__head">
+                  <strong>{group.name}</strong>
+                  <span className={`pill ${group.ready ? 'pill--on' : ''}`}>{group.fromServer ? w('appsFromServer') : group.ready ? w('appsReady') : w('appsNotSet')}</span>
+                </div>
+                <p className="cockpit__muted">{w('appsFor')}: {group.providers.map((id) => APP_NAMES[id] ?? id).join(', ')}</p>
+                {!group.fromServer && (
+                  <>
+                    <p className="apps-keys__step">{w('appsStep1')} <a href={group.console} target="_blank" rel="noreferrer">{group.console.replace(/^https:\/\//, '')}</a></p>
+                    <p className="apps-keys__step">{w('appsStep2')}</p>
+                    {group.callbacks.map((address) => (
+                      <div key={address} className="apps-keys__address">
+                        <code>{address}</code>
+                        <button className="btn btn--ghost btn--sm" onClick={() => { void navigator.clipboard?.writeText(address).then(() => say(w('appsCopied'))).catch(() => null); }}>{w('appsCopy')}</button>
+                      </div>
+                    ))}
+                    <p className="apps-keys__step">{w('appsStep3')}</p>
+                    <label className="apps-keys__field"><span>{group.idLabel}</span>
+                      <input className="field" dir="ltr" autoComplete="off" spellCheck={false} value={entry.id ?? group.clientId} onChange={(event) => setTyped({ ...typed, [group.id]: { ...entry, id: event.target.value } })} />
+                    </label>
+                    <label className="apps-keys__field"><span>{group.secretLabel}</span>
+                      <input className="field" dir="ltr" type="password" autoComplete="new-password" spellCheck={false} placeholder={group.secretSet ? w('appsSecretSaved') : ''} value={entry.secret ?? ''} onChange={(event) => setTyped({ ...typed, [group.id]: { ...entry, secret: event.target.value } })} />
+                    </label>
+                    <div className="apps-keys__actions">
+                      <button className="btn btn--primary btn--sm" disabled={!dirty || Boolean(busy)} onClick={() => void saveKeys(group)}>{w('save')}</button>
+                      {(group.idSet || group.secretSet) && <button className="btn btn--ghost btn--sm" disabled={Boolean(busy)} onClick={() => void change({ keys: { [group.id]: { id: '', secret: '' } } }, group.id)}>{w('appsRemove')}</button>}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </>
   );
 }
 

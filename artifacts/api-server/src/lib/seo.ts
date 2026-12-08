@@ -20,7 +20,10 @@ export interface StarterCard {
   title: string;
   from: string;
   meta: string;
+  /** What a page from before the tools wrote in the message box; kept for tabs still running that page. */
   prompt: string;
+  /** The tool this card opens in the app (artifacts/aiwebvideo/src/app/tools.ts), with these choices made. */
+  open: { tool: 'video' | 'product' | 'image' | 'room' | 'render' | 'listing' | 'site' | 'voice'; values?: Record<string, string> };
 }
 
 /** The words under the first screen of an entry page. Plain sentences, true today, no numbers that drift. */
@@ -95,7 +98,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Turn any URL into a short video in one chat: the AI reads the page, writes the hook and script, and renders a ready-to-post video.',
     h1: 'Turn any URL into a video',
     label: 'URL to video',
-    starter: { icon: 'link', title: '15-second Reel', from: 'from any web page', meta: 'Paste your link', prompt: 'Turn this page into a 15-second Reel: ' },
+    starter: { icon: 'link', title: '15-second Reel', from: 'from any web page', meta: 'Paste your link', prompt: 'Turn this page into a 15-second Reel: ', open: { tool: 'video', values: { goal: 'reel', seconds: '15' } } },
     content: {
       intro: `Paste any URL and ${BRAND.name} turns the page into a short video. The AI reads the page itself, so the hooks, script and scenes are built from the real name, offer, price and pictures it finds there.`,
       steps: [
@@ -117,7 +120,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Turn your website or app into a short promo video: the AI reads your pages, writes the script and voiceover and makes a video you can post or put on your homepage.',
     h1: 'Turn your website into a video',
     label: 'Website to video',
-    starter: { icon: 'globe', title: 'Website promo video', from: 'from your website', meta: 'Paste your link', prompt: 'Make a 30-second promo video for this website: ' },
+    starter: { icon: 'globe', title: 'Website promo video', from: 'from your website', meta: 'Paste your link', prompt: 'Make a 30-second promo video for this website: ', open: { tool: 'video', values: { goal: 'wide', seconds: '30' } } },
     content: {
       intro: `Paste your website or app address and get a short promo video for it. ${BRAND.name} reads your pages, picks what matters to a new visitor, writes the script and voiceover and makes a video for your homepage, a launch post or an ad.`,
       steps: [
@@ -139,7 +142,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Paste a product page and get a short product video ad with hooks, captions and voiceover. Built for e-commerce sellers and dropshippers.',
     h1: 'Product videos from a product link',
     label: 'Product video generator',
-    starter: { icon: 'bag', title: 'Product video ad', from: 'from your product page', meta: 'Paste your link', prompt: 'Make a 15-second product video ad from this page: ' },
+    starter: { icon: 'bag', title: 'Product video ad', from: 'from your product page', meta: 'Paste your link', prompt: 'Make a 15-second product video ad from this page: ', open: { tool: 'product', values: { output: 'ad' } } },
     content: {
       intro: 'Paste a product page and get a short product video ad built from the real product name, price and pictures. Made for e-commerce sellers and dropshippers who need a new ad for every product without filming.',
       steps: [
@@ -161,7 +164,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Paste a Shopify product page and get a short video ad with hooks, captions and voiceover, made from the real product name, price and photos.',
     h1: 'Shopify product videos from a link',
     label: 'Shopify product video',
-    starter: { icon: 'bag', title: 'Shopify video ad', from: 'from a Shopify product', meta: 'Paste your link', prompt: 'Make a 15-second video ad from this Shopify product: ' },
+    starter: { icon: 'bag', title: 'Shopify video ad', from: 'from a Shopify product', meta: 'Paste your link', prompt: 'Make a 15-second video ad from this Shopify product: ', open: { tool: 'product', values: { output: 'ad' } } },
     content: {
       intro: 'Paste a Shopify product link and get a short video ad for it, with three hooks, captions and a voiceover. Nothing to install and nothing to film: the plan is built from the product name, price and photos on your page.',
       steps: [
@@ -183,7 +186,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Make a vertical TikTok ad from any product or store link: three hooks, a 15-second storyboard and a ready-to-post video.',
     h1: 'A TikTok ad from any link',
     label: 'TikTok ad from a link',
-    starter: { icon: 'bag', title: 'TikTok ad', from: 'from your link', meta: 'Paste your link', prompt: 'Make a 15-second TikTok ad from this link: ' },
+    starter: { icon: 'bag', title: 'TikTok ad', from: 'from your link', meta: 'Paste your link', prompt: 'Make a 15-second TikTok ad from this link: ', open: { tool: 'video', values: { goal: 'tiktok', seconds: '15' } } },
     content: {
       intro: 'Paste a product or store link and get a vertical TikTok ad: three hooks from different angles, a 15-second storyboard and a ready-to-post 9:16 video with voiceover.',
       steps: [
@@ -205,7 +208,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Paste a link to a product, café, shop or article and get a vertical Instagram Reel with a hook, captions, hashtags and voiceover.',
     h1: 'An Instagram Reel from any link',
     label: 'Instagram Reel from a link',
-    starter: { icon: 'cup', title: 'Instagram Reel', from: 'from your link', meta: 'Paste your link', prompt: 'Make a 15-second Instagram Reel from this link: ' },
+    starter: { icon: 'cup', title: 'Instagram Reel', from: 'from your link', meta: 'Paste your link', prompt: 'Make a 15-second Instagram Reel from this link: ', open: { tool: 'video', values: { goal: 'reel', seconds: '15' } } },
     content: {
       intro: 'Paste a link to a product, a café, a shop or an article and get a vertical Reel made from what is on that page, with a hook, captions, hashtags and a voiceover.',
       steps: [
@@ -227,7 +230,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Paste your restaurant or café website or menu and get a short video for Reels and TikTok with a hook, captions and voiceover.',
     h1: 'Restaurant videos from a link',
     label: 'Restaurant video maker',
-    starter: { icon: 'cup', title: 'Restaurant Reel', from: 'from your menu or site', meta: 'Paste your link', prompt: 'Make a 15-second Reel for this restaurant: ' },
+    starter: { icon: 'cup', title: 'Restaurant Reel', from: 'from your menu or site', meta: 'Paste your link', prompt: 'Make a 15-second Reel for this restaurant: ', open: { tool: 'video', values: { goal: 'reel', seconds: '15' } } },
     content: {
       intro: 'Paste your restaurant or café website, or attach a photo of the menu, and get a short video for Reels and TikTok: a hook, the dishes and offers from your own page, captions and a voiceover.',
       steps: [
@@ -249,7 +252,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Paste a property listing and get a short walkthrough-style video with captions and voiceover for agents and agencies.',
     h1: 'Listing videos from a link',
     label: 'Real estate listing video',
-    starter: { icon: 'home', title: 'Listing video', from: 'from a property link', meta: 'Paste your link', prompt: 'Make a 30-second listing video from this property page: ' },
+    starter: { icon: 'home', title: 'Listing video', from: 'from a property link', meta: 'Paste your link', prompt: 'Make a 30-second listing video from this property page: ', open: { tool: 'listing', values: { output: 'walkthrough' } } },
     content: {
       intro: 'Paste a property listing and get a short walkthrough-style video with captions and voiceover, plus posts and virtual staging from the listing photos. For agents and agencies who want every listing on social the same day.',
       steps: [
@@ -271,7 +274,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Upload a room photo and ask for a new style: the AI shows redesigned images you can turn into a short video.',
     h1: 'Redesign a room from a photo',
     label: 'AI room redesign',
-    starter: { icon: 'room', title: 'Room redesign', from: 'from your room photo', meta: 'Attach a photo', prompt: 'Redesign this room in a warm, minimal style.' },
+    starter: { icon: 'room', title: 'Room redesign', from: 'from your room photo', meta: 'Attach a photo', prompt: 'Redesign this room in a warm, minimal style.', open: { tool: 'room', values: { style: 'warm' } } },
     content: {
       intro: 'Attach one photo of a room, shop, café or office and ask for a style. The walls, windows and layout stay; furniture, colors, materials and light change. Try another style or turn the result into a before-and-after video.',
       steps: [
@@ -293,7 +296,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Attach a floor plan, a hand sketch or an elevation and get a photorealistic 3D render, exterior or interior, that follows your drawing.',
     h1: 'A 3D render from a floor plan',
     label: 'Floor plan to 3D render',
-    starter: { icon: 'building', title: '3D render', from: 'from your floor plan', meta: 'Attach a plan', prompt: 'Turn my floor plan into a photorealistic 3D render. I will attach it.' },
+    starter: { icon: 'building', title: '3D render', from: 'from your floor plan', meta: 'Attach a plan', prompt: 'Turn my floor plan into a photorealistic 3D render. I will attach it.', open: { tool: 'render', values: { view: 'top' } } },
     content: {
       intro: `Attach a floor plan, a hand sketch or an elevation. ${BRAND.name} follows the drawing as the layout and renders a photorealistic 3D view, exterior or interior. Ask for another angle, other materials or a different time of day.`,
       steps: [
@@ -314,7 +317,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Paste a product link and get three ad hooks from different angles, a script that fits the seconds, captions, hashtags and a natural voiceover.',
     h1: 'Ad hooks and scripts from a link',
     label: 'Ad hook generator',
-    starter: { icon: 'voice', title: 'Hooks and script', from: 'from your product link', meta: 'Paste your link', prompt: 'Write three hooks and a 15-second script for this product: ' },
+    starter: { icon: 'voice', title: 'Hooks and script', from: 'from your product link', meta: 'Paste your link', prompt: 'Write three hooks and a 15-second script for this product: ', open: { tool: 'voice', values: { mode: 'hooks' } } },
     content: {
       intro: 'Paste a product link or describe the product and get three hooks from different angles, a script that fits the seconds, captions with hashtags and a natural voiceover in the language you write in.',
       steps: [
@@ -336,7 +339,7 @@ const ENTRY_PAGES: Record<string, EntryPage> = {
     description: 'Describe a website or app in a few words and watch it being built: design, copy, photos and code. Try it live, ask for changes, then publish or download.',
     h1: 'Describe it. Get a website.',
     label: 'AI website builder',
-    starter: { icon: 'globe', title: 'Build a website', from: 'from a few words', meta: 'Describe it', prompt: 'Build me a website for ' },
+    starter: { icon: 'globe', title: 'Build a website', from: 'from a few words', meta: 'Describe it', prompt: 'Build me a website for ', open: { tool: 'site', values: { kind: 'website' } } },
     content: {
       intro: 'Describe a website or a mobile app in a few words and watch it being built: design, copy, photos, animation and code. Try it live on computer and phone, change anything by asking, then publish it or download the code.',
       steps: [

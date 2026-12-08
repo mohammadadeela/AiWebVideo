@@ -84,7 +84,12 @@ test('connector routes: secrets stay on the server, every call is the owner\'s, 
   assert.match(routes, /seal\(secret\)/);
   assert.match(routes, /ownsAsset\(req\.user!\.id, body\.url\)/);
   assert.match(routes, /readResult\(req\.user!\.id, body\.url\)/);
-  for (const line of routes.split('\n').filter((l) => /^router\.(get|post|delete)\(/.test(l))) assert.match(line, /requireAuth/, line);
+  // One route is open on purpose: the list of apps (name, on or off, picture) that a visitor sees before signing up.
+  const open = routes.split('\n').filter((l) => /^router\.(get|post|delete)\(/.test(l) && !/requireAuth/.test(l));
+  assert.deepEqual(open, ["router.get('/connectors/catalog', async (_req, res) => {"]);
+  const catalog = routes.slice(routes.indexOf("router.get('/connectors/catalog'"), routes.indexOf("router.get('/connectors'", routes.indexOf("router.get('/connectors/catalog'") + 10));
+  assert.match(catalog, /connectorCatalog\(\)/);
+  assert.doesNotMatch(catalog, /query\(|req\.user|secret|settings/i, 'the open list reads nothing about anyone');
   assert.match(read('../src/routes/index.ts'), /linklestConnectorsRouter/);
   assert.match(read('../db/linklest.sql'), /CREATE TABLE IF NOT EXISTS connections/);
 });

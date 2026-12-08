@@ -5,6 +5,8 @@ import { query } from '../lib/pool.js';
 import { sendError } from '../lib/errors.js';
 import { acquisitionReport } from '../lib/acquisition.js';
 import { aiHealth } from '../lib/ai-health.js';
+import { KEY_GROUPS, connectorCatalog, connectorSettings, connectorSetupView, isLogoUrl, patchConnectorSettings } from '../linklest/connector-settings.js';
+import { PROVIDERS } from '../linklest/connectors.js';
 import { AI_ROLES, DEFAULT_AI_MODELS, adminModelOverrides, currentModelMap, isRetiredModel, type AiRole } from '../config/ai-models.js';
 import { DEFAULT_PRICING, WORST_CREDIT_VALUE_USD, clearPricingCache, getPricing, mergePricing, type LinklestPricing } from '../linklest/pricing.js';
 import { DEFAULT_FLAGS, mergeFlags, refreshOwnerSettings } from '../linklest/settings.js';
@@ -251,6 +253,43 @@ router.get('/settings', async (_req, res) => {
       flags,
       flagDefaults: DEFAULT_FLAGS,
     });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Connected apps: the picture of each app and the app keys that make its Connect button work. Secrets go in and
+// never come back out; the answer only says whether one is set.
+router.get('/connectors', async (_req, res) => {
+  try {
+    await refreshOwnerSettings(true);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ providers: connectorCatalog(), groups: connectorSetupView() });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+const ConnectorsPatch = z.object({
+  logos: z.record(z.string(), z.string().max(200).nullable()).optional(),
+  keys: z.record(z.string(), z.object({ id: z.string().max(200).optional(), secret: z.string().max(400).optional() })).optional(),
+});
+
+router.put('/connectors', async (req, res) => {
+  try {
+    const body = ConnectorsPatch.parse(req.body);
+    const badProvider = Object.keys(body.logos ?? {}).find((id) => !(PROVIDERS as string[]).includes(id));
+    const badGroup = Object.keys(body.keys ?? {}).find((id) => !KEY_GROUPS.some((group) => group.id === id));
+    if (badProvider || badGroup) { res.status(400).json({ error: `Unknown app: ${badProvider ?? badGroup}`, code: 'BAD_REQUEST' }); return; }
+    const badLogo = Object.values(body.logos ?? {}).find((url) => url !== null && url !== '' && !isLogoUrl(url));
+    if (badLogo) { res.status(400).json({ error: 'Upload the picture first, then save it.', code: 'BAD_REQUEST' }); return; }
+    await refreshOwnerSettings(true);
+    const next = patchConnectorSettings(connectorSettings(), body as Parameters<typeof patchConnectorSettings>[1]);
+    await query("INSERT INTO system_settings (key, value) VALUES ('connectors', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(next)]);
+    await refreshOwnerSettings(true);
+    // The log names what changed, never a key.
+    await audit(req.user!.id, 'cockpit.connectors', { logos: Object.keys(body.logos ?? {}), keys: Object.keys(body.keys ?? {}) });
+    res.json({ providers: connectorCatalog(), groups: connectorSetupView() });
   } catch (error) {
     sendError(res, error);
   }

@@ -14,7 +14,7 @@ import { IconNew, IconSidebar } from './icons';
 import { FEATURES, FOR_YOU, type Feature, type Starter } from './features';
 import { STARTER_ICONS, StarterCard } from './components/Starter';
 import { t, useT } from './i18n';
-import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
+import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, setTool, toast, toggleSidebar, useStore } from './store';
 import { completeGoogleRedirect } from './google';
 
 interface PageContent { intro: string; steps: string[]; faqs: Array<[string, string]> }
@@ -72,10 +72,11 @@ function Empty() {
       </div>
       <div className="empty__below">
         <div className="tabs" role="tablist" aria-label={t('features')}>
-          <button role="tab" aria-selected={tab === 'for-you'} className="tab" onClick={() => setTab('for-you')}>{t('forYou')}</button>
+          <button role="tab" aria-selected={tab === 'for-you'} className="tab" onClick={() => { setTab('for-you'); setTool(null); }}>{t('forYou')}</button>
           {FEATURES.map((feature) => {
             const Icon = STARTER_ICONS[feature.icon];
-            return <button key={feature.id} role="tab" aria-selected={tab === feature.id} className="tab" onClick={() => setTab(feature.id)}><Icon size={15} />{feature.name}</button>;
+            // A category shows its cards and sets the chat box to its tool; a card then makes the finer choices.
+            return <button key={feature.id} role="tab" aria-selected={tab === feature.id} className="tab" onClick={() => { setTab(feature.id); setTool(feature.tool); }}><Icon size={15} />{feature.name}</button>;
           })}
         </div>
         <div className="starters" key={tab}>

@@ -119,7 +119,9 @@ export const api = {
   site: (id: string, version?: number) => request<SiteInfo>(`/api/sites/${id}${version ? `?version=${version}` : ''}`),
   siteRestore: (id: string, version: number) => request<{ ok: boolean; version: number; preview: string }>(`/api/sites/${id}/restore`, { method: 'POST', body: JSON.stringify({ version }) }),
   sitePublish: (id: string, on: boolean) => request<{ ok: boolean; url: string | null }>(`/api/sites/${id}/publish`, { method: 'POST', body: JSON.stringify({ on }) }),
-  connectors: () => request<{ providers: Array<{ id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null }>; requested: string[] }>('/api/connectors'),
+  connectors: () => request<{ providers: Array<{ id: string; state: 'ready' | 'needs_setup' | 'needs_approval'; connected: boolean; label: string; error: string | null; logo?: string | null }>; requested: string[] }>('/api/connectors'),
+  /** Which apps can be connected today and their pictures: readable without an account. */
+  connectorCatalog: () => request<{ providers: Array<{ id: string; state: 'ready' | 'needs_setup'; logo: string | null }> }>('/api/connectors/catalog'),
   connectShopify: (shop: string, token: string) => request<{ ok: boolean; label: string }>('/api/connectors/shopify', { method: 'POST', body: JSON.stringify({ shop, token }) }),
   connectWoo: (url: string, key: string, secret: string) => request<{ ok: boolean; label: string }>('/api/connectors/woocommerce', { method: 'POST', body: JSON.stringify({ url, key, secret }) }),
   connectHook: (provider: string, url: string) => request<{ ok: boolean; label: string }>(`/api/connectors/hook/${provider}`, { method: 'POST', body: JSON.stringify({ url }) }),
@@ -162,6 +164,9 @@ export const api = {
   render: (messageId: string, cardId: string, card?: unknown) => request<{ card: ChatCard; credits: number }>('/api/chat/render', { method: 'POST', body: JSON.stringify({ messageId, cardId, card }) }),
   media: (messageId: string, cardId: string, card?: { prompt?: string; style?: string }) => request<{ card: ChatCard; credits: number }>('/api/chat/media', { method: 'POST', body: JSON.stringify({ messageId, cardId, card }) }),
   renderStatus: (messageId: string, cardId: string) => request<{ card: ChatCard; video?: ChatCard }>(`/api/chat/render/${messageId}/${cardId}`),
+  /** A page tool starts a chat with its card already drawn (no AI turn). */
+  start: (body: { tool: 'image' | 'room' | 'render' | 'voice' | 'site'; prompt: string; style: string; format?: string; kind?: 'website' | 'app'; attachments: Array<{ name: string; type: string; data: string }>; projectId?: string; chatId?: string }) =>
+    request<{ chat: { id: string; title: string }; messages: Message[] }>('/api/chat/start', { method: 'POST', body: JSON.stringify(body) }),
   linkPreview: (url: string) => request<{ host: string; title: string; image: string; kind: LinkKind }>(`/api/link-preview?url=${encodeURIComponent(url)}`),
 };
 
