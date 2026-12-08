@@ -17,6 +17,8 @@ export interface AiHealth {
   lastFailureAt: string | null;
   lastOkAt: string | null;
   consecutiveFailures: number;
+  /** What the provider said the last time an answer failed (no keys, cut short), for the owner only. */
+  lastError: string | null;
 }
 
 /** A run of this many failed answers with no success in between is shown to the owner as "failing". */
@@ -31,6 +33,7 @@ const record = {
   lastFailureAt: null as Date | null,
   lastOkAt: null as Date | null,
   lastAlertAt: 0,
+  lastError: null as string | null,
 };
 
 /**
@@ -40,6 +43,7 @@ const record = {
 export function noteAiFailure(error: unknown, now: Date = new Date()): boolean {
   record.failures += 1;
   record.lastFailureAt = now;
+  record.lastError = describeFailure(error);
   if (!record.failingSince) record.failingSince = now;
   if (!isProviderBillingUnavailable(error)) return false;
   record.billing = true;
@@ -56,6 +60,15 @@ export function noteAiSuccess(now: Date = new Date()): void {
   record.lastOkAt = now;
 }
 
+/** A failure in one line the owner can act on: the status and the provider's words, with anything key-like removed. */
+export function describeFailure(error: unknown): string {
+  const item = error as { status?: unknown; code?: unknown; message?: unknown } | null;
+  const status = item && (typeof item.status === 'number' || typeof item.status === 'string') ? `${item.status} ` : '';
+  const code = item && typeof item.code === 'string' ? `${item.code} ` : '';
+  const message = item && typeof item.message === 'string' ? item.message : String(error ?? 'unknown error');
+  return `${status}${code}${message}`.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[key]').replace(/key=[^&\s"']+/gi, 'key=[key]').replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
 export function aiHealth(): AiHealth {
   return {
     state: record.billing ? 'billing' : record.failures >= FAILING_AFTER ? 'failing' : 'ok',
@@ -63,6 +76,7 @@ export function aiHealth(): AiHealth {
     lastFailureAt: record.lastFailureAt?.toISOString() ?? null,
     lastOkAt: record.lastOkAt?.toISOString() ?? null,
     consecutiveFailures: record.failures,
+    lastError: record.failures > 0 ? record.lastError : null,
   };
 }
 
@@ -74,4 +88,5 @@ export function resetAiHealth(): void {
   record.lastFailureAt = null;
   record.lastOkAt = null;
   record.lastAlertAt = 0;
+  record.lastError = null;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark } from './Logo';
 import { Menu, MenuItem, useMenu } from './Menu';
-import { IconFolder, IconGallery, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconSparkle, IconTag } from '../icons';
+import { IconFolder, IconGallery, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconLayers } from '../icons';
 import { t, useT } from '../i18n';
 import { api, type ChatSummary } from '../api';
 import { deleteChat, loadChats, loadProjects, newChat, openChat, openModal, openPage, openProject, pinChat, renameChat, shareChat, toast, toggleSidebar, useStore } from '../store';
@@ -168,8 +168,7 @@ export function Sidebar() {
           <button className="nav-item" aria-current={page === 'examples' ? 'page' : undefined} onClick={() => openPage('examples')}><IconGallery size={18} />{t('examples')}</button>
           <button className="nav-item" aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => openPage('projects')}><IconFolder size={18} />{t('projects')}</button>
           <button className="nav-item" aria-current={page === 'connectors' ? 'page' : undefined} onClick={() => openPage('connectors')}><IconPlug size={18} />{t('connectors')}</button>
-          <button className="nav-item" aria-current={page === 'features' ? 'page' : undefined} onClick={() => openPage('features')}><IconSparkle size={18} />{t('features')}</button>
-          <button className="nav-item" aria-current={page === 'pricing' ? 'page' : undefined} onClick={() => openPage('pricing')}><IconTag size={18} />{t('pricing')}</button>
+          <button className="nav-item" aria-current={page === 'features' ? 'page' : undefined} onClick={() => openPage('features')}><IconLayers size={18} />{t('features')}</button>
         </div>
         {projects.length > 0 && (
           <section className="sidebar__projects">

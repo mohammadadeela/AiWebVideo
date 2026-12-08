@@ -135,6 +135,8 @@ router.get('/overview', async (req, res) => {
       failed24h: num(answers.failed),
       lastFailedAt: lastFailed?.toISOString() ?? live.lastFailureAt,
       lastOkAt: lastOk?.toISOString() ?? live.lastOkAt,
+      /** The provider's own words for the last failed answer (owner only), so the cause is not a guess. */
+      lastError: live.lastError,
     };
     res.setHeader('Cache-Control', 'no-store');
     res.json({

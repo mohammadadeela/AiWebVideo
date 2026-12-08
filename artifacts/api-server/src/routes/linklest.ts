@@ -28,6 +28,7 @@ import {
 import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
 import { planStart } from '../linklest/start.js';
+import { accountNote, accountView, clearMemories, listMemories, memoryEnabled, removeMemory, setMemoryEnabled } from '../linklest/memory.js';
 import renderRouter from './linklest-render.js';
 import { compactHistory } from '../linklest/history.js';
 import { refreshOwnerSettings } from '../linklest/settings.js';
@@ -374,7 +375,11 @@ router.post('/chat', tryAuth, async (req, res) => {
     const projectId = chat.project_id ?? null;
     const project = projectId && owner.userId ? await ownedProject(owner.userId, projectId) : null;
     const note = projectNote(project);
-    const userParts: Part[] = [{ text: `${state}${note ? `\n${note}` : ''}\n\n${text || '(see attached files)'}` }];
+    // What the assistant knows about this account (memory, projects, connected apps, recent work): read by the
+    // account's own id, put in front of this message only, never stored in the chat and never sent for a visitor.
+    const about = owner.userId ? accountNote(await accountView(owner.userId)) : '';
+    const userSaid = [...previous.filter((message) => message.role === 'user').map((message) => message.text), text].join('\n').slice(-6000);
+    const userParts: Part[] = [{ text: `${state}${note ? `\n${note}` : ''}${about ? `\n${about}` : ''}\n\n${text || '(see attached files)'}` }];
     for (const file of attachments) userParts.push({ inlineData: { mimeType: file.type, data: file.data } });
     const storedUser: Content = { role: 'user', parts: [{ text: text || '(see attached files)' }, ...attachments.map((file) => ({ text: `[attached ${file.type.startsWith('image/') ? 'image' : 'file'}: ${file.name}]` }))] };
     await updateUserMessageHistory(userMessage.id, [storedUser]);
@@ -400,6 +405,7 @@ router.post('/chat', tryAuth, async (req, res) => {
           userId: owner.userId,
           plan: req.user?.plan ?? 'free',
           pricing,
+          userSaid,
           hasPhotos: attachments.some((file) => file.type.startsWith('image/')) || (await chatPhotos(chat.id, 1)).length > 0,
           chatSites: async () => (await query<{ id: string; title: string; kind: string }>('SELECT id, title, kind FROM sites WHERE chat_id = $1 ORDER BY updated_at DESC LIMIT 5', [chat.id]).catch(() => ({ rows: [] as Array<{ id: string; title: string; kind: string }> }))).rows,
           allowLinkRead: async () => {
@@ -553,7 +559,7 @@ router.post('/chat/start', requireAuth, async (req, res) => {
     // In the open chat when there is one (and it is theirs), otherwise a new chat.
     const open = body.chatId ? await getChat(owner, body.chatId) : null;
     if (body.chatId && !open) throw new AppError('That chat was not found.', 404, 'NOT_FOUND');
-    let chat = open ?? await createChat(owner, plan.text.slice(0, 60));
+    let chat = open ?? await createChat(owner, (plan.card.title || plan.text).slice(0, 60));
     if (!open && body.projectId && (await ownedProject(userId, body.projectId))) {
       await query('UPDATE chats SET project_id = $2 WHERE id = $1 AND user_id = $3', [chat.id, body.projectId, userId]);
       chat = { ...chat, project_id: body.projectId };
@@ -574,6 +580,39 @@ router.post('/chat/start', requireAuth, async (req, res) => {
   } catch (error) {
     sendError(res, error);
   }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Memory: the person sees every note the assistant keeps about them, deletes one, clears all, or turns it off.
+// Always the signed-in account's own notes (linklest/memory.ts).
+
+router.get('/memory', requireAuth, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ enabled: await memoryEnabled(req.user!.id), notes: await listMemories(req.user!.id) });
+  } catch (error) { sendError(res, error); }
+});
+
+router.put('/memory', requireAuth, async (req, res) => {
+  try {
+    const body = z.object({ enabled: z.boolean() }).parse(req.body);
+    await setMemoryEnabled(req.user!.id, body.enabled);
+    res.json({ enabled: body.enabled, notes: await listMemories(req.user!.id) });
+  } catch (error) { sendError(res, error); }
+});
+
+router.delete('/memory/:id', requireAuth, async (req, res) => {
+  try {
+    await removeMemory(req.user!.id, String(req.params.id));
+    res.json({ enabled: await memoryEnabled(req.user!.id), notes: await listMemories(req.user!.id) });
+  } catch (error) { sendError(res, error); }
+});
+
+router.delete('/memory', requireAuth, async (req, res) => {
+  try {
+    await clearMemories(req.user!.id);
+    res.json({ enabled: await memoryEnabled(req.user!.id), notes: [] });
+  } catch (error) { sendError(res, error); }
 });
 
 async function storeAttachments(chatId: string, files: Array<z.infer<typeof Attachment>>): Promise<StoredAttachment[]> {

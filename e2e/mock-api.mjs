@@ -80,6 +80,7 @@ function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'appl
 const SITE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lucerne Shoes</title><style>body{margin:0;font-family:Georgia,serif;background:#f6f1e7;color:#2f3a22}header{display:flex;justify-content:space-between;padding:22px 48px;font:600 15px system-ui}h1{font-size:64px;line-height:1;margin:80px 48px 16px;letter-spacing:-.03em}p{margin:0 48px;font:18px/1.6 system-ui;max-width:520px;color:#5a6450}a.cta{display:inline-block;margin:28px 48px;padding:14px 26px;border-radius:999px;background:#2f3a22;color:#f6f1e7;font:600 15px system-ui;text-decoration:none}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:40px 48px}.grid div{aspect-ratio:4/5;border-radius:18px;background:linear-gradient(135deg,#d9cdb4,#b8a988)}</style></head><body><header><span>LUCERNE</span><span>Shop · About · Cart (0)</span></header><h1>Walk in quiet luxury.</h1><p>Handmade leather shoes from our Jerusalem boutique. Free delivery over 300 ₪.</p><a class="cta" href="#">Shop new arrivals</a><div class="grid"><div></div><div></div><div></div></div></body></html>';
 const connected = new Set(env.CONNECTED ? String(env.CONNECTED).split(',') : []);
 const adminApps = { logos: {}, keys: {} };
+const memory = { enabled: true, notes: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', note: 'Shop: Lucerne Boutique, sells sneakers in Jerusalem', createdAt: new Date().toISOString() }, { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', note: 'Likes short vertical videos with a warm voice', createdAt: new Date().toISOString() }] };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -139,6 +140,11 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/chats') return json(res, 200, { chats });
   if (p.startsWith('/api/chats/')) return json(res, 200, { chat: { id: p.split('/')[3], title: 'Sneaker TikTok ad', pinned: false, shareId: null }, messages: thread });
   if (p === '/api/health') return json(res, 200, { commit: 'abc1234', builtAt: '' });
+  if (p === '/api/memory' || p.startsWith('/api/memory/')) {
+    if (req.method === 'PUT') { let body = ''; for await (const c of req) body += c; memory.enabled = JSON.parse(body).enabled; }
+    if (req.method === 'DELETE') memory.notes = p === '/api/memory' ? [] : memory.notes.filter((item) => item.id !== p.split('/')[3]);
+    return json(res, 200, memory);
+  }
   if (p === '/api/plans') {
     const pro = Boolean(env.PRO);
     const plan = (id, name, tagline, price, credits, popular, points) => ({ id, name, tagline, price, credits, popular, usageVsFree: Math.round(credits / 250), current: pro && id === 'lk_plus', available: !pro || id !== 'lk_plus', points });

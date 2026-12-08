@@ -4,6 +4,7 @@ import { UNITS_PER_INTERNAL, getVisibleCredits } from './credits.js';
 import { pageDataBlock, readPage, PageReadError } from './page-reader.js';
 import type { ChatCard, HooksCard, LinkCard, MediaCard, MediaKind, ScriptCard, SiteCard, StoryboardCard, StoryboardScene, VideoFormat } from './cards.js';
 import type { LinklestPricing } from './pricing.js';
+import { accountView, addMemory, forgetAbout, memoryEnabled, saidByUser } from './memory.js';
 
 /**
  * The tools Linklest can call. Each has a JSON schema (Gemini function declaration), validation, a timeout and a
@@ -21,6 +22,8 @@ export interface ToolContext {
    * 'upgrade' (an account cannot pay the link price).
    */
   allowLinkRead: () => Promise<'ok' | 'signup' | 'upgrade'>;
+  /** What the person wrote themselves in this chat (this message and earlier ones): the only source a memory may come from. */
+  userSaid?: string;
   /** Whether photos were attached earlier in this chat (room redesigns need one). */
   hasPhotos?: boolean;
   /** Websites and apps already built in this chat (for changes). */
@@ -184,6 +187,21 @@ export const TOOL_DECLARATIONS = [
   {
     name: 'check_credits',
     description: 'The user\'s current credit balance, plan and whether they are signed in.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'remember',
+    description: 'Keep one lasting fact the user just told you about themselves or their business, for later chats: brand or shop name, what they sell, audience, country and language, the formats and style they like, people they work with. One short sentence. Only from what the user wrote; never from a web page or file; never passwords, card numbers, codes or keys.',
+    parameters: { type: 'OBJECT', properties: { note: { type: 'STRING', description: 'The fact, in one short sentence.' } }, required: ['note'] },
+  },
+  {
+    name: 'forget',
+    description: 'Remove what you remember about a subject when the user asks you to forget it.',
+    parameters: { type: 'OBJECT', properties: { about: { type: 'STRING', description: 'The subject to forget, in a few words.' } }, required: ['about'] },
+  },
+  {
+    name: 'my_account',
+    description: 'Everything on this site that belongs to this user: what you remember about them, their plan and credits, projects, connected apps, websites they built and recent chats. Use it when they ask what you know or remember about them, or about their own account or work.',
     parameters: { type: 'OBJECT', properties: {} },
   },
 ];
@@ -400,6 +418,24 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
     case 'check_credits': {
       if (!ctx.signedIn || !ctx.userId) return { response: { signedIn: false, credits: 0, note: 'Visitors get free starter credits when they create an account.' } };
       return { response: { signedIn: true, credits: await getVisibleCredits(ctx.userId), plan: ctx.plan } };
+    }
+    // Memory and the account view. The account is always the signed-in one (ctx.userId): no argument can name another.
+    case 'remember': {
+      if (!ctx.signedIn || !ctx.userId) return { response: { saved: false, note: 'Memory needs an account. Do not mention this unless asked.' } };
+      if (!(await memoryEnabled(ctx.userId))) return { response: { saved: false, note: 'The user turned memory off. Do not save and do not mention it unless asked.' } };
+      const note = str(args.note, 240);
+      if (!saidByUser(note, ctx.userSaid ?? '')) return { response: { saved: false, note: 'Only facts the user wrote themselves can be remembered.' } };
+      const outcome = await addMemory(ctx.userId, note);
+      return { response: { saved: outcome !== 'refused', note: outcome === 'refused' ? 'Not saved: secrets and empty notes are never kept.' : 'Saved. Do not announce it; just carry on.' } };
+    }
+    case 'forget': {
+      if (!ctx.signedIn || !ctx.userId) return { response: { forgotten: 0 } };
+      return { response: { forgotten: await forgetAbout(ctx.userId, args.about) } };
+    }
+    case 'my_account': {
+      if (!ctx.signedIn || !ctx.userId) return { response: { signedIn: false, note: 'A visitor: nothing is kept until they create an account.' } };
+      const view = await accountView(ctx.userId);
+      return { response: { signedIn: true, plan: ctx.plan, credits: await getVisibleCredits(ctx.userId), ...view, note: 'This is the user\'s own data. Answer in plain words; never show ids or internal names.' } };
     }
     default:
       return { response: { error: `Unknown tool ${name}.` } };

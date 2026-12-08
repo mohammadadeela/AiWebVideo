@@ -31,6 +31,9 @@ export interface Me {
   prices: Prices;
 }
 
+/** What the assistant keeps about this account between chats (Settings, Memory). */
+export interface MemoryState { enabled: boolean; notes: Array<{ id: string; note: string; createdAt: string }> }
+
 /** The catalog (from the products PayPal charges): prices include the payment fee. */
 export interface CatalogPlan { id: string; name: string; tagline: string; price: number; credits: number; popular: boolean; usageVsFree: number; current: boolean; available: boolean; points: string[] }
 export interface CatalogTopup { id: string; price: number; credits: number }
@@ -106,6 +109,10 @@ export const api = {
   updateChat: (id: string, patch: { title?: string; pinned?: boolean }) => request(`/api/chats/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteChat: (id: string) => request(`/api/chats/${id}`, { method: 'DELETE' }),
   plans: () => request<Catalog>('/api/plans'),
+  memory: () => request<MemoryState>('/api/memory'),
+  setMemory: (enabled: boolean) => request<MemoryState>('/api/memory', { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  forgetMemory: (id: string) => request<MemoryState>(`/api/memory/${id}`, { method: 'DELETE' }),
+  clearMemory: () => request<MemoryState>('/api/memory', { method: 'DELETE' }),
   projects: () => request<{ projects: Array<{ id: string; name: string; instructions: string; updatedAt: string; chats: number }> }>('/api/projects'),
   createProject: (name: string, instructions: string) => request<{ project: { id: string; name: string; instructions: string; updatedAt: string; chats: number } }>('/api/projects', { method: 'POST', body: JSON.stringify({ name, instructions }) }),
   project: (id: string) => request<{ project: { id: string; name: string; instructions: string; updatedAt: string }; chats: ChatSummary[] }>(`/api/projects/${id}`),

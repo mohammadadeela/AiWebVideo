@@ -35,7 +35,7 @@ const L = {
     appsReady: 'Ready', appsNotSet: 'Not set', appsFromServer: 'Set on the server', appsSecretSaved: 'Saved. Type a new one to replace it.', appsCopy: 'Copy', appsCopied: 'Copied',
     appsFor: 'Switches on', appsUploadErr: 'That picture could not be uploaded. Use PNG, JPG or WebP.',
     aiBilling: 'The AI is not answering: the Gemini balance is empty.', aiBillingDo: 'Add credit in Google AI Studio (Billing), then send one message on the site to check. Visitors see “could not answer” until then.',
-    aiFailing: 'The AI is failing to answer.', aiFailingDo: 'The newest answers all ended in an error. Check the server log and the AI models in Settings.', aiFailed24: 'failed answers in the last 24 hours', aiLastOk: 'Last good answer',
+    aiFailing: 'The AI is failing to answer.', aiFailingDo: 'The newest answers all ended in an error. Check the server log and the AI models in Settings.', aiFailed24: 'failed answers in the last 24 hours', aiLastError: 'What the AI provider said', aiLastOk: 'Last good answer',
     k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_image: 'Image', k_voice: 'Voiceover', k_siteVideo: 'Video of a link (filmed from the real page)', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
     a_chat_fast: 'Fast messages', a_chat_pro: 'Pro messages', a_chat_extras: 'Titles & suggestions', a_video: 'Videos',
   },
@@ -45,7 +45,7 @@ type Word = keyof typeof L.en;
 interface Overview {
   days: number;
   /** Are answers working right now (absent on an older server). */
-  health?: { state: 'ok' | 'failing' | 'billing'; answers24h: number; failed24h: number; lastFailedAt: string | null; lastOkAt: string | null };
+  health?: { state: 'ok' | 'failing' | 'billing'; answers24h: number; failed24h: number; lastFailedAt: string | null; lastOkAt: string | null; lastError?: string | null };
   people: { visitors: number; guestChats: number; signups: number; activeUsers: number };
   money: { revenueUsd: number; refundsUsd: number; payingUsers: number; payments: number; activeSubscriptions: number; creditsSold: number; geminiSpendUsd: number; grossMargin: number | null; paypalFeesUsd: number; netRevenueUsd: number; profitUsd: number; profitMargin: number | null; mrrUsd: number; aiCostPerUserUsd: number | null };
   traffic: { visitors: number; newVisitors: number; pageviews: number; mobileShare: number | null; signupRate: number | null; referrers: Array<{ name: string; count: number }>; pages: Array<{ name: string; count: number }> };
@@ -168,6 +168,7 @@ export default function Cockpit() {
           <strong>{w(data.health.state === 'billing' ? 'aiBilling' : 'aiFailing')}</strong>
           <span>{w(data.health.state === 'billing' ? 'aiBillingDo' : 'aiFailingDo')}</span>
           <span className="cockpit__alert-facts">
+            {data.health.lastError ? <><b>{w('aiLastError')}:</b> <code>{data.health.lastError}</code><br /></> : null}
             {data.health.failed24h} / {data.health.answers24h} {w('aiFailed24')}
             {data.health.lastOkAt ? ` · ${w('aiLastOk')}: ${new Date(data.health.lastOkAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
           </span>

@@ -271,6 +271,15 @@ img, video { display: block; max-width: 100%; }
 .send:disabled { background: var(--surface-2); color: var(--ink-3); cursor: default; }
 .send--stop { background: var(--surface-2); color: var(--ink); }
 .send--stop:hover:not(:disabled) { background: var(--line-strong); }
+/* Settings, Memory: what the assistant keeps about this account. */
+.memory { display: flex; flex-direction: column; gap: 12px; }
+.memory__switch input { width: 40px; height: 22px; accent-color: #8fbf12; cursor: pointer; }
+.memory__empty { margin: 0; padding: 14px; border-radius: 12px; background: var(--surface); color: var(--ink-2); font-size: 14px; }
+.memory__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.memory__list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; line-height: 1.45; }
+.memory__list li span { min-width: 0; overflow-wrap: anywhere; }
+.memory__list .link { flex: none; color: var(--ink-3); font-size: 13px; }
+@media (max-width: 520px) { .topbar__pricing { display: none; } }
 /* Credits running low, said above the chat box before anything fails. */
 .creditsbar { max-width: var(--thread-w); margin: 0 auto 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 8px 8px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--accent-soft); font-size: 13.5px; color: var(--ink); animation: rise var(--mid) var(--ease); }
 .creditsbar--out { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); background: color-mix(in srgb, var(--danger) 6%, var(--bg)); }

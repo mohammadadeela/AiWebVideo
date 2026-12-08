@@ -14,7 +14,7 @@ import { IconNew, IconSidebar } from './icons';
 import { FEATURES, FOR_YOU, type Feature, type Starter } from './features';
 import { STARTER_ICONS, StarterCard } from './components/Starter';
 import { t, useT } from './i18n';
-import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, setTool, toast, toggleSidebar, useStore } from './store';
+import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, openPage, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, setTool, toast, toggleSidebar, useStore } from './store';
 import { completeGoogleRedirect } from './google';
 
 interface PageContent { intro: string; steps: string[]; faqs: Array<[string, string]> }
@@ -148,6 +148,7 @@ function Topbar() {
       <span className="topbar__spacer" />
       {me && !me.user && (
         <div className="topbar__actions">
+          <button className="btn btn--ghost topbar__pricing" onClick={() => openPage('pricing')}>{t('pricing')}</button>
           <button className="btn btn--ghost" onClick={() => openModal({ type: 'auth', reason: 'login' })}>{t('login')}</button>
           <button className="btn btn--primary" onClick={() => openModal({ type: 'auth', reason: 'signup' })}>{t('signup')}</button>
         </div>

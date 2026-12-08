@@ -3,7 +3,7 @@ import { Modal } from './Modal';
 import { Mark } from './Logo';
 import { IconBolt, IconCheck, IconLock, IconRetry } from '../icons';
 import { t, useT } from '../i18n';
-import { api, type Catalog } from '../api';
+import { api, type Catalog, type MemoryState } from '../api';
 import { checkout, closeModal, loadChats, loadMe, logout, newChat, openModal, openPage, toast, useStore } from '../store';
 import { legalDocs } from '../../../../api-server/src/linklest/legal';
 import { BRAND } from '../../lib/brand';
@@ -365,7 +365,7 @@ export function BillingPanel() {
 /* ------------------------------------------------------------------------------------------------------------ */
 /* Settings: language, version, sign out. (One light theme: there is nothing to choose.)                          */
 
-type SettingsTab = 'general' | 'account' | 'usage' | 'billing' | 'data';
+type SettingsTab = 'general' | 'account' | 'memory' | 'usage' | 'billing' | 'data';
 
 function UsagePanel() {
   useT();
@@ -412,6 +412,39 @@ function UsagePanel() {
   );
 }
 
+/** Memory: every note the assistant keeps about this account, with a switch, a Forget on each and Forget everything. */
+function MemoryPanel() {
+  useT();
+  const [state, setState] = useState<MemoryState | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.memory().then(setState).catch(() => setState({ enabled: true, notes: [] })); }, []);
+  const run = async (call: () => Promise<MemoryState>) => {
+    setBusy(true);
+    try { setState(await call()); } catch { toast(t('errGeneric')); }
+    setBusy(false);
+  };
+  return (
+    <div className="memory">
+      <p className="muted small">{t('memoryIntro')}</p>
+      <label className="settings-row memory__switch">
+        <span>{t('memoryOn')}</span>
+        <input type="checkbox" role="switch" checked={state?.enabled ?? true} disabled={!state || busy} onChange={(event) => void run(() => api.setMemory(event.target.checked))} />
+      </label>
+      {state && state.notes.length === 0 && <p className="memory__empty">{t('memoryEmpty')}</p>}
+      <ul className="memory__list">
+        {(state?.notes ?? []).map((item) => (
+          <li key={item.id}>
+            <span dir="auto">{item.note}</span>
+            <button className="link" disabled={busy} onClick={() => void run(() => api.forgetMemory(item.id))}>{t('memoryForget')}</button>
+          </li>
+        ))}
+      </ul>
+      {state && state.notes.length > 0 && <button className="btn btn--line btn--sm" disabled={busy} onClick={() => void run(() => api.clearMemory())}>{t('memoryClear')}</button>}
+      <p className="muted small">{t('memoryNever')}</p>
+    </div>
+  );
+}
+
 function DataPanel() {
   useT();
   const [confirm, setConfirm] = useState(false);
@@ -449,7 +482,7 @@ export function SettingsModal({ tab: initial = 'general' }: { tab?: SettingsTab 
   const [version, setVersion] = useState('');
   useEffect(() => { api.health().then((h) => setVersion(h.commit)).catch(() => setVersion('')); }, []);
   const tabs: Array<[SettingsTab, string]> = me?.user
-    ? [['general', t('general')], ['account', t('account')], ['usage', t('usage')], ['billing', t('billing')], ['data', t('dataControls')]]
+    ? [['general', t('general')], ['account', t('account')], ['memory', t('memory')], ['usage', t('usage')], ['billing', t('billing')], ['data', t('dataControls')]]
     : [['general', t('general')]];
   return (
     <Modal onClose={closeModal} wide label={t('settings')}>
@@ -494,6 +527,7 @@ export function SettingsModal({ tab: initial = 'general' }: { tab?: SettingsTab 
           )}
           {tab === 'usage' && <UsagePanel />}
           {tab === 'billing' && <BillingPanel />}
+          {tab === 'memory' && <MemoryPanel />}
           {tab === 'data' && <DataPanel />}
         </div>
       </div>

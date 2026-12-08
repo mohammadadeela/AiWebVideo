@@ -252,3 +252,14 @@ CREATE TABLE IF NOT EXISTS site_versions (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (site_id, version)
 );
+
+-- Memory: lasting facts each person told the assistant (their brand, shop, audience, the formats they like), so the
+-- next chat starts where the last one ended. One row per note, always read and written by the account's own id.
+CREATE TABLE IF NOT EXISTS user_memories (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  note        TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS user_memories_user ON user_memories (user_id, created_at DESC);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE;

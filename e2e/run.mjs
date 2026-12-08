@@ -308,7 +308,7 @@ test('tools: picking Image, Video or Website sets the chat box itself; no window
   const { page, errors } = await open(await site({ signedIn: true }));
   // The sidebar does not repeat the tools: they are picked in the box.
   for (const label of ['Create image', 'Create video', 'Build a website']) assert.equal(await page.locator(`.nav-item:has-text("${label}")`).count(), 0, `${label} is not in the sidebar`);
-  assert.deepEqual((await page.locator('.sidebar__nav .nav-item').allInnerTexts()).map((text) => text.trim()).filter(Boolean), ['New chat', 'Examples', 'Projects', 'Connectors', 'Features', 'Pricing']);
+  assert.deepEqual((await page.locator('.sidebar__nav .nav-item').allInnerTexts()).map((text) => text.trim()).filter(Boolean), ['New chat', 'Examples', 'Projects', 'Connectors', 'Features']);
   // Image: the chat box becomes the image tool, with its choices as small menus and its price on the button.
   await pickTool(page, 'Image');
   await page.waitForSelector('.composer--tool[data-tool=image]');
@@ -501,6 +501,27 @@ test('websites: a plan with its price, a live build you can watch, then preview,
   await page.waitForSelector('.site--building iframe[srcdoc]');
   await page.waitForSelector('.site-ready', { timeout: 8000 });
   assert.deepEqual(errors, []);
+});
+
+test('memory: the person sees what is kept about them, forgets one note or all, and can turn it off', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }));
+  await page.locator('.account').click();
+  await page.locator('.menu__item:has-text("Settings")').click();
+  await page.locator('.settings__tab:has-text("Memory")').click();
+  await page.waitForSelector('.memory__list li');
+  assert.equal(await page.locator('.memory__list li').count(), 2);
+  assert.match(await page.locator('.memory').innerText(), /Only you and your own chats can see it[\s\S]*Lucerne Boutique[\s\S]*Passwords, card numbers and codes are never kept/);
+  await page.locator('.memory__list li:has-text("vertical videos") .link').click();
+  await page.waitForFunction(() => document.querySelectorAll('.memory__list li').length === 1);
+  await page.locator('.memory__switch input').click();
+  await page.waitForFunction(() => document.querySelector('.memory__switch input')?.checked === false);
+  await page.locator('.memory .btn:has-text("Forget everything")').click();
+  await page.waitForSelector('.memory__empty');
+  assert.deepEqual(errors, []);
+  // A visitor finds the prices from the top bar (the sidebar no longer lists Pricing).
+  const visitor = await open(await site());
+  await visitor.page.locator('.topbar__pricing').click();
+  await visitor.page.waitForSelector('.page--pricing');
 });
 
 test('signing in closes the window at once and removes the sign-up card', async () => {
