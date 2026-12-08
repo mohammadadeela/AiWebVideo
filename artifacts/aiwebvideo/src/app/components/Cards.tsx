@@ -34,6 +34,49 @@ function LinkView({ card }: { card: LinkCard }) {
   );
 }
 
+/**
+ * A place read from a map link: its real street photos, large, with what can be made from them one press away.
+ * The photos are other people's (Street View or Mapillary volunteers), so their source and date always show.
+ */
+function PlaceView({ card, readOnly }: { card: LinkCard; readOnly: boolean }) {
+  useT();
+  const photos = card.images;
+  const ask = (key: Key) => void send(t(key, { name: card.title }));
+  return (
+    <div className="card place">
+      <div className="place__head">
+        <div style={{ minWidth: 0 }}>
+          <div className="link-card__host">{t('placeLabel')}</div>
+          <div className="link-card__title" dir="auto">{card.title}</div>
+        </div>
+        <a className="btn btn--ghost place__map" href={card.url} target="_blank" rel="noopener noreferrer nofollow">{t('placeOpen')}<IconExternal size={13} /></a>
+      </div>
+      {photos.length > 0 ? (
+        <div className={`place__photos place__photos--${Math.min(3, photos.length)}`}>
+          {photos.slice(0, 3).map((src, index) => (
+            <a key={src} href={src} target="_blank" rel="noopener noreferrer" aria-label={t('placePhoto', { n: index + 1 })}><Picture url={src} alt={t('placePhoto', { n: index + 1 })} /></a>
+          ))}
+        </div>
+      ) : null}
+      <div className="place__credit" dir="auto">{photos.length > 0 ? card.description : t('placeNoPhoto')}</div>
+      {!readOnly && (
+        <div className="card__foot">
+          {photos.length > 0 ? (
+            <>
+              <button className="btn btn--primary" onClick={() => ask('placeFront')}>{t('placeFrontBtn')}</button>
+              <button className="btn btn--line" onClick={() => ask('placeVideo')}>{t('placeVideoBtn')}</button>
+              <button className="btn btn--line" onClick={() => ask('placePost')}>{t('placePostBtn')}</button>
+              <button className="btn btn--ghost" onClick={() => askForPhotos()}>{t('placeOwn')}</button>
+            </>
+          ) : (
+            <button className="btn btn--primary" onClick={() => askForPhotos()}>{t('photosAdd')}</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HooksView({ card, readOnly }: { card: HooksCard; readOnly: boolean }) {
   useT();
   return (
@@ -331,7 +374,7 @@ function NoticeView({ card }: { card: NoticeCard }) {
 
 export function Card({ card, messageId, readOnly = false }: { card: ChatCard; messageId: string; readOnly?: boolean }) {
   switch (card.type) {
-    case 'link': return <LinkView card={card} />;
+    case 'link': return card.host === 'maps' ? <PlaceView card={card} readOnly={readOnly} /> : <LinkView card={card} />;
     case 'hooks': return <HooksView card={card} readOnly={readOnly} />;
     case 'script': return <ScriptView card={card} />;
     case 'storyboard': return <StoryboardView card={card} messageId={messageId} readOnly={readOnly} />;

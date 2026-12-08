@@ -2,8 +2,8 @@
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false, logos = false, guestLeft = 10 }) {
-const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '', LOGOS: logos ? '1' : '', GUEST_LEFT: String(guestLeft) };
+export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false, logos = false, guestLeft = 10, noPhotos = false }) {
+const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '', LOGOS: logos ? '1' : '', GUEST_LEFT: String(guestLeft), NO_PHOTOS: noPhotos ? '1' : '' };
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, siteBuild: 800, siteEdit: 500, linkVideo: 250, linkVideoBy: { 8: 250, 15: 250, 30: 250, 60: 500, 90: 750 }, video: { 8: 1100, 15: 1800, 30: 3300 } };
 const now = Date.now();
@@ -224,6 +224,23 @@ const server = http.createServer(async (req, res) => {
     const delay = Number(env.DELAY || 120);
     send('chat', { chatId: '55555555-5555-4555-8555-555555555555', title: text.slice(0, 40), userMessageId: 'u-new', messageId: 'a-new', isNew: true });
     if (env.MODE === 'limit') { send('card', { id: 'n1', type: 'notice', kind: 'signup', code: 'guest_messages' }); send('done', { messageId: 'a-new', status: 'done' }); return res.end(); }
+    // A map link: the place is found and its street photos come back in a card of their own.
+    if (/google\.com\/maps/.test(text)) {
+      send('status_step', { id: 'p1', text: 'place:find', done: false }); await wait(delay);
+      send('status_step', { id: 'p1', text: 'place:Lucerne Boutique, Ramallah', done: true });
+      send('card', { id: 'pl1', type: 'link', url: 'https://www.google.com/maps?q=Lucerne+Boutique', host: 'maps', siteName: 'Map', price: '', title: 'Lucerne Boutique, Ramallah', description: env.NO_PHOTOS ? 'No street photo was found for this place.' : '3 street photos of this place (Mapillary, photo by someone, June 2021).', images: env.NO_PHOTOS ? [] : [img, img + '#2', img + '#3'] });
+      send('text_delta', { text: 'Found the shop and three street photos of it.' });
+      send('done', { messageId: 'a-new', status: 'done' });
+      return res.end();
+    }
+    // A shop that refuses to be read: the photos are asked for.
+    if (/closed-shop\.example/.test(text)) {
+      send('status_step', { id: 'u1', text: 'unreadable:closed-shop.example', done: true });
+      send('card', { id: 'n2', type: 'notice', kind: 'photos', code: 'need_photos' });
+      send('text_delta', { text: 'That shop does not let its pages be read. Add the product photos and I will carry on.' });
+      send('done', { messageId: 'a-new', status: 'done' });
+      return res.end();
+    }
     for (const piece of ['The user wants a TikTok ad for a sneaker product page. ', 'First I should read the page to get the product name, price and photos. ', 'Then propose hooks from different angles.']) { send('thinking_delta', { text: piece }); await wait(delay * 3); }
     send('thinking_done', { ms: 3200 });
     send('status_step', { id: 's1', text: 'read:allbirds.com', done: false }); await wait(delay * 4);

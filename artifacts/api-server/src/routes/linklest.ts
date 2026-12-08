@@ -1,3 +1,4 @@
+import { signAssetTree } from '../lib/asset-access.js';
 import { Router, type Request, type Response } from 'express';
 import { readGithubRepo, readZip } from '../linklest/code-reader.js';
 import { saveCodeRead } from '../linklest/code-store.js';
@@ -442,7 +443,8 @@ router.post('/chat', tryAuth, async (req, res) => {
           thinkingDone: (ms) => send?.('thinking_done', { ms }),
           text: (delta) => { streamedText += delta; send?.('text_delta', { text: delta }); },
           status: (id, line, done) => send?.('status_step', { id, text: line, done }),
-          card: (card) => send?.('card', card),
+          // A card can carry our own stored pictures (the street photos of a place): they open only through a signed link.
+          card: (card) => send?.('card', signAssetTree(card)),
           notice: (code) => send?.('status_step', { id: code, text: code, done: true }),
         },
       });

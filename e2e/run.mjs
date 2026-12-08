@@ -592,6 +592,44 @@ test('a visitor can talk without an account: few messages left are announced, an
   assert.deepEqual(visit.errors, []);
 });
 
+test('a map link becomes a place with its street photos and what to make from them; a shop that cannot be read asks for photos', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }));
+  await page.locator('.composer textarea').fill('https://www.google.com/maps?q=W644+PG6+Lucerne+Boutique,+Ramallah');
+  await page.locator('.composer textarea').press('Enter');
+  await page.waitForSelector('.place');
+  assert.equal(await page.locator('.place .link-card__title').innerText(), 'Lucerne Boutique, Ramallah');
+  assert.equal(await page.locator('.place__photos img').count(), 3);
+  assert.match(await page.locator('.place__credit').innerText(), /Mapillary, photo by someone, June 2021/, 'whose photo it is and how old always shows');
+  assert.match(await page.locator('.step').first().innerText(), /Found Lucerne Boutique, Ramallah/);
+  // The first photo is the large one; none is squeezed or cut off the card.
+  const sizes = await page.locator('.place__photos a').evaluateAll((items) => items.map((item) => { const box = item.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height)]; }));
+  assert.ok(sizes[0][0] > sizes[1][0] * 1.5 && sizes.every(([w, h]) => w > 100 && h > 80), JSON.stringify(sizes));
+  await page.waitForSelector('.place .card__foot .btn--primary');
+  await page.locator('.place .card__foot .btn--primary').click();
+  await page.waitForFunction(() => document.querySelectorAll('.msg--user').length === 2);
+  assert.match(lastServer.lastChat.text, /^Redesign the front of Lucerne Boutique, Ramallah from the street photo/);
+
+  // No street photo: nothing is invented, the person's own photo is asked for with one button that opens the picker.
+  const bare = await open(await site({ signedIn: true, noPhotos: true }));
+  await bare.page.locator('.composer textarea').fill('https://www.google.com/maps?q=Somewhere+far');
+  await bare.page.locator('.composer textarea').press('Enter');
+  await bare.page.waitForSelector('.place .card__foot .btn--primary');
+  assert.equal(await bare.page.locator('.place__photos').count(), 0);
+  assert.match(await bare.page.locator('.place__credit').innerText(), /No street photo exists for this place yet/);
+  const [picker] = await Promise.all([bare.page.waitForEvent('filechooser'), bare.page.locator('.place .card__foot .btn--primary').click()]);
+  assert.ok(picker);
+
+  const shop = await open(await site({ signedIn: true }));
+  await shop.page.locator('.composer textarea').fill('make an ad for https://closed-shop.example/item/9');
+  await shop.page.locator('.composer textarea').press('Enter');
+  await shop.page.waitForSelector('.notice .btn--primary');
+  assert.match(await shop.page.locator('.notice').innerText(), /does not let its pages be read[\s\S]*Add photos/);
+  assert.match(await shop.page.locator('.step--warn').innerText(), /closed-shop\.example/);
+  const [chooser] = await Promise.all([shop.page.waitForEvent('filechooser'), shop.page.locator('.notice .btn--primary').click()]);
+  assert.ok(chooser);
+  assert.deepEqual([...errors, ...bare.errors, ...shop.errors], []);
+});
+
 test('signing in closes the window at once and removes the sign-up card', async () => {
   const { page } = await open(await site());
   await page.getByRole('button', { name: 'Log in' }).click();

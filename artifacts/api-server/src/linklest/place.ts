@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { BRAND } from '../lib/brand.js';
 import { saveImageFile } from '../lib/capture.js';
-import { fetchPhotoForDesign, findNearbyPhotos, mapillaryEnabled } from '../lib/mapillary.js';
+import { fetchPanorama, fetchPhotoForDesign, findNearbyPanoramas, findNearbyPhotos, mapillaryEnabled, type NearbyPhoto } from '../lib/mapillary.js';
+import { panoramaView, yawTo } from '../lib/panorama.js';
 import { isGoogleMapsUrl } from '../lib/maps-url.js';
 import { isAppleMapsUrl, isOpenStreetMapUrl, resolveMapsInput, type MapsDeps } from '../lib/maps-resolve.js';
 import { defaultMapsDeps } from '../lib/maps-resolve-deps.js';
@@ -16,8 +17,9 @@ import { fetchStreetViewSet } from '../lib/street-view.js';
  * Finding the point costs nothing: most shared links carry either coordinates or a "plus code" (W644+PG6 Ramallah),
  * which is pure arithmetic once the town is known, and the town is looked up in OpenStreetMap's free search.
  * Street photos come from Google Street View when the owner has set a Maps key, otherwise from Mapillary (free,
- * photos by volunteers, always credited). Nothing is invented: no photo near the place means none is offered and
- * the person is asked for their own.
+ * photos by volunteers, always credited). Where a street was only filmed with 360° cameras, a normal photo looking
+ * straight at the place is cut out of the 360° one (lib/panorama.ts): our own street view, at no cost. Nothing is
+ * invented: no photo near the place means none is offered and the person is asked for their own.
  */
 
 /** A link to a place on a map (not any Google page: a search or a document is read as a page like any other). */
@@ -142,7 +144,8 @@ export interface PlaceDeps {
 }
 
 async function streetPhotos(point: { latitude: number; longitude: number }): Promise<PlacePhoto[]> {
-  const folder = `place-${randomUUID().slice(0, 12)}`;
+  // Stored like every other picture of the product: in a folder of its own, reachable only through a signed link.
+  const folder = randomUUID();
   const photos: PlacePhoto[] = [];
   if (siteImageryEnabled()) {
     const set = await fetchStreetViewSet(point).catch(() => null);
@@ -152,12 +155,28 @@ async function streetPhotos(point: { latitude: number; longitude: number }): Pro
     if (photos.length) return photos;
   }
   if (!mapillaryEnabled()) return [];
-  const near = await findNearbyPhotos(point).catch(() => []);
-  // The ones that look at the place first, then the nearest: up to three.
-  const chosen = [...near].sort((a, b) => Number(b.facesPlot) - Number(a.facesPlot) || a.distanceM - b.distanceM).slice(0, 3);
-  for (const [index, item] of chosen.entries()) {
+  const near: NearbyPhoto[] = await findNearbyPhotos(point).catch(() => []);
+  // Ordinary photos that look at the place come first, nearest first.
+  const facing = near.filter((item) => item.facesPlot).sort((a, b) => a.distanceM - b.distanceM).slice(0, 3);
+  for (const item of facing) {
     const picture = await fetchPhotoForDesign(item.id).catch(() => null);
-    if (picture) photos.push({ url: await saveImageFile(folder, `street-${index + 1}.jpg`, picture.buffer), source: 'Mapillary', credit: picture.credit, dateLabel: picture.dateLabel });
+    if (picture) photos.push({ url: await saveImageFile(folder, `street-${photos.length + 1}.jpg`, picture.buffer), source: 'Mapillary', credit: picture.credit, dateLabel: picture.dateLabel });
+  }
+  // Then views cut out of 360° photos, each turned to look straight at the place and a little up, to take in the front.
+  if (photos.length < 2) {
+    for (const item of await findNearbyPanoramas(point).catch(() => [])) {
+      if (photos.length >= 3) break;
+      const whole = await fetchPanorama(item.id).catch(() => null);
+      const view = whole ? await panoramaView(whole.buffer, { yaw: yawTo(item.bearing, item.heading), pitch: item.distanceM < 14 ? 10 : 6, hFov: item.distanceM < 14 ? 100 : 90 }) : null;
+      if (whole && view) photos.push({ url: await saveImageFile(folder, `street-${photos.length + 1}.jpg`, view), source: 'Mapillary', credit: whole.credit, dateLabel: whole.dateLabel });
+    }
+  }
+  // Last, any ordinary photo taken nearby, even one that looks along the street.
+  if (!photos.length) {
+    for (const item of [...near].sort((a, b) => a.distanceM - b.distanceM).slice(0, 2)) {
+      const picture = await fetchPhotoForDesign(item.id).catch(() => null);
+      if (picture) photos.push({ url: await saveImageFile(folder, `street-${photos.length + 1}.jpg`, picture.buffer), source: 'Mapillary', credit: picture.credit, dateLabel: picture.dateLabel });
+    }
   }
   return photos;
 }

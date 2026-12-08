@@ -150,3 +150,92 @@ export async function fetchPhotoForDesign(id: string, options: Options = {}): Pr
     return null;
   }
 }
+
+// ---- 360° photos ------------------------------------------------------------------------------------------------------
+// Many streets are covered only by 360° cameras. A 360° photo is not a picture anyone can use as it is, but it holds every
+// direction, so a normal photo looking at the plot can be cut out of it (lib/panorama.ts): the same thing a street-view
+// service does, from free photos.
+
+export interface NearbyPanorama {
+  id: string;
+  /** Metres from the camera to the plot. */
+  distanceM: number;
+  /** Where the middle of the 360° photo looks (compass degrees). */
+  heading: number;
+  /** The compass direction from the camera to the plot: where the cut-out view must look. */
+  bearing: number;
+  at: { latitude: number; longitude: number };
+  capturedMs: number | null;
+}
+
+/** The 360° photos worth cutting a view from: close enough to see the front, not on top of it, from different spots. */
+export function rankPanoramas(raw: unknown, plot: { latitude: number; longitude: number }, now = Date.now(), most = 3): NearbyPanorama[] {
+  const list = (raw as { data?: unknown })?.data;
+  if (!Array.isArray(list)) return [];
+  const scored: Array<{ item: NearbyPanorama; score: number }> = [];
+  for (const entry of list as RawImage[]) {
+    const id = String(entry?.id ?? '');
+    const coordinates = (entry.computed_geometry?.coordinates ?? entry.geometry?.coordinates) as unknown;
+    if (!isMapillaryId(id) || entry.is_pano !== true || !Array.isArray(coordinates) || coordinates.length < 2) continue;
+    const [lng, lat] = coordinates as [unknown, unknown];
+    const headingRaw = typeof entry.computed_compass_angle === 'number' ? entry.computed_compass_angle : typeof entry.compass_angle === 'number' ? entry.compass_angle : null;
+    if (typeof lat !== 'number' || typeof lng !== 'number' || headingRaw === null) continue;
+    const at = { latitude: lat, longitude: lng };
+    const distanceM = distanceMetres(at, plot);
+    if (distanceM < 5 || distanceM > SEARCH_RADIUS_M) continue;
+    const capturedMs = typeof entry.captured_at === 'number' ? entry.captured_at : null;
+    const ageYears = capturedMs ? Math.max(0, (now - capturedMs) / (365.25 * 86_400_000)) : 8;
+    // Best from across the street (about 12 to 30 m): the whole front fits and is still large.
+    const reach = distanceM < 12 ? 0.6 + 0.4 * (distanceM - 5) / 7 : distanceM <= 30 ? 1 : Math.max(0, 1 - (distanceM - 30) / 60);
+    const score = 70 * reach + Math.max(0, 20 - ageYears * 3) + (typeof entry.computed_compass_angle === 'number' ? 10 : 0);
+    scored.push({ item: { id, distanceM: Number(distanceM.toFixed(1)), heading: normalizeHeading(headingRaw), bearing: normalizeHeading(bearingDegrees(at, plot)), at, capturedMs }, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const kept: NearbyPanorama[] = [];
+  for (const { item } of scored) {
+    // A second view is only worth having from another spot (a different angle on the front).
+    if (kept.some((other) => distanceMetres(other.at, item.at) < 9)) continue;
+    kept.push(item);
+    if (kept.length >= most) break;
+  }
+  return kept;
+}
+
+export async function findNearbyPanoramas(plot: { latitude: number; longitude: number }, options: Options = {}): Promise<NearbyPanorama[]> {
+  const env = options.env ?? process.env;
+  if (!mapillaryEnabled(env)) return [];
+  const fetcher = options.fetcher ?? fetch;
+  const url = `${GRAPH}/images?fields=id,captured_at,compass_angle,computed_compass_angle,computed_geometry,geometry,is_pano&bbox=${searchBox(plot).join(',')}&limit=100&access_token=${encodeURIComponent(env.MAPILLARY_ACCESS_TOKEN!.trim())}`;
+  try {
+    const response = await fetcher(url, { signal: AbortSignal.timeout(9_000) });
+    if (!response.ok) return [];
+    return rankPanoramas(await response.json(), plot, options.now);
+  } catch {
+    return [];
+  }
+}
+
+/** A whole 360° photo at its full size (a cut-out view needs every pixel it can get), downloaded by the server. */
+export async function fetchPanorama(id: string, options: Options = {}): Promise<DesignPhoto | null> {
+  const env = options.env ?? process.env;
+  if (!mapillaryEnabled(env) || !isMapillaryId(id)) return null;
+  const fetcher = options.fetcher ?? fetch;
+  try {
+    const meta = await fetcher(`${GRAPH}/${id}?fields=thumb_original_url,thumb_2048_url,creator,captured_at&access_token=${encodeURIComponent(env.MAPILLARY_ACCESS_TOKEN!.trim())}`, { signal: AbortSignal.timeout(9_000) });
+    if (!meta.ok) return null;
+    const data = (await meta.json()) as { thumb_original_url?: unknown; thumb_2048_url?: unknown; creator?: unknown; captured_at?: unknown };
+    const month = typeof data.captured_at === 'number' ? new Date(data.captured_at).toISOString().slice(0, 7) : null;
+    for (const link of [httpsUrl(data.thumb_original_url), httpsUrl(data.thumb_2048_url)]) {
+      if (!link) continue;
+      const safe = await validateUrl(link);
+      const picture = await fetcher(safe, { signal: AbortSignal.timeout(25_000) }).catch(() => null);
+      if (!picture?.ok || !(picture.headers.get('content-type') ?? '').startsWith('image/')) continue;
+      const buffer = Buffer.from(await picture.arrayBuffer());
+      if (buffer.length < 20_000 || buffer.length > 40 * 1024 * 1024) continue;
+      return { buffer, credit: cleanCredit(data.creator), dateLabel: dateLabelOf(month) };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { rankPanoramas } from '../src/lib/mapillary.js';
+import { jpegSize, panoramaView, viewSize, yawTo } from '../src/lib/panorama.js';
 import { decodePlusCode, isMapLink, readPlace, recoverPlusCode, splitPlusCode } from '../src/linklest/place.js';
 
 const near = (a: number, b: number, by = 0.0005) => Math.abs(a - b) <= by;
@@ -65,5 +68,58 @@ test('the chat is told the truth about a place: real photos to work from, or a r
   assert.match(render, /card\.kind === 'room' && !own\) continue;/, 'a new front is only ever drawn over a real stored photo of the place');
   const place = readFileSync(new URL('../src/linklest/place.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
   assert.match(place, /nominatim\.openstreetmap\.org/);
+  assert.match(place, /const folder = randomUUID\(\);/, 'the stored-picture address only accepts such a folder');
+  const chat = readFileSync(new URL('../src/routes/linklest.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
+  assert.match(chat, /send\?\.\('card', signAssetTree\(card\)\)/, 'the street photos open as soon as the card arrives');
   assert.match(place, /lastSearch \+ 1100/, 'one request a second at most, as the free search asks');
+});
+
+test('a street filmed only in 360° still gives a photo: the nearest cameras are chosen and turned to face the place', () => {
+  const plot = { latitude: 31.90679, longitude: 35.20627 };
+  const north = (metres: number) => plot.latitude + metres / 111_320;
+  const east = (metres: number) => plot.longitude + metres / (111_320 * Math.cos((plot.latitude * Math.PI) / 180));
+  const now = Date.UTC(2026, 11, 1);
+  const pano = (id: string, n: number, e: number, heading: number | null, year = 2021, more: object = {}) => ({ id, is_pano: true, computed_compass_angle: heading ?? undefined, captured_at: Date.UTC(year, 5, 1), computed_geometry: { coordinates: [east(e), north(n)] }, ...more });
+  const picked = rankPanoramas({ data: [
+    pano('1000001', -20, 0, 90),                 // 20 m south of the place, driving east
+    pano('1000002', -21, 3, 90),                 // the next frame of the same drive: the same angle, not worth a second view
+    pano('1000003', 0, 2, 0),                    // on top of the place: too close to see it
+    pano('1000004', -60, 40, 45, 2020),          // far down the street
+    pano('1000005', 18, -14, 200),               // from the other side
+    pano('1000006', -15, 0, null),               // no compass: it cannot be aimed
+    { id: '1000007', is_pano: false, computed_compass_angle: 0, computed_geometry: { coordinates: [east(0), north(-18)] } },
+    pano('1000008', -300, 0, 0),                 // another street
+  ] }, plot, now);
+  assert.deepEqual(picked.map((item) => item.id), ['1000001', '1000005', '1000004']);
+  const first = picked[0];
+  assert.ok(Math.abs(first.distanceM - 20) < 0.5 && Math.abs(first.bearing - 0) < 1, JSON.stringify(first));
+  // The camera drives east (its photo's middle looks east); the place is to the north: a quarter turn to the left.
+  assert.equal(Math.round(yawTo(first.bearing, first.heading)), -90);
+  assert.equal(yawTo(10, 350), 20);
+  assert.equal(yawTo(350, 10), -20);
+  assert.equal(yawTo(180, 0), -180);
+  // The view is never drawn larger than the 360° photo can fill.
+  assert.deepEqual(viewSize(5760), { width: 1600, height: 1200 });
+  assert.deepEqual(viewSize(2048), { width: 800, height: 600 });
+  assert.deepEqual(viewSize(4096), { width: 1184, height: 888 });
+});
+
+test('the view cut out of a 360° photo looks where it is told (checked on a painted test photo)', async (t) => {
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) return t.skip('the video tool is not installed here');
+  // A grey 360° photo with a red stripe a quarter turn to the right of its middle and a blue one a quarter turn to the left.
+  const painted = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=2000x1000,drawbox=x=1450:y=0:w=100:h=1000:c=red:t=fill,drawbox=x=450:y=0:w=100:h=1000:c=blue:t=fill', '-frames:v', '1', '-q:v', '2', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], { maxBuffer: 20 * 1024 * 1024 }).stdout;
+  assert.deepEqual(jpegSize(painted), { width: 2000, height: 1000 });
+  const middle = (jpeg: Buffer) => [...spawnSync('ffmpeg', ['-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-i', 'pipe:0', '-vf', 'crop=40:40:iw/2-20:ih/2-20,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { input: jpeg }).stdout];
+  const right = await panoramaView(painted, { yaw: 90 });
+  const left = await panoramaView(painted, { yaw: -90, pitch: 6 });
+  assert.ok(right && left);
+  assert.deepEqual(jpegSize(right!), { width: 800, height: 600 });
+  const [r, , b] = middle(right!);
+  assert.ok(r > 200 && b < 60, `red is in the middle of the view to the right: ${middle(right!)}`);
+  const [r2, , b2] = middle(left!);
+  assert.ok(b2 > 200 && r2 < 60, `blue is in the middle of the view to the left: ${middle(left!)}`);
+  // An ordinary photo is not a 360° photo: nothing is cut from it.
+  const ordinary = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=1600x1200', '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], { maxBuffer: 20 * 1024 * 1024 }).stdout;
+  assert.equal(await panoramaView(ordinary, { yaw: 0 }), null);
+  assert.equal(await panoramaView(Buffer.from('not a picture'), { yaw: 0 }), null);
 });
