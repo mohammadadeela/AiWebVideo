@@ -66,7 +66,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   .look-pop .fcard { border-radius: 30px; background: #fff !important; color: #111; box-shadow: 9px 10px 0 var(--ink) !important; }
   .look-pop.dark .fcard, .look-pop.dark .chip { box-shadow: 9px 10px 0 rgba(0,0,0,.55) !important; }
   .look-night .win { border-radius: 12px; }
-  .look-night .title, .look-night .name { text-shadow: 0 0 46px var(--accent); }
+  .look-night .title, .look-night .name { text-shadow: 0 0 28px var(--accent); }
   .look-night .tag { letter-spacing: 0.3em; }
   .look-night .chip { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--accent), 0 0 30px -6px var(--accent) !important; }
   .look-night .fcard { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--accent), 0 0 50px -18px var(--accent) !important; }
@@ -185,12 +185,18 @@ export const SCENE_PAGE = String.raw`<!doctype html>
     // A dark room with a lit floor: a glowing grid runs toward the viewer under a horizon of light.
     softGlows(world.glows);
     var floor = el("div", "abs", bg), cell = V ? 150 : 130, horizon = H * (V ? 0.66 : 0.6);
-    floor.style.left = (-W) + "px"; floor.style.top = horizon + "px"; floor.style.width = (W * 3) + "px"; floor.style.height = (H * 1.4) + "px";
+    floor.style.left = (-W) + "px"; floor.style.top = horizon + "px"; floor.style.width = (W * 3) + "px"; floor.style.height = (H * 1.4 + cell) + "px";
     floor.style.backgroundImage = "linear-gradient(" + rgba(world.accent, 0.5) + " 2px, transparent 2px), linear-gradient(90deg," + rgba(world.accent, 0.5) + " 2px, transparent 2px)";
     floor.style.backgroundSize = cell + "px " + cell + "px";
-    floor.style.transformOrigin = "50% 0"; floor.style.transform = "perspective(" + Math.round(H * 0.55) + "px) rotateX(66deg)";
-    floor.style.webkitMaskImage = "linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,.9) 26%, rgba(0,0,0,.9) 100%)"; floor.style.maskImage = floor.style.webkitMaskImage;
-    hook(function (t) { floor.style.backgroundPosition = "0px " + ((t * 70 + phase * 30) % cell).toFixed(2) + "px"; });
+    floor.style.transformOrigin = "50% 0";
+    // The floor is one painted sheet that slides (a transform, not a repaint), and it fades into the horizon under a
+    // plain gradient instead of a mask: the same picture at about two thirds of the drawing time.
+    floor.style.willChange = "transform";
+    var tilt = "perspective(" + Math.round(H * 0.55) + "px) rotateX(66deg)";
+    hook(function (t) { floor.style.transform = tilt + " translate3d(0," + (((t * 70 + phase * 30) % cell) - cell).toFixed(2) + "px,0)"; });
+    var haze = el("div", "abs", bg);
+    haze.style.left = "0"; haze.style.top = (horizon - 2) + "px"; haze.style.width = W + "px"; haze.style.height = Math.round(H * 0.16) + "px";
+    haze.style.background = "linear-gradient(to bottom," + world.to + " 0%," + rgba(world.to, 0) + " 100%)";
     var glowLine = line(0, horizon - 2, W, 3, rgba(world.accent, 0.9));
     glowLine.style.boxShadow = "0 0 90px 26px " + rgba(world.accent, 0.4);
     hook(function (t) { glowLine.style.opacity = (0.78 + Math.sin(t * 1.3 + phase) * 0.14).toFixed(3); });

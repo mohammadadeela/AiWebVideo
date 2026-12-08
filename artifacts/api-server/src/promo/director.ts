@@ -53,12 +53,14 @@ export function chooseLook(plan: Pick<Plan, 'look' | 'look2'>, site: SiteCapture
 /** How the narrator is asked to speak, by tone. */
 export function toneStyle(tone: Tone | undefined): string {
   switch (tone) {
-    case 'lively': return 'bright, energetic and quick, smiling, like a creator talking to camera; short natural pauses';
-    case 'friendly': return 'warm, friendly and conversational, like a helpful person explaining to a friend; relaxed pace';
-    case 'premium': return 'low, calm and assured luxury brand voice; slow, with deliberate pauses';
-    case 'bold': return 'confident, punchy and direct, strong emphasis on key words; medium-fast pace';
-    case 'calm': return 'calm, clear and unhurried documentary voice; even pace, natural pauses';
-    default: return 'premium, confident brand voiceover: warm, clear, moderate unhurried pace, natural pauses';
+    // The character of the voice changes, its speed does not: the film's length is counted in words (wordBudget),
+    // and a voice told to be slow made a 30-second film run 43 (live, 8 Dec 2026).
+    case 'lively': return 'bright and energetic, smiling, like a creator talking to camera; steady natural pace';
+    case 'friendly': return 'warm, friendly and conversational, like a helpful person explaining to a friend; steady natural pace';
+    case 'premium': return 'low, assured luxury brand voice, understated; steady natural pace';
+    case 'bold': return 'confident, punchy and direct, strong emphasis on key words; steady natural pace';
+    case 'calm': return 'calm, clear documentary voice; steady natural pace';
+    default: return 'premium, confident brand voiceover: warm and clear; steady natural pace';
   }
 }
 

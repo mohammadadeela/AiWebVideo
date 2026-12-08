@@ -330,6 +330,7 @@ test('a film has an art direction that fits the site and the person, and two fil
   // The narrator is directed by the tone the script was written in.
   assert.equal(new Set(TONES.map((tone) => toneStyle(tone))).size, TONES.length);
   assert.match(toneStyle('lively'), /energetic/);
+  for (const tone of TONES) assert.doesNotMatch(toneStyle(tone), /\b(slow|unhurried|quick|fast|relaxed pace)\b/, `${tone}: the voice's character changes, its speed does not`);
   assert.match(toneStyle(undefined), /brand voiceover/);
   // A look travels on the card only for a filmed video, and only a known one.
   assert.equal(normalizeStoryboard({ title: 'Promo', sourceUrl: 'a.com', look: 'editorial' }).look, 'editorial');

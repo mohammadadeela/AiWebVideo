@@ -105,6 +105,11 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
           const again = `${prompt}\n\nYour last script had ${have} spoken words. It must have about ${want}. Write it again in full for the same pages, with one more sentence in each scene about something else that is visible on that page.`;
           const second = await options.write(again).then((answer) => parsePlan(answer, site, target, features)).catch(() => null);
           if (second && wordsIn(second) > have && wordsIn(second) <= want * 1.15) plan = second;
+        } else if (have > want * 1.14) {
+          // And the other way: a script well over the count makes the film run long. It is cut once, by the writer.
+          const again = `${prompt}\n\nYour last script had ${have} spoken words. It must have about ${want}, no more. Write it again in full for the same pages, shorter: keep in each scene only its one or two most important sentences.`;
+          const second = await options.write(again).then((answer) => parsePlan(answer, site, target, features)).catch(() => null);
+          if (second && wordsIn(second) < have && wordsIn(second) >= want * 0.8) plan = { ...second, look: second.look ?? plan.look, look2: second.look2 ?? plan.look2, tone: second.tone ?? plan.tone };
         }
       }
     } catch { warnings.push('The writer did not answer: the script was made from the page headings.'); }
