@@ -107,12 +107,8 @@ export function expiryText(value: string): string {
   return month && year ? `${month}/${year}` : value;
 }
 
-function dark(): boolean {
-  return document.documentElement.getAttribute('data-theme') === 'dark';
-}
-
 function fieldStyle() {
-  const ink = dark() ? '#f2f2f2' : '#0d0d0d';
+  const ink = '#0d0d0d';
   return {
     input: { color: ink, background: 'transparent', border: '0', 'box-shadow': 'none', 'font-size': '16px', 'font-family': 'Inter, system-ui, sans-serif', padding: '0 14px', height: '48px', outline: 'none' },
     ':focus': { color: ink, border: '0', 'box-shadow': 'none', outline: 'none' },
@@ -124,7 +120,6 @@ function fieldStyle() {
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'ALREADY_SUBSCRIBED') return t('payAlreadySubscribed');
-    if (error.code === 'PLAN_REQUIRED') return t('payPlanRequired');
     if (error.code === 'RATE_LIMITED') return t('payTooMany');
     if (error.code === 'CARD_PAYMENT_FAILED') return t('payCardDeclined');
     if (error.code === 'PAYMENT_METHOD_NOT_FOUND') return t('payCardGone');
@@ -275,7 +270,7 @@ export function CheckoutModal({ product }: { product: string }) {
             const ready = await client.isReadyToPay(base);
             if (ready.result && googleBox.current && !cancelled) {
               const button = client.createButton({
-                buttonType: 'pay', buttonColor: dark() ? 'white' : 'black', buttonRadius: 12, buttonSizeMode: 'fill', allowedPaymentMethods: googleConfig.allowedPaymentMethods,
+                buttonType: 'pay', buttonColor: 'black', buttonRadius: 12, buttonSizeMode: 'fill', allowedPaymentMethods: googleConfig.allowedPaymentMethods,
                 onClick: () => {
                   setError('');
                   void client.loadPaymentData({

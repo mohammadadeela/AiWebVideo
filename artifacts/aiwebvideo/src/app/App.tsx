@@ -8,7 +8,7 @@ import { ConnectorsPage, FeaturesPage, HelpPage, PricingPage, ProjectPage, Proje
 import { ExamplesPage } from './components/Examples';
 import { ConnectModal, ProductsModal } from './components/Connect';
 import { FilesModal } from './components/Files';
-import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal, applyTheme, readTheme } from './components/Dialogs';
+import { BillingModal, InviteModal, LegalModal, SettingsModal, ThanksModal, UpgradeModal } from './components/Dialogs';
 import { Mark } from './components/Logo';
 import { IconNew, IconSidebar } from './icons';
 import { FEATURES, FOR_YOU, type Feature, type Starter } from './features';
@@ -197,7 +197,6 @@ export function App() {
             : page === 'project' && projectId ? <ProjectPage key={projectId} id={projectId} /> : null;
 
   useEffect(() => {
-    applyTheme(readTheme());
     const boot = async () => {
       const ref = new URLSearchParams(window.location.search).get('ref');
       if (ref) {

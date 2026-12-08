@@ -473,7 +473,7 @@ export function catalog(current: { plan: string; autoRenew: boolean; periodEnd: 
   return {
     plans,
     topups,
-    /** Top-ups are for members (someone on a plan). */
+    /** On a plan now. Extra credits can be bought either way; the page leads with them for members and with plans for everyone else. */
     member: Boolean(current),
     currentPlan: current && currentProduct ? {
       id: current.plan,

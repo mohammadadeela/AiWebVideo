@@ -76,7 +76,7 @@ test('the plans window shows exactly what PayPal charges (fee included) and the 
   assert.ok(legacy.plans.every((plan) => plan.available), 'an earlier plan can move to any of today\'s plans');
 });
 
-test('upgrades only go up; top-ups need a plan; the old plan stops renewing after an upgrade', async () => {
+test('upgrades only go up; extra credits need an account, not a plan; the old plan stops renewing after an upgrade', async () => {
   const { isUpgrade } = await import('../src/routes/paypal.js');
   assert.equal(isUpgrade('lk_plus', 'lk_pro'), true);
   assert.equal(isUpgrade('lk_pro', 'lk_plus'), false);
@@ -84,11 +84,13 @@ test('upgrades only go up; top-ups need a plan; the old plan stops renewing afte
   assert.equal(isUpgrade('creator', 'lk_plus'), true);
   const source = await readFile(path.resolve(process.cwd(), 'src/routes/paypal.ts'), 'utf8');
   assert.match(source, /await assertCanSubscribe\(req\.user!\.id, plan\)/);
-  assert.match(source, /await assertCanTopUp\(req\.user!\.id\)/);
+  assert.doesNotMatch(source, /assertCanTopUp|PLAN_REQUIRED/, 'any account can buy extra credits');
   assert.match(source, /if \(active\) await retireOtherPlans\(req\.user!\.id, \{ paypalSubscriptionId: subscriptionId \}\)/);
   assert.match(source, /if \(active\) await retireOtherPlans\(userId, \{ paypalSubscriptionId: subscriptionId \}\)/);
   const card = await readFile(path.resolve(process.cwd(), 'src/routes/paypal-card.ts'), 'utf8');
-  assert.match(card, /await assertCanTopUp\(req\.user!\.id\)/);
+  assert.doesNotMatch(card, /assertCanTopUp|PLAN_REQUIRED/);
+  assert.match(card, /router\.post\('\/orders', requireAuth,/, 'buying needs an account');
+  assert.match(source, /router\.post\('\/checkout', requireAuth,/);
   const cardSubs = await readFile(path.resolve(process.cwd(), 'src/routes/paypal-card-subscriptions.ts'), 'utf8');
   assert.match(cardSubs, /await assertCanSubscribe\(req\.user!\.id, input\.plan\)/);
   assert.match(cardSubs, /await retireOtherPlans\(userId, \{ localId:/);

@@ -133,24 +133,26 @@ export function UpgradeModal({ topup = false, needed = 0 }: { topup?: boolean; n
   return (
     <Modal onClose={closeModal} wide label={t('plansTitle')} className="plans-modal">
       <div className="plans-head">
-        <h2 className="modal__title">{member ? (topup ? t('outOfPlanCredits') : t('upgradeTitle')) : t('plansTitle')}</h2>
-        <p className="modal__sub">{member ? t('memberSub') : t('plansSub')}</p>
+        <h2 className="modal__title">{topup ? t('outOfPlanCredits') : member ? t('upgradeTitle') : t('plansTitle')}</h2>
+        <p className="modal__sub">{member ? t('memberSub') : topup ? t('plansSubTopup') : t('plansSub')}</p>
         {needed > 0 && <p className="plans-need"><IconBolt size={15} />{t('needMore', { n: needed.toLocaleString('en-US') })}</p>}
       </div>
       <CurrentPlanBanner catalog={catalog} />
-      {member && topup && (
+      {/* Extra credits are one-time and cost more per credit than any plan: offered to everyone, first when asked for. */}
+      {topup && (
         <section className="plans-section">
           <h3 className="plans-section__title">{t('buyCreditsNow')}</h3>
           <TopupCards catalog={catalog} />
         </section>
       )}
       <section className="plans-section">
-        {member && topup && <h3 className="plans-section__title">{t('orUpgrade')}</h3>}
+        {topup && <h3 className="plans-section__title">{member ? t('orUpgrade') : t('choosePlan')}</h3>}
+        {topup && !member && <p className="plans-note">{t('topUpVsPlan')}</p>}
         <PlanCards catalog={catalog} />
       </section>
-      {member && !topup && (
+      {!topup && (
         <section className="plans-section">
-          <h3 className="plans-section__title">{t('buyCreditsNow')}</h3>
+          <h3 className="plans-section__title">{member ? t('buyCreditsNow') : t('orBuyOnce')}</h3>
           <p className="plans-note">{t('topUpVsPlan')}</p>
           <TopupCards catalog={catalog} />
         </section>
@@ -361,18 +363,7 @@ export function BillingPanel() {
 }
 
 /* ------------------------------------------------------------------------------------------------------------ */
-/* Settings: language, theme, version, sign out.                                                                 */
-
-export type Theme = 'light' | 'dark' | 'system';
-export function applyTheme(theme: Theme) {
-  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111113' : '#ffffff');
-}
-export function readTheme(): Theme {
-  // Dark by default: the brand lives on black. Light and System stay one tap away in Settings.
-  try { const value = localStorage.getItem('aiwebvideo_theme'); return value === 'light' || value === 'system' ? value : 'dark'; } catch { return 'dark'; }
-}
+/* Settings: language, version, sign out. (One light theme: there is nothing to choose.)                          */
 
 type SettingsTab = 'general' | 'account' | 'usage' | 'billing' | 'data';
 
@@ -455,14 +446,8 @@ export function SettingsModal({ tab: initial = 'general' }: { tab?: SettingsTab 
   useT();
   const me = useStore((s) => s.me);
   const [tab, setTab] = useState<SettingsTab>(me?.user ? initial : 'general');
-  const [theme, setTheme] = useState<Theme>(readTheme());
   const [version, setVersion] = useState('');
   useEffect(() => { api.health().then((h) => setVersion(h.commit)).catch(() => setVersion('')); }, []);
-  const chooseTheme = (value: Theme) => {
-    setTheme(value);
-    try { localStorage.setItem('aiwebvideo_theme', value); } catch { /* ignore */ }
-    applyTheme(value);
-  };
   const tabs: Array<[SettingsTab, string]> = me?.user
     ? [['general', t('general')], ['account', t('account')], ['usage', t('usage')], ['billing', t('billing')], ['data', t('dataControls')]]
     : [['general', t('general')]];
@@ -476,14 +461,6 @@ export function SettingsModal({ tab: initial = 'general' }: { tab?: SettingsTab 
         <div className="settings__body">
           {tab === 'general' && (
             <>
-              <div className="settings-row">
-                <span>{t('theme')}</span>
-                <div className="seg">
-                  {(['light', 'dark', 'system'] as Theme[]).map((value) => (
-                    <button key={value} aria-pressed={theme === value} onClick={() => chooseTheme(value)}>{t(value)}</button>
-                  ))}
-                </div>
-              </div>
               <div className="settings-row"><span>{t('replyLanguage')}</span><span className="muted small">{t('replyLanguageSub')}</span></div>
               <div className="settings-row"><span>{t('shortcuts')}</span><span className="muted small">{t('shortcutsList')}</span></div>
               <div className="settings-row">

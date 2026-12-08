@@ -98,6 +98,9 @@ export function AssistantMessage({ message, last, readOnly = false }: { message:
   const [copied, setCopied] = useState(false);
   const [askWhy, setAskWhy] = useState(false);
   const price = useStore((s) => (s.me?.user ? (message.mode === 'pro' ? s.me.prices.pro : s.me.prices.fast) : 0));
+  // A card drawn straight from the chat box in tool mode (no AI turn): "try again" there would send the request to
+  // the AI as a message, which is a different thing. The card has its own Create button.
+  const drawn = !message.text && !message.thinking && message.thinkingMs === null && message.cards.some((card) => card.type === 'media' || card.type === 'site');
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer); }, [copied]);
   const waiting = streaming && !message.text && !message.cards.length && !message.thinking && !message.steps?.length;
 
@@ -128,7 +131,7 @@ export function AssistantMessage({ message, last, readOnly = false }: { message:
               {copied ? <IconCheck size={17} /> : <IconCopy size={17} />}
             </button>
           )}
-          {last && (
+          {last && !drawn && (
             <button className="icon-btn icon-btn--sm" aria-label={t('regenerate')} disabled={anyStreaming} onClick={() => regenerate(message.id)}
               title={price ? t('regenerateCost', { n: price === 1 ? t('oneCredit') : t('credits', { n: price }) }) : t('regenerate')}>
               <IconRetry size={17} />

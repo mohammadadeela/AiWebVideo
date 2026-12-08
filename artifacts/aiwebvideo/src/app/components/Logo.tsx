@@ -1,6 +1,6 @@
 /**
  * The Linklest mark: a link (the open bracket) and a play button, on a soft square — paste a link, get a video.
- * Dark theme: lime square, dark glyph. Light theme: ink square, lime glyph (lime is too light on white).
+ * A lime square with an ink glyph, the same as the tab icon.
  * `thinking` turns it into the thinking indicator: the play nudges forward and the link breathes (reduced motion: still).
  */
 const TILE = 'M32 0C55 0 64 9 64 32S55 64 32 64 0 55 0 32 9 0 32 0Z';

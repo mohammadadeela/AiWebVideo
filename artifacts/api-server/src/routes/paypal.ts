@@ -94,10 +94,11 @@ export async function assertNoActivePlan(userId: string, target = ''): Promise<v
   await assertCanSubscribe(userId, target);
 }
 
-/** Top-ups are for members: someone on a plan whose credits ran out. Everyone else chooses a plan first. */
-export async function assertCanTopUp(userId: string): Promise<void> {
-  if (!(await currentPlanOf(userId))) throw new AppError('Credits are added to a plan. Choose a plan first.', 403, 'PLAN_REQUIRED');
-}
+/**
+ * Extra credits (top-ups) can be bought by any account, on a plan or not, like extra usage next to a plan: they are
+ * one-time and always cost more per credit than every plan (test/pricing-contract.test.ts keeps that true), so a
+ * plan stays the better buy and a top-up is the quick way to keep going.
+ */
 
 /**
  * After a new plan is active, every other renewing plan of the account stops renewing (it keeps its paid month and
@@ -578,7 +579,6 @@ router.post('/checkout', requireAuth, async (req, res) => {
       return;
     }
 
-    await assertCanTopUp(req.user!.id);
     const growth = WELCOME_OFFER_PRODUCTS.has(plan)
       ? await settleGrowthCredits(req.user!.id).catch(() => null)
       : null;

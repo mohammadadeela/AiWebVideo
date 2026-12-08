@@ -138,16 +138,58 @@ test('members: the current plan shows, bigger plans say Upgrade, and out of cred
   assert.match(await page.locator('.plan--popular .btn').innerText(), /Upgrade to Pro/);
 });
 
-test('free accounts that run out are asked to choose a plan, not to buy credits', async () => {
+test('free accounts that run out see the plans first and can also buy credits once', async () => {
   const { page } = await open(await site({ signedIn: true, credits: 600 }), '/c/11111111-1111-4111-8111-111111111111');
   await page.locator('.card__foot .btn--primary').first().click();
   await page.waitForSelector('.modal .plan');
-  assert.match(await page.locator('.modal').innerText(), /Choose your plan/);
-  assert.match(await page.locator('.modal').innerText(), /10× more usage than Free/);
-  assert.equal(await page.locator('.modal .pack').count(), 0, 'credits come with a plan');
+  assert.match(await page.locator('.modal').innerText(), /Choose your plan[\s\S]*10× more usage than Free[\s\S]*Or buy credits once[\s\S]*Plans give more credits for the same money/);
+  assert.equal(await page.locator('.modal .pack').count(), 3, 'one-time credits are offered under the plans');
   await page.locator('.modal__close').click();
   await page.waitForSelector('.notice .btn--primary:has-text("Choose a plan")');
-  assert.doesNotMatch(await page.locator('.notice').innerText(), /Get [\d,]+ credits/);
+  assert.match(await page.locator('.notice .notice__buy').innerText(), /Buy 2,000 credits · \$9\.99/, 'the pack that covers what is missing');
+  await page.locator('.notice .notice__buy').click();
+  await page.waitForSelector('.modal-backdrop:not(.modal-backdrop--preparing) .co');
+  assert.match(await page.locator('.co__buy').innerText(), /Pay \$9\.99/);
+});
+
+test('credits running low: a line above the chat box says so before anything fails, with credits and plans one press away', async () => {
+  // Plenty of credits: nothing is shown.
+  const plenty = await open(await site({ signedIn: true }));
+  await plenty.page.waitForSelector('.composer');
+  assert.equal(await plenty.page.locator('.creditsbar').count(), 0);
+  // A free account that can no longer afford a video: plans first, buying credits second.
+  const low = await open(await site({ signedIn: true, credits: 170 }));
+  await low.page.waitForSelector('.creditsbar');
+  assert.match(await low.page.locator('.creditsbar').innerText(), /170 credits left\.\s*A video is 250\./);
+  assert.deepEqual(await low.page.locator('.creditsbar__btn').allInnerTexts(), ['See plans', 'Buy credits']);
+  assert.match(await low.page.locator('.creditsbar__btn--main').innerText(), /See plans/);
+  await low.page.locator('.creditsbar__btn:has-text("Buy credits")').click();
+  await low.page.waitForSelector('.modal .pack');
+  assert.match(await low.page.locator('.modal').innerText(), /Need more credits\?[\s\S]*Add credits now[\s\S]*Choose a plan/);
+  await low.page.locator('.modal__close').click();
+  // A tool that costs more than the balance starts nothing: the window opens and the box keeps what was typed.
+  await pickTool(low.page, 'Website');
+  await low.page.locator('.composer textarea').fill('A site for my shoe shop');
+  assert.match(await low.page.locator('.composer__hint').innerText(), /You have 170 credits and this needs 800\./);
+  await low.page.locator('.send--tool').click();
+  await low.page.waitForSelector('.modal .plan');
+  assert.match(await low.page.locator('.modal').innerText(), /You need 630 more credits/);
+  assert.equal(lastServer.lastStart, undefined, 'nothing was started');
+  await low.page.locator('.modal__close').click();
+  assert.equal(await low.page.locator('.composer textarea').inputValue(), 'A site for my shoe shop');
+  // It can be hidden.
+  await low.page.locator('.creditsbar__x').click();
+  assert.equal(await low.page.locator('.creditsbar').count(), 0);
+  assert.deepEqual(low.errors, []);
+  // A member: buying credits first, a bigger plan second. Out of credits says so.
+  const member = await open(await site({ signedIn: true, credits: 0, pro: true }));
+  await member.page.waitForSelector('.creditsbar--out');
+  assert.match(await member.page.locator('.creditsbar').innerText(), /You are out of credits\./);
+  assert.deepEqual(await member.page.locator('.creditsbar__btn').allInnerTexts(), ['Buy credits', 'Upgrade plan']);
+  assert.match(await member.page.locator('.creditsbar__btn--main').innerText(), /Buy credits/);
+  await member.page.locator('.creditsbar__btn:has-text("Upgrade plan")').click();
+  await member.page.waitForSelector('.modal .plan--popular');
+  assert.match(await member.page.locator('.plan--popular .btn').innerText(), /Upgrade to Pro/);
 });
 
 test('connectors: connect a store and a Zap, pick a product from the chat box, send a result', async () => {
@@ -289,6 +331,7 @@ test('tools: picking Image, Video or Website sets the chat box itself; no window
   await page.waitForSelector('.media img, .card img', { timeout: 8000 });
   assert.equal(await page.locator('.composer textarea').inputValue(), '');
   assert.equal(await page.locator('.composer--tool').count(), 0, 'afterwards the box is a plain message again');
+  assert.equal(await page.locator('.msg__actions [aria-label="Regenerate"], .msg__actions [aria-label="Try again"]').count(), 0, 'a card drawn without the AI has no "try again" that would send it to the AI');
 
   // Create video: the format, the length and the sound are in the box. Described in words it is generated and each
   // length shows its price; with a link it is filmed from the real site at one price, whatever the length.

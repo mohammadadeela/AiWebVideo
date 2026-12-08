@@ -3,7 +3,7 @@ import { IconBag, IconCheck, IconChevron, IconClose, IconFile, IconFolder, IconM
 import { t, useT, type Key } from '../i18n';
 import { Menu, MenuItem, useMenu } from './Menu';
 import { api } from '../api';
-import { openModal, openPage, runTool, send, setMode, setTool, setToolValue, stop, toast, useStore, type ActiveTool, type OutgoingFile } from '../store';
+import { openModal, openPage, outOfCredits, runTool, send, setMode, setTool, setToolValue, stop, toast, useStore, type ActiveTool, type OutgoingFile } from '../store';
 import { TOOLS, choicesOf, fill, photoLimit, pricedByLength, toolById, type Choice, type Field, type Missing } from '../tools';
 import { STARTER_ICONS } from './Starter';
 import { findLink, ideasFor, withoutLink, LINK_IDEAS, type LinkKind } from '../../../../api-server/src/linklest/links';
@@ -158,6 +158,40 @@ function AddMenu({ disabled, onFiles }: { disabled: boolean; onFiles: () => void
   );
 }
 
+/**
+ * Credits running low or gone, said above the chat box before anything fails (like "approaching your limit"):
+ * how much is left, and the two ways on. Extra credits are one-time and cost more per credit; a plan is the better
+ * buy. Members are offered the credits first, everyone else the plans first. It can be hidden; it comes back when
+ * the balance has dropped again.
+ */
+function CreditsBar() {
+  useT();
+  const me = useStore((s) => s.me);
+  const [hiddenAt, setHiddenAt] = useState<number | null>(null);
+  if (!me?.user) return null;
+  const video = me.prices.linkVideo ?? me.prices.video?.[8] ?? 0;
+  const monthly = me.subscription?.credits ?? 0;
+  const out = me.credits < Math.max(1, me.prices.fast);
+  const low = me.credits < Math.max(video, Math.round(monthly / 10));
+  if (!out && !low) return null;
+  if (hiddenAt !== null && me.credits > hiddenAt - 80 && !(out && hiddenAt >= Math.max(1, me.prices.fast))) return null;
+  const member = Boolean(me.subscription);
+  const buy = <button className={`creditsbar__btn ${member ? 'creditsbar__btn--main' : ''}`} onClick={() => openModal({ type: 'upgrade', topup: true })}>{t('buyCredits')}</button>;
+  const plans = <button className={`creditsbar__btn ${member ? '' : 'creditsbar__btn--main'}`} onClick={() => openModal({ type: 'upgrade' })}>{member ? t('upgradePlan') : t('seePlans')}</button>;
+  return (
+    <div className={`creditsbar ${out ? 'creditsbar--out' : ''}`} role="status">
+      <span className="creditsbar__text">
+        {out ? t('lowOut') : t('lowLeft', { n: numberText(me.credits) })}
+        {!out && video > me.credits && <span className="creditsbar__more"> {t('lowVideo', { n: numberText(video) })}</span>}
+      </span>
+      <span className="creditsbar__actions">
+        {member ? <>{buy}{plans}</> : <>{plans}{buy}</>}
+        <button className="creditsbar__x" aria-label={t('lowHide')} title={t('lowHide')} onClick={() => setHiddenAt(me.credits)}><IconClose size={13} /></button>
+      </span>
+    </div>
+  );
+}
+
 export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   useT();
   const streaming = useStore((s) => s.streaming);
@@ -234,6 +268,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   const plan = tool && values ? tool.run(values, photos) : null;
   const price = tool && values && me ? tool.price(values, me.prices) : 0;
   const maxFiles = tool ? photoLimit(tool) || MAX_FILES : MAX_FILES;
+  /** A tool that starts at once and costs more than the balance. (The server refuses it too; this saves the trip.) */
+  const short = Boolean(tool && plan?.via === 'card' && me?.user && price > me.credits);
 
   const addFiles = async (list: FileList | File[]) => {
     const incoming = Array.from(list).slice(0, Math.max(0, maxFiles - files.length));
@@ -258,6 +294,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
     if (streaming || busy) return;
     if (tool) {
       if (missing) { area.current?.focus(); return; }
+      // Not enough credits for this: nothing is started; the window to get credits opens and the box keeps everything.
+      if (short) { outOfCredits(price); return; }
       recognition.current?.stop();
       setBusy(true);
       const result = await runTool(text, files);
@@ -318,6 +356,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   const hint = (() => {
     if (!tool || !plan || !me) return '';
     if (missing) return t(NEED[missing]);
+    if (short) return t('stShort', { have: numberText(me.credits), n: numberText(price) });
     if (plan.via === 'card') return me.user ? t('stCardNote', { n: numberText(price) }) : t('stNeedAccount');
     return price ? t('stThenCost', { n: numberText(price) }) : t('stPlanFree');
   })();
@@ -345,6 +384,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
 
   return (
     <div className="composer-wrap">
+      <CreditsBar />
       <div className={`composer ${drag ? 'composer--drag' : ''} ${tool ? 'composer--tool' : ''}`} data-tool={tool?.id}
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
@@ -423,6 +463,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
         <p className="composer__hint" role="status">
           <span>{hint}</span>
           {(missing === 'needPhoto' || missing === 'needDrawing' || missing === 'needLinkOrPhoto') && <button className="composer__hint-btn" onClick={() => fileInput.current?.click()}><IconPlus size={14} />{t('stAddPhoto')}</button>}
+          {!missing && short && <button className="composer__hint-btn" onClick={() => outOfCredits(price)}>{t('buyCredits')}</button>}
         </p>
       )}
     </div>

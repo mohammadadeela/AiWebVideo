@@ -232,7 +232,7 @@ test('the UI never injects HTML and keeps one accent colour', () => {
   }
   const css = read('src/app/styles.css');
   const accentDefs = css.match(/--accent:\s*#[0-9a-f]{6}/gi) ?? [];
-  assert.equal(accentDefs.length, 2, 'one accent, defined for light and dark');
+  assert.equal(accentDefs.length, 1, 'one accent, defined once: there is one light theme');
 });
 
 test('one worldwide site in English: no Arabic text, no language switch, no right-to-left page', () => {
@@ -367,11 +367,17 @@ test('the message box always sits at the bottom, before and after the first mess
   assert.match(app, /chatOpen \? <Thread \/> : <Empty \/>\}\n[\s\S]*<div className="dock"><Composer/);
 });
 
-test('brand: Linklest lime (not purple), the link-and-play tile, dark by default', () => {
+test('brand: Linklest lime (not purple), the link-and-play tile, one light theme with nothing black', () => {
   const css = read('src/app/styles.css');
-  assert.equal((css.match(/--accent: #c6f23a;/g) ?? []).length, 2);
+  assert.equal((css.match(/--accent: #c6f23a;/g) ?? []).length, 1);
   assert.match(css, /\.btn--primary \{ background: var\(--primary\); color: var\(--primary-ink\); \}/);
-  assert.match(read('src/app/components/Dialogs.tsx'), /: 'dark'; \} catch \{ return 'dark'; \}/, 'dark is the default theme');
+  // Owner, 8 Dec: no black theme. The main action, the mark and the chosen tab are lime with ink on them.
+  assert.match(css, /--primary: #c6f23a;[\s\S]{0,80}--primary-ink: #0d0d0d;/);
+  assert.match(css, /--mark-tile: #c6f23a;\s*--mark-glyph: #0d0d0d;/);
+  assert.doesNotMatch(css, /data-theme/, 'no dark theme rules');
+  assert.doesNotMatch(read('index.html'), /data-theme|aiwebvideo_theme|#111113/, 'the page never starts dark');
+  assert.doesNotMatch(read('src/app/components/Dialogs.tsx'), /applyTheme|aiwebvideo_theme/, 'no theme setting');
+  assert.doesNotMatch(css, /background: (#0[0-9a-f]{5}|#1[0-9a-f]{5}|#000|var\(--ink\))/i, 'no black panels or buttons');
   assert.doesNotMatch(css, /#5a47f5|#7a6bff/i, 'the old purple is gone');
   for (const file of ['mark.svg', 'icon.svg', 'wordmark.svg']) {
     const svg = read(`public/brand/${file}`);

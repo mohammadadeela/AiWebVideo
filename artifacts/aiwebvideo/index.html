@@ -24,15 +24,11 @@
     <meta name="twitter:title" content="%BRAND_NAME%: paste a link, get a video" />
     <meta name="twitter:description" content="%BRAND_DESCRIPTION%" />
     <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
-    <meta name="theme-color" content="#111113" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light" />
     <script>
       // The plain page inside #root is for readers without scripts; with scripts the app replaces it, so it never flashes.
       document.documentElement.classList.add("js");
-      try {
-        var theme = localStorage.getItem("aiwebvideo_theme");
-        if (theme !== "light" && !(theme === "system" && !matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.setAttribute("data-theme", "dark");
-      } catch (e) {}
     </script>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -49,7 +45,6 @@
     </script>
     <style>
       html,body{background:#fff;margin:0}
-      html[data-theme=dark],html[data-theme=dark] body{background:#111113}
       #root:empty{height:100vh}
       html.js .pre{visibility:hidden}
       .pre{max-width:680px;margin:0 auto;padding:16vh 20px 56px;font:16px/1.65 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#5d5d5d}
@@ -61,8 +56,6 @@
       .pre a{color:inherit}
       .pre__brand{font-weight:600;text-decoration:none}
       .pre nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px}
-      html[data-theme=dark] .pre{color:#a8a8b0}
-      html[data-theme=dark] .pre h1,html[data-theme=dark] .pre h2,html[data-theme=dark] .pre h3,html[data-theme=dark] .pre__brand{color:#f4f4f5}
     </style>
   </head>
   <body>

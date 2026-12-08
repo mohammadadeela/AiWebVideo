@@ -50,7 +50,7 @@ export const PROVIDER_INFO: ProviderInfo[] = [
     steps: ['Sign in with the Facebook account that manages your Instagram professional account.'],
   },
   {
-    id: 'tiktok', name: 'TikTok', kind: 'oauth', group: 'publish', color: '#111111', body: 'Send videos to your TikTok drafts, add a sound and post from the app.',
+    id: 'tiktok', name: 'TikTok', kind: 'oauth', group: 'publish', color: '#6b7280', body: 'Send videos to your TikTok drafts, add a sound and post from the app.',
     can: ['Send a finished video to your TikTok drafts', 'Add a sound and post it yourself from the TikTok app'],
     sees: 'Uploads only the videos you send. Nothing is posted publicly without you.',
     steps: ['Sign in with TikTok and allow Linklest to upload videos.'],
@@ -112,7 +112,8 @@ export function ProviderLogo({ info, size = 40 }: { info: ProviderInfo; size?: n
   const [broken, setBroken] = useState(false);
   if (logo && !broken) return <img className="plogo plogo--img" src={logo} width={size} height={size} alt="" onError={() => setBroken(true)} />;
   // No picture yet: a letter on the app's tile. A webhook is not a company, so it gets a plain code glyph of our own.
-  return <span className="plogo" style={{ width: size, height: size, background: info.color, fontSize: size * 0.42 }} aria-hidden>{info.id === 'webhook' ? <IconCode size={Math.round(size * 0.5)} /> : info.name.slice(0, 1)}</span>;
+  if (info.id === 'webhook') return <span className="plogo plogo--own" style={{ width: size, height: size }} aria-hidden><IconCode size={Math.round(size * 0.5)} /></span>;
+  return <span className="plogo" style={{ width: size, height: size, background: info.color, fontSize: size * 0.42 }} aria-hidden>{info.name.slice(0, 1)}</span>;
 }
 
 function errorText(error: unknown): string {

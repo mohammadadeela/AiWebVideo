@@ -116,12 +116,8 @@ export function PricingPage() {
       <PlanTrust />
       <Reveal className="pricing-block">
         <h2>{t('topUpTitle')}</h2>
-        <p className="muted">{catalog?.member ? t('topUpMember') : t('topUpMembersOnly')}</p>
-        {catalog?.member ? <TopupCards catalog={catalog} /> : (
-          <div className="price-strip">
-            {(catalog?.topups ?? []).map((pack) => <span key={pack.id}><strong>{pack.credits.toLocaleString('en-US')}</strong> {t('credits', { n: '' }).trim()} · ${pack.price}</span>)}
-          </div>
-        )}
+        <p className="muted">{catalog?.member ? t('topUpMember') : t('topUpSub')}</p>
+        <TopupCards catalog={catalog} />
       </Reveal>
       <Reveal className="pricing-block">
         <h2>{t('whatCreditBuys')}</h2>

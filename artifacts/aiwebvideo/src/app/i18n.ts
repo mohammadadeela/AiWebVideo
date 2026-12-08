@@ -128,10 +128,6 @@ const en = {
   stStarting: 'Starting…',
   moreFrom: 'More from Linklest',
   // settings
-  theme: 'Theme',
-  light: 'Light',
-  dark: 'Dark',
-  system: 'System',
   account: 'Account',
   version: 'Version {v}',
   // errors
@@ -212,7 +208,6 @@ const en = {
   pricing: 'Pricing',
   // checkout and billing, pro layout (Nov 2026)
   payPreparing: 'Preparing secure checkout…',
-  payPlanRequired: 'Credits are added to a plan. Choose a plan first.',
   payCardGone: 'That saved card is no longer available. Use another card.',
   payUnavailableTitle: 'Payments are paused',
   coPlan: '{name} plan',
@@ -344,11 +339,19 @@ const en = {
   noCards: 'Cards you save at checkout appear here.',
   remove: 'Remove',
   outBodyMember: 'Your work is saved. Add credits, or move to a bigger plan.',
-  outBodyFree: 'Your work is saved. Credits come with a plan.',
+  outBodyFree: 'Your work is saved. A plan gives the most credits for the money, or buy credits once.',
+  buyOnceFor: 'Buy {n} credits · {price}',
+  orBuyOnce: 'Or buy credits once',
+  plansSubTopup: 'Buy credits once and keep going, or choose a plan: a plan gives more credits for the same money.',
+  // the line above the chat box when credits run low (like "approaching your limit")
+  lowLeft: '{n} credits left.',
+  lowVideo: 'A video is {n}.',
+  lowOut: 'You are out of credits.',
+  lowHide: 'Hide',
+  stShort: 'You have {have} credits and this needs {n}.',
   upgradePlan: 'Upgrade plan',
   choosePlan: 'Choose a plan',
   topUpMember: 'Ran out before the month ends? Add credits anytime.',
-  topUpMembersOnly: 'Members can add credits when their plan credits run out:',
   // settings (Nov 2026)
   general: 'General',
   usage: 'Usage',

@@ -35,15 +35,15 @@ export const BRAND = {
     ogImage: '/og-image.png',
   },
   colors: {
-    /** The signature colour (Linklest lime): the mark, the main action on dark, brand moments. */
+    /** The signature colour (Linklest lime): the mark, the main action, brand moments. Always with ink on it. */
     accent: '#C6F23A',
     /** The brand colour where text sits on white (AA contrast), e.g. links in emails. */
     accentText: '#4A6600',
     /** Text on lime. */
     accentInk: '#0D0D0D',
     ink: '#0D0D0D',
-    /** The page colour: dark by default (browser bars, app manifest). */
-    paper: '#111113',
+    /** The page colour: one light theme (browser bars, app manifest). */
+    paper: '#FFFFFF',
   },
 } as const;
 
