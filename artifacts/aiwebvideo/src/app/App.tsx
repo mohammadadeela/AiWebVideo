@@ -17,7 +17,8 @@ import { t, useT } from './i18n';
 import { afterSignIn, applyRoute, loadChats, loadMe, newChat, openModal, parseRoute, rememberReferral, returnFromCheckout, setDraft, setOnline, toast, toggleSidebar, useStore } from './store';
 import { completeGoogleRedirect } from './google';
 
-interface PageData { path?: string; heading?: string; starter?: Starter | null }
+interface PageContent { intro: string; steps: string[]; faqs: Array<[string, string]> }
+interface PageData { path?: string; heading?: string; starter?: Starter | null; content?: PageContent | null; related?: Array<{ path: string; label: string }> }
 
 /** What the server rendered for this entry URL (its heading and lead card). Only used while still on that URL. */
 function readPageData(): PageData {
@@ -28,17 +29,43 @@ function readPageData(): PageData {
   } catch { return {}; }
 }
 
+/**
+ * Under the first screen of an entry page: what this page makes, how, and the questions people ask. The same words
+ * the server sends in the first response, so a search engine reads what a person sees. Signed-in people know the
+ * product already and do not get it.
+ */
+function Learn({ content, related }: { content: PageContent; related: Array<{ path: string; label: string }> }) {
+  return (
+    <section className="learn" aria-label={t('howItWorks')}>
+      <p className="learn__intro">{content.intro}</p>
+      <h2>{t('howItWorks')}</h2>
+      <ol className="learn__steps">{content.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+      <h2>{t('faq')}</h2>
+      <div className="faq">
+        {content.faqs.map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
+      </div>
+      {related.length > 0 && (
+        <nav className="learn__more" aria-label={t('moreFrom')}>
+          <h2>{t('moreFrom')}</h2>
+          <ul>{related.map((link) => <li key={link.path}><a href={link.path}>{link.label}</a></li>)}</ul>
+        </nav>
+      )}
+    </section>
+  );
+}
 
 function Empty() {
   useT();
   const page = readPageData();
+  const signedIn = useStore((s) => Boolean(s.me?.user));
+  const learn = page.content && !signedIn ? page.content : null;
   const [tab, setTab] = useState<Feature['id'] | 'for-you'>('for-you');
   const lead = page.starter && STARTER_ICONS[page.starter.icon] ? page.starter : null;
   const base = tab === 'for-you' ? FOR_YOU : FEATURES.find((feature) => feature.id === tab)?.starters ?? FOR_YOU;
   // An entry page leads with its own card; the rest of the row never repeats the same kind.
   const cards = lead && tab === 'for-you' ? [lead, ...base.filter((card) => card.icon !== lead.icon).slice(0, 3)] : base;
-  return (
-    <div className="empty">
+  const first = (
+    <>
       <div className="empty__hero">
         <Mark size={44} className="empty__mark" />
         <h1 className="empty__title">{page.heading || t('tagline')}</h1>
@@ -55,6 +82,14 @@ function Empty() {
           {cards.map((card, index) => <StarterCard key={`${tab}-${card.title}`} starter={card} lead={Boolean(lead) && tab === 'for-you' && index === 0} index={index} />)}
         </div>
       </div>
+    </>
+  );
+  // With a learn section the first screen keeps its full height and the section starts below it.
+  if (!learn) return <div className="empty">{first}</div>;
+  return (
+    <div className="empty empty--long">
+      <div className="empty__first">{first}</div>
+      <Learn content={learn} related={page.related ?? []} />
     </div>
   );
 }

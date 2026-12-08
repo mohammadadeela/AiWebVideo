@@ -2,7 +2,8 @@ import { Router, type Request, type Response } from 'express';
 import { randomInt, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { setSessionCookie, tryAuth, requireAuth } from '../lib/auth.js';
+import { OWNER_EMAILS, setSessionCookie, tryAuth, requireAuth } from '../lib/auth.js';
+import { noteAiFailure, noteAiSuccess } from '../lib/ai-health.js';
 import { AppError, sendError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { query } from '../lib/pool.js';
@@ -10,7 +11,7 @@ import { ownedProject, projectNote } from './linklest-projects.js';
 import { saveImageFile } from '../lib/capture.js';
 import { getOperationsSettings } from '../lib/provider-config.js';
 import { createLocalUser, getUserByLocalAuth, recordUserSignIn } from '../lib/queries.js';
-import { sendVerificationCodeEmail, sendWelcomeEmail } from '../lib/mailer.js';
+import { sendAiBillingAlertEmail, sendVerificationCodeEmail, sendWelcomeEmail } from '../lib/mailer.js';
 import { STARTER_CREDITS_DISPLAY } from '../lib/growth-offers.js';
 import { settleGrowthCredits } from './growth.js';
 import { BRAND, publicSiteUrl } from '../lib/brand.js';
@@ -443,6 +444,19 @@ router.post('/chat', tryAuth, async (req, res) => {
     }
     charged += linkCharged;
     const status = failure && !produced ? 'error' : stopped ? 'stopped' : 'done';
+    // A message that got no answer because the AI failed does not use up the day's free allowance either, and the
+    // owner hears about an empty provider balance (the cockpit shows it; an email goes out at most every six hours).
+    if (status === 'error') {
+      const usageKeys = !owner.userId ? guestKeys : free ? [accountKey(owner.userId)] : [];
+      if (usageKeys.length) await countUsage(usageKeys, 'messages', -1).catch((error) => logger.warn({ error }, 'free message not given back'));
+      if (noteAiFailure(failure)) {
+        const owners = [...new Set([...OWNER_EMAILS, ...String(process.env.ADMIN_EMAIL ?? '').split(',')].map((item) => item.trim().toLowerCase()).filter(Boolean))];
+        for (const to of owners) void sendAiBillingAlertEmail({ to, since: new Date() }).catch((error) => logger.warn({ error }, 'AI billing alert not sent'));
+        logger.error({ chatId: chat.id }, 'the AI provider refused the call for billing reasons: every answer fails until the balance is topped up');
+      }
+    } else if (status === 'done' && produced) {
+      noteAiSuccess();
+    }
     const cards = result?.cards ?? [];
     noteVisitorCards(req, cards as Array<{ type?: string; kind?: string }>);
     await finishMessage(assistant.id, {

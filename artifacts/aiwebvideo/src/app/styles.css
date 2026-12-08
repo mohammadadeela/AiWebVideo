@@ -301,6 +301,17 @@ img, video { display: block; max-width: 100%; }
 .empty { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px; gap: 28px; }
 .empty__title { font-size: clamp(24px, 4.4vw, 32px); font-weight: 600; letter-spacing: -0.025em; margin: 0; text-align: center; }
 .empty__below { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: var(--thread-w); min-width: 0; }
+/* Entry pages: the first screen keeps its full height; what the page makes, how and the questions start below it. */
+.empty--long { justify-content: flex-start; padding-bottom: 48px; }
+.empty__first { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; width: 100%; min-height: 100%; }
+.learn { flex: none; width: 100%; max-width: 680px; padding: 8px 4px 0; color: var(--ink-2); font-size: 15px; line-height: 1.65; }
+.learn h2 { margin: 28px 0 10px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.learn__intro { margin: 0; font-size: 16px; color: var(--ink); }
+.learn__steps { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; }
+.learn .faq { border-top: 1px solid var(--line); padding-top: 0; }
+.learn__more ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.learn__more a { display: inline-flex; align-items: center; height: 34px; padding: 0 13px; border: 1px solid var(--line); border-radius: 999px; font-size: 13.5px; color: var(--ink-2); text-decoration: none; transition: background var(--fast), color var(--fast); }
+.learn__more a:hover { color: var(--ink); background: var(--surface); }
 .tabs { display: flex; gap: 6px; max-width: 100%; overflow-x: auto; padding: 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); }
 .tabs::-webkit-scrollbar { display: none; }
 .tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border: 1px solid var(--line); border-radius: 999px; font-size: 13.5px; color: var(--ink-2); white-space: nowrap; transition: background var(--fast), color var(--fast), border-color var(--fast); }
@@ -522,6 +533,9 @@ img, video { display: block; max-width: 100%; }
 .cockpit__table th { text-align: start; font-weight: 500; color: var(--ink-3); font-size: 12.5px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .cockpit__table td { padding: 9px 8px; border-bottom: 1px solid var(--line); }
 .cockpit__muted { color: var(--ink-3); font-size: 14px; }
+.cockpit__alert { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--danger); border-radius: var(--r-l); background: color-mix(in srgb, var(--danger) 9%, var(--bg)); font-size: 14px; line-height: 1.5; }
+.cockpit__alert strong { color: var(--danger); font-size: 15px; }
+.cockpit__alert-facts { color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .badge--ok { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
 .badge--bad { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }

@@ -118,6 +118,8 @@ export type Feature = 'video' | 'product' | 'interior' | 'architecture' | 'reale
 
 const LANDING_FEATURE: Record<string, Feature> = {
   '/url-to-video': 'video', '/product-video-generator': 'product', '/tiktok-ad-from-link': 'product', '/real-estate-video': 'realestate', '/room-redesign-ai': 'interior',
+  '/website-to-video': 'video', '/instagram-reel-from-link': 'video', '/restaurant-video-maker': 'video', '/shopify-product-video': 'product',
+  '/floor-plan-to-3d': 'architecture', '/ad-hook-generator': 'voice', '/ai-website-builder': 'sites',
 };
 export function featureOfLanding(path: string | null | undefined): Feature | null {
   return LANDING_FEATURE[(path ?? '').replace(/\/+$/, '') || '/'] ?? null;

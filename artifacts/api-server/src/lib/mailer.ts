@@ -327,6 +327,23 @@ export async function sendPaymentRefundedEmail(input: { to: string; amountUsd?: 
 }
 
 
+/** To the owner: the AI provider refused calls for billing reasons, so no visitor is getting an answer. */
+export async function sendAiBillingAlertEmail(input: { to: string; since: Date }) {
+  return sendAccountEmail({
+    to: input.to,
+    subject: `${BRAND_NAME} is not answering: the AI balance is empty`,
+    title: 'The AI balance is empty',
+    intro: 'Google refused the last AI call because the prepaid balance of the Gemini API key is used up. Until it is topped up, every visitor who sends a message sees "could not answer".',
+    rows: [
+      ['Since', input.since.toISOString().replace('T', ' ').slice(0, 16) + ' UTC'],
+      ['What to do', 'Add credit in Google AI Studio (Billing)'],
+      ['Then', 'Send one message on the site to check'],
+    ],
+    note: 'This alert is sent at most once every six hours while the balance stays empty. Failed messages are not charged and do not use up a visitor\'s free messages.',
+    ctaLabel: 'Open the cockpit', ctaUrl: `${BRAND_URL}/admin`,
+  });
+}
+
 export async function sendWelcomeEmail(input: { to: string }) {
   return sendAccountEmail({
     to: input.to,

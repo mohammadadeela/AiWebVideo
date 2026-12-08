@@ -25,6 +25,8 @@ const L = {
     prices: 'Prices & offers', save: 'Save', saved: 'Saved', default: 'default', models: 'AI models', role: 'Role', aiOn: 'AI answers', on: 'On', off: 'Paused', classic: 'Classic admin',
     users: 'Users', productions: 'Productions', reports: 'Reports', controls: 'Providers', audit: 'Audit log', landing: 'Examples & homepage media',
     err: 'Could not save. Check the value.', none: 'No data yet',
+    aiBilling: 'The AI is not answering: the Gemini balance is empty.', aiBillingDo: 'Add credit in Google AI Studio (Billing), then send one message on the site to check. Visitors see “could not answer” until then.',
+    aiFailing: 'The AI is failing to answer.', aiFailingDo: 'The newest answers all ended in an error. Check the server log and the AI models in Settings.', aiFailed24: 'failed answers in the last 24 hours', aiLastOk: 'Last good answer',
     k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_image: 'Image', k_voice: 'Voiceover', k_siteVideo: 'Video of a link (filmed from the real page)', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
     a_chat_fast: 'Fast messages', a_chat_pro: 'Pro messages', a_chat_extras: 'Titles & suggestions', a_video: 'Videos',
   },
@@ -33,6 +35,8 @@ type Word = keyof typeof L.en;
 
 interface Overview {
   days: number;
+  /** Are answers working right now (absent on an older server). */
+  health?: { state: 'ok' | 'failing' | 'billing'; answers24h: number; failed24h: number; lastFailedAt: string | null; lastOkAt: string | null };
   people: { visitors: number; guestChats: number; signups: number; activeUsers: number };
   money: { revenueUsd: number; refundsUsd: number; payingUsers: number; payments: number; activeSubscriptions: number; creditsSold: number; geminiSpendUsd: number; grossMargin: number | null; paypalFeesUsd: number; netRevenueUsd: number; profitUsd: number; profitMargin: number | null; mrrUsd: number; aiCostPerUserUsd: number | null };
   traffic: { visitors: number; newVisitors: number; pageviews: number; mobileShare: number | null; signupRate: number | null; referrers: Array<{ name: string; count: number }>; pages: Array<{ name: string; count: number }> };
@@ -150,6 +154,16 @@ export default function Cockpit() {
         ))}
       </nav>
       {note && <div className="toast" role="status">{note}</div>}
+      {data?.health && data.health.state !== 'ok' && (
+        <section className="cockpit__alert" role="alert">
+          <strong>{w(data.health.state === 'billing' ? 'aiBilling' : 'aiFailing')}</strong>
+          <span>{w(data.health.state === 'billing' ? 'aiBillingDo' : 'aiFailingDo')}</span>
+          <span className="cockpit__alert-facts">
+            {data.health.failed24h} / {data.health.answers24h} {w('aiFailed24')}
+            {data.health.lastOkAt ? ` · ${w('aiLastOk')}: ${new Date(data.health.lastOkAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
+          </span>
+        </section>
+      )}
 
       {tab !== 'settings' && tab !== 'users' && tab !== 'acquisition' && !data ? <p className="cockpit__muted">{w('loading')}</p> : null}
 

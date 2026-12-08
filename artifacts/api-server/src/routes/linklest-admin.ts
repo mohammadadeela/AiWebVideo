@@ -4,6 +4,7 @@ import { requireAdmin } from '../lib/auth.js';
 import { query } from '../lib/pool.js';
 import { sendError } from '../lib/errors.js';
 import { acquisitionReport } from '../lib/acquisition.js';
+import { aiHealth } from '../lib/ai-health.js';
 import { AI_ROLES, DEFAULT_AI_MODELS, adminModelOverrides, currentModelMap, isRetiredModel, type AiRole } from '../config/ai-models.js';
 import { DEFAULT_PRICING, WORST_CREDIT_VALUE_USD, clearPricingCache, getPricing, mergePricing, type LinklestPricing } from '../linklest/pricing.js';
 import { DEFAULT_FLAGS, mergeFlags, refreshOwnerSettings } from '../linklest/settings.js';
@@ -115,9 +116,28 @@ router.get('/overview', async (req, res) => {
       const product = (PRODUCTS as Record<string, { amountUsd: number; mode: string }>)[String(row.plan)];
       return sum + (product && product.mode === 'subscription' ? checkoutTotalUsd(product.amountUsd) * num(row.count) : 0);
     }, 0);
+    // Are answers working right now? The last day's assistant turns from the database, plus what this process saw.
+    const answers = (await query(
+      `SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status = 'error') AS failed, MAX(created_at) FILTER (WHERE status = 'error') AS last_failed,
+              MAX(created_at) FILTER (WHERE status = 'done' AND (text <> '' OR cards <> '[]'::jsonb)) AS last_ok
+         FROM chat_messages WHERE role = 'assistant' AND created_at > NOW() - INTERVAL '24 hours'`,
+    ).catch(() => ({ rows: [] as Array<Record<string, unknown>> }))).rows[0] ?? {};
+    const live = aiHealth();
+    const lastFailed = answers.last_failed ? new Date(String(answers.last_failed)) : null;
+    const lastOk = answers.last_ok ? new Date(String(answers.last_ok)) : null;
+    // Failing = this process saw a run of failures, or the newest answers in the database all failed.
+    const failingByData = num(answers.failed) >= 2 && lastFailed !== null && (lastOk === null || lastFailed > lastOk);
+    const health = {
+      state: live.state !== 'ok' ? live.state : failingByData ? 'failing' as const : 'ok' as const,
+      answers24h: num(answers.total),
+      failed24h: num(answers.failed),
+      lastFailedAt: lastFailed?.toISOString() ?? live.lastFailureAt,
+      lastOkAt: lastOk?.toISOString() ?? live.lastOkAt,
+    };
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       days,
+      health,
       people: { visitors: num(p.visitors), guestChats: num(p.guest_chats), signups: num(p.signups), activeUsers: num(p.active_users) },
       money: {
         revenueUsd: revenue,

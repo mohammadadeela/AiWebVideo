@@ -27,6 +27,8 @@
     <meta name="theme-color" content="#111113" />
     <meta name="color-scheme" content="light dark" />
     <script>
+      // The plain page inside #root is for readers without scripts; with scripts the app replaces it, so it never flashes.
+      document.documentElement.classList.add("js");
       try {
         var theme = localStorage.getItem("aiwebvideo_theme");
         if (theme !== "light" && !(theme === "system" && !matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.setAttribute("data-theme", "dark");
@@ -49,6 +51,18 @@
       html,body{background:#fff;margin:0}
       html[data-theme=dark],html[data-theme=dark] body{background:#111113}
       #root:empty{height:100vh}
+      html.js .pre{visibility:hidden}
+      .pre{max-width:680px;margin:0 auto;padding:16vh 20px 56px;font:16px/1.65 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#5d5d5d}
+      .pre h1,.pre h2,.pre h3,.pre__brand{color:#0d0d0d}
+      .pre h1{font-size:30px;line-height:1.15;letter-spacing:-.025em;margin:18px 0 14px}
+      .pre h2{font-size:17px;margin:28px 0 8px}
+      .pre h3{font-size:15px;margin:16px 0 4px}
+      .pre p{margin:0 0 8px}
+      .pre a{color:inherit}
+      .pre__brand{font-weight:600;text-decoration:none}
+      .pre nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px}
+      html[data-theme=dark] .pre{color:#a8a8b0}
+      html[data-theme=dark] .pre h1,html[data-theme=dark] .pre h2,html[data-theme=dark] .pre h3,html[data-theme=dark] .pre__brand{color:#f4f4f5}
     </style>
   </head>
   <body>

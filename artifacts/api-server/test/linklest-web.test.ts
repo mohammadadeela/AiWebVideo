@@ -59,7 +59,7 @@ test('the app server sends 301s and serves the page with no-cache so a deploy sh
 
 // ---------------------------------------------------------------- SEO / GEO
 
-test('entry pages have their own title, description, heading and lead card; private routes are noindex', () => {
+test('entry pages have their own title, description, heading, lead card and learn section; private routes are noindex', () => {
   const titles = new Set<string>();
   for (const pagePath of SITEMAP_PATHS) {
     const page = getSeoPage(pagePath);
@@ -69,30 +69,81 @@ test('entry pages have their own title, description, heading and lead card; priv
     if (pagePath !== '/' && !['/terms', '/privacy', '/refund', '/features', '/pricing', '/help', '/connectors', '/examples'].includes(pagePath)) {
       assert.ok(page.heading, `${pagePath} heading`);
       assert.ok(page.starter?.prompt && page.starter.title.length <= 24, `${pagePath} starter`);
+      // What a search engine needs to rank the page and an AI engine needs to quote it: real sentences on the page.
+      assert.ok(page.content, `${pagePath} learn section`);
+      assert.ok(page.content!.intro.length >= 120, `${pagePath} intro says what the page makes`);
+      assert.ok(page.content!.steps.length >= 3 && page.content!.steps.length <= 4, `${pagePath} steps`);
+      assert.ok(page.content!.faqs.length >= 3 && page.content!.faqs.length <= 5, `${pagePath} questions`);
+      for (const [question, answer] of page.content!.faqs) assert.ok(question.endsWith('?') && answer.length >= 20, `${pagePath}: ${question}`);
     }
+    assert.ok(!(page.related ?? []).some((link) => link.path === pagePath), `${pagePath} does not link to itself`);
     titles.add(page.title);
   }
   assert.equal(titles.size, SITEMAP_PATHS.length, 'titles are unique');
+  assert.ok(getSeoPage('/').content, 'the home page explains the product under the first screen');
+  for (const live of ['/website-to-video', '/shopify-product-video', '/instagram-reel-from-link', '/restaurant-video-maker', '/floor-plan-to-3d', '/ad-hook-generator', '/ai-website-builder']) {
+    assert.ok(SITEMAP_PATHS.includes(live), `${live} is in the sitemap`);
+    assert.equal(legacyRedirect(live), null, `${live} is a live page`);
+  }
   assert.equal(getSeoPage('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566').index, false);
   assert.equal(getSeoPage('/admin').index, false);
   assert.equal(isKnownPage('/no-such-page'), false);
 });
 
-test('the rendered page carries canonical, schema and page data, and no hidden or below-the-app text block', () => {
-  const html = '<html lang="en"><head><title>x</title><meta name="description" content="x" /><meta name="robots" content="x" /><link rel="canonical" href="x" /><script id="site-structured-data" type="application/ld+json">{}</script></head><body><div id="root"></div><div id="seo"></div></body></html>';
-  const out = renderSeoDocument(html, getSeoPage('/product-video-generator'), 'https://linklest.com');
+test('the first response carries the page in plain HTML, with the same words the app shows (owner, Dec 2026: findable in search and AI answers)', () => {
+  const html = '<html lang="en"><head><title>x</title><meta name="description" content="x" /><meta name="robots" content="x" /><link rel="canonical" href="x" /><script id="site-structured-data" type="application/ld+json">{}</script></head><body><div id="root"></div></body></html>';
+  const page = getSeoPage('/product-video-generator');
+  const out = renderSeoDocument(html, page, 'https://linklest.com');
   assert.match(out, /<link rel="canonical" href="https:\/\/linklest\.com\/product-video-generator" \/>/);
-  assert.doesNotMatch(out, /"@type":"FAQPage"/, 'no FAQ schema for questions that are not on the page');
   assert.match(out, /"@type":"SoftwareApplication"/);
+  assert.match(out, /"@type":"BreadcrumbList"/);
   assert.match(out, /id="page-data"/);
   assert.match(out, /"heading":"Product videos from a product link"/);
   assert.match(out, /"starter":\{"icon":"bag"/);
-  assert.doesNotMatch(out, /<details|class="about"/);
-  assert.match(out, /<div id="root"><\/div>/, 'the app itself is not replaced');
   assert.doesNotMatch(out, /dir="rtl"|lang="ar"/);
+
+  // Crawlers that do not run JavaScript read the heading, the intro, the steps, the questions and plain links.
+  const root = out.slice(out.indexOf('<div id="root">'), out.indexOf('</body>'));
+  assert.match(root, /<h1>Product videos from a product link<\/h1>/);
+  assert.equal((root.match(/<h1>/g) ?? []).length, 1, 'one h1');
+  assert.ok(root.includes(page.content!.intro.replace(/&/g, '&amp;')));
+  assert.match(root, /<a href="\/url-to-video">URL to video<\/a>/);
+  assert.match(root, /<a href="\/pricing">Pricing<\/a>/);
+  assert.doesNotMatch(root, /<a href="\/product-video-generator">/, 'no link to itself');
+  assert.doesNotMatch(root, /style="|display:\s*none|hidden/i, 'nothing hidden');
+
+  // The questions in the schema are exactly the questions on the page, and the app gets the same words to show.
+  const schema = JSON.parse(out.match(/<script id="site-structured-data" type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]) as { '@graph': Array<Record<string, unknown>> };
+  const faq = schema['@graph'].find((node) => node['@type'] === 'FAQPage') as { mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }> };
+  assert.deepEqual(faq.mainEntity.map((item) => [item.name, item.acceptedAnswer.text]), page.content!.faqs);
+  const data = JSON.parse(out.match(/<script id="page-data" type="application\/json">([\s\S]*?)<\/script>/)![1]) as { content: { intro: string; faqs: string[][] }; related: Array<{ path: string }> };
+  assert.equal(data.content.intro, page.content!.intro);
+  assert.deepEqual(data.content.faqs, page.content!.faqs);
+  for (const [question, answer] of page.content!.faqs) {
+    assert.ok(root.includes(`<h3>${question}</h3>`), question);
+    assert.ok(root.includes(answer.replace(/&/g, '&amp;')), `${question}: answer on the page`);
+  }
+  assert.ok(data.related.length >= 10);
+
+  // The app shows that section under the first screen, from the same page data, and never through injected HTML.
+  const app = read('src/app/App.tsx');
+  assert.match(app, /function Learn\(/);
+  assert.match(app, /content\.faqs\.map\(\(\[question, answer\]\) => <details key=\{question\}><summary>\{question\}<\/summary><p>\{answer\}<\/p><\/details>\)/);
+  assert.match(app, /<div className="empty__first">\{first\}<\/div>\s*<Learn content=\{learn\}/, 'the first screen stays whole; the section starts below it');
+  assert.match(read('src/app/styles.css'), /\.empty__first \{[^}]*min-height: 100%/);
+
+  // App pages and legal pages: heading, description (legal: the full text) and links; no FAQ schema without questions.
+  const pricing = renderSeoDocument(html, getSeoPage('/pricing'), 'https://linklest.com');
+  assert.match(pricing, /<div id="root"><div class="pre">[\s\S]*<h1>Pricing<\/h1>/);
+  assert.doesNotMatch(pricing, /"@type":"FAQPage"/, 'no FAQ schema for questions that are not in the first response');
+  assert.match(renderSeoDocument(html, getSeoPage('/terms'), 'https://linklest.com'), /<h2>Credits and payment<\/h2>/);
+
+  // Private pages: no index, no schema, and the app's root stays empty.
   const priv = renderSeoDocument(html, getSeoPage('/c/0b6f3c1e-1d2a-4f5b-9c7d-112233445566'), 'https://linklest.com');
   assert.match(priv, /noindex/);
   assert.doesNotMatch(priv, /site-structured-data/);
+  assert.match(priv, /<div id="root"><\/div>/);
+  assert.match(renderSeoDocument(html, getSeoPage('/no-such-page'), 'https://linklest.com'), /<div id="root"><\/div>/);
 });
 
 test('robots, sitemap and llms.txt describe the one-page product', () => {
@@ -107,6 +158,9 @@ test('robots, sitemap and llms.txt describe the one-page product', () => {
   const summary = buildAiSummary('https://linklest.com');
   assert.match(summary, /^# Linklest/);
   assert.doesNotMatch(summary, /Linkreel|AiWebVideo/i);
+  for (const page of SITEMAP_PATHS.filter((item) => !['/', '/connectors'].includes(item))) assert.ok(summary.includes(`https://linklest.com${page}`), `llms.txt links ${page}`);
+  assert.match(summary, /## Questions and answers\n### /);
+  assert.equal((summary.match(/### Is Linklest free\?/g) ?? []).length, 1, 'each question once');
 });
 
 // ---------------------------------------------------------------- chat plumbing

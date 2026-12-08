@@ -111,6 +111,8 @@ const en = {
   approxVideos: '≈ {n} videos',
   approxVideo: '≈ 1 video',
   faq: 'Questions',
+  howItWorks: 'How it works',
+  moreFrom: 'More from Linklest',
   // settings
   theme: 'Theme',
   light: 'Light',

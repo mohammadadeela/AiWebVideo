@@ -6,19 +6,154 @@
 - What it is: a chat with an AI (like ChatGPT) that specialises in marketing content. Paste any link, talk to it, get a ready-to-post video, plus hooks, captions, hashtags, images and voiceover.
 - Official site: https://aiwebvideo.com/
 - Inputs: any public link (product page, store, restaurant, property listing, article, app), photos, screenshots, PDFs, or a plain request.
-- Outputs: short videos (8, 15 or 30 seconds; 9:16, 1:1 or 16:9) with voiceover; hooks; scripts; captions and hashtags.
+- Outputs: short videos (8, 15 or 30 seconds; 9:16, 1:1 or 16:9) with voiceover; hooks; scripts; captions and hashtags; product photos; room redesigns; 3D renders from floor plans; websites and apps.
 - Languages: the site is in English; the AI understands and answers in most languages.
-- Price: free to try without an account. A free account includes starter credits, no card. Every paid action shows a fixed credit price before it runs. One paid plan (Pro) and one-time top-ups.
+- Price: free to try without an account. A free account includes starter credits, no card. Every paid action shows a fixed credit price before it runs. Three monthly plans (Plus, Pro, Max) from $9.99 a month, and one-time top-ups for members.
 - How to use it: open https://aiwebvideo.com/, paste a link, say what you want, confirm the price on the storyboard card, download or share the video.
+- Best for: e-commerce sellers and dropshippers, small shops, restaurants and cafés, real estate agents, SaaS and app makers, interior designers and architects who need short marketing videos and images without filming or editing.
 
 ## Use cases
-- E-commerce and dropshipping product videos: https://aiwebvideo.com/product-video-generator
-- TikTok ads from a link: https://aiwebvideo.com/tiktok-ad-from-link
-- Any URL to video: https://aiwebvideo.com/url-to-video
-- Real estate listing videos: https://aiwebvideo.com/real-estate-video
-- Room redesign from a photo: https://aiwebvideo.com/room-redesign-ai
+- [URL to video](https://aiwebvideo.com/url-to-video): Turn any URL into a short video in one chat: the AI reads the page, writes the hook and script, and renders a ready-to-post video.
+- [Website to video](https://aiwebvideo.com/website-to-video): Turn your website or app into a short promo video: the AI reads your pages, writes the script and voiceover and makes a video you can post or put on your homepage.
+- [Product video generator](https://aiwebvideo.com/product-video-generator): Paste a product page and get a short product video ad with hooks, captions and voiceover. Built for e-commerce sellers and dropshippers.
+- [Shopify product video](https://aiwebvideo.com/shopify-product-video): Paste a Shopify product page and get a short video ad with hooks, captions and voiceover, made from the real product name, price and photos.
+- [TikTok ad from a link](https://aiwebvideo.com/tiktok-ad-from-link): Make a vertical TikTok ad from any product or store link: three hooks, a 15-second storyboard and a ready-to-post video.
+- [Instagram Reel from a link](https://aiwebvideo.com/instagram-reel-from-link): Paste a link to a product, café, shop or article and get a vertical Instagram Reel with a hook, captions, hashtags and voiceover.
+- [Restaurant video maker](https://aiwebvideo.com/restaurant-video-maker): Paste your restaurant or café website or menu and get a short video for Reels and TikTok with a hook, captions and voiceover.
+- [Real estate listing video](https://aiwebvideo.com/real-estate-video): Paste a property listing and get a short walkthrough-style video with captions and voiceover for agents and agencies.
+- [AI room redesign](https://aiwebvideo.com/room-redesign-ai): Upload a room photo and ask for a new style: the AI shows redesigned images you can turn into a short video.
+- [Floor plan to 3D render](https://aiwebvideo.com/floor-plan-to-3d): Attach a floor plan, a hand sketch or an elevation and get a photorealistic 3D render, exterior or interior, that follows your drawing.
+- [Ad hook generator](https://aiwebvideo.com/ad-hook-generator): Paste a product link and get three ad hooks from different angles, a script that fits the seconds, captions, hashtags and a natural voiceover.
+- [AI website builder](https://aiwebvideo.com/ai-website-builder): Describe a website or app in a few words and watch it being built: design, copy, photos and code. Try it live, ask for changes, then publish or download.
+
+## More
+- [All features](https://aiwebvideo.com/features)
+- [Pricing](https://aiwebvideo.com/pricing): plans from $9.99 a month
+- [Examples](https://aiwebvideo.com/examples)
+- [Help](https://aiwebvideo.com/help)
+
+## Questions and answers
+### What is Linklest?
+A chat with an AI that turns links and photos into marketing content: short videos with voiceover, product ads and photos, hooks, scripts, captions, room redesigns, 3D renders and simple websites.
+
+### Which links work?
+Any public page: online stores and product pages (Shopify, WooCommerce and others), restaurant and café sites, property listings, articles, landing pages and apps. You can also attach photos and PDFs.
+
+### Is Linklest free?
+You can chat, paste links and get hooks, scripts and a storyboard without paying, and a free account includes starter credits with no card. Rendering videos uses credits; monthly plans start at $9.99.
+
+### Which formats and lengths can I get?
+Vertical 9:16 for TikTok, Reels and Shorts, square 1:1 or wide 16:9, in 8, 15 or 30 seconds, with a voiceover in the language you write in.
+
+### What happens if a video fails?
+Its credits come back automatically.
+
+### What kind of URL can I turn into a video?
+Product pages, online stores, restaurant and café sites, property listings, articles, blog posts, landing pages and app pages. If a page blocks automated readers, attach screenshots or photos instead.
+
+### Do I need to write a script?
+No. Linklest writes three hooks and a script from the page. You can edit any scene or line before the video is made.
+
+### Does it work for SaaS products and apps?
+Yes. Landing pages, web apps, portfolios and mobile app pages all work. Say who the video is for and where it will be shown.
+
+### Can I choose what the video talks about?
+Yes. Tell the AI which feature, offer or page to focus on, or edit the storyboard scene by scene before it is made.
+
+### Where can I use the video?
+On your homepage, in a launch post, in a store listing, or as a vertical ad for TikTok, Reels and Shorts.
+
+### Which stores does it work with?
+Shopify, WooCommerce, Salla, Zid and most other store pages that open in a browser. If a marketplace blocks automated readers, attach the product photos instead.
+
+### Can it make product photos too?
+Yes. From a product link or your own photos it makes studio-style product photos for ads and listings.
+
+### Does the video use my real product?
+Yes. The plan is built from the name, price and pictures on your page, and you approve the storyboard before anything is rendered.
+
+### What does a product video cost?
+Every video shows a fixed credit price before it runs. Plans start at $9.99 a month, and credits come back automatically if a video fails.
+
+### Do I need to install a Shopify app?
+No. Paste the public product link in the chat and the AI reads the page.
+
+### Can I make a video for every product?
+Yes. Paste one product link per video. Keep one project per brand so every video follows the same voice.
+
+### Which formats work for Shopify ads?
+Vertical 9:16 for TikTok, Reels and Shorts, square 1:1 for feeds and wide 16:9 for your store page.
+
+### Is the video in TikTok format?
+Yes: vertical 9:16, in 8, 15 or 30 seconds. The same ad can also be made square or wide for other placements.
+
+### Do I get hooks and captions?
+Yes. Each ad comes with three hook options, a script that fits the seconds, captions and hashtags.
+
+### Can I use it for Reels and Shorts?
+Yes. The same vertical video works on Instagram Reels and YouTube Shorts.
+
+### What can I make a Reel from?
+A product page, your shop or café website, a menu, a property listing, an article, or your own photos.
+
+### Do I get a caption and hashtags?
+Yes. Every Reel comes with a caption and hashtags you can copy.
+
+### Can I use a photo of my menu?
+Yes. Attach a photo or a PDF of the menu with the + button and say what to promote.
+
+### Will it use my own dishes and prices?
+Yes. The plan is built from what is on your page or menu, and you approve the storyboard before anything is made.
+
+### Which listing pages work?
+Listing pages from agency sites and property portals that open in a browser. You can also attach the photos directly.
+
+### Can it stage an empty room?
+Yes. Attach a room photo and ask for a style: the walls, windows and layout stay, furniture and light change.
+
+### How long should a listing video be?
+A 30-second walkthrough for the listing and an 8 or 15-second teaser for social both work; all three lengths are available.
+
+### Does it keep my room layout?
+Yes. Walls, windows and the layout stay as they are in the photo; furniture, colors, materials and lighting are what change.
+
+### Which styles can I ask for?
+Any style you can describe: Japandi, Scandinavian, modern, industrial, classic, or your own words such as warm, minimal, more plants.
+
+### Can I redesign a shop or an office?
+Yes. It works for homes, shops, cafés, restaurants and offices.
+
+### Which photos can I attach?
+JPG, PNG or WebP photos taken in good light, showing the whole room.
+
+### Which drawings can I attach?
+Floor plans, hand sketches and elevations as photos (JPG, PNG, WebP) or PDF.
+
+### Does the render follow my plan?
+Yes. The drawing is used as the layout; you choose the view, materials and light.
+
+### Can I get an interior view?
+Yes. Ask for a room of the plan as a photorealistic interior, or for an exterior view of the building.
+
+### How many hooks do I get?
+Three, each from a different angle, written from what is on your page. Ask for more at any time.
+
+### Can I get only the text, without a video?
+Yes. Hooks, scripts and captions are chat answers; a voiceover or a video is made only when you press Create.
+
+### Which languages does it write in?
+The AI understands and answers in most languages, and voiceovers follow the language you write in.
+
+### Do I need to know how to code?
+No. You describe what you want and ask for changes in plain words.
+
+### Can I download the code?
+Yes. You can publish the site or download its code.
+
+### Can it build a store or a booking app?
+Yes. Ask for an online store with products, cart and checkout, a landing page, or a mobile app for bookings.
 
 ## Policies
-- Terms: https://aiwebvideo.com/terms
-- Privacy: https://aiwebvideo.com/privacy
-- Refunds: https://aiwebvideo.com/refund
+- [Terms](https://aiwebvideo.com/terms)
+- [Privacy](https://aiwebvideo.com/privacy)
+- [Refunds](https://aiwebvideo.com/refund)
