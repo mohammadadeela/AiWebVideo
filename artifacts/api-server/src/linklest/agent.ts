@@ -315,22 +315,23 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 /** A short title and three next-step chips, from the cheap model. Never throws. */
-export async function titleAndSuggestions(userText: string, answer: string, wantTitle: boolean): Promise<{ title: string; suggestions: string[]; usage: Usage; model: string }> {
+export async function titleAndSuggestions(userText: string, answer: string, wantTitle: boolean): Promise<{ title: string; suggestions: string[]; facts: string[]; usage: Usage; model: string }> {
   const model = modelFor('fast');
-  const empty = { title: '', suggestions: [] as string[], usage: { input: 0, output: 0, thinking: 0, costUsd: 0 }, model };
+  const empty = { title: '', suggestions: [] as string[], facts: [] as string[], usage: { input: 0, output: 0, thinking: 0, costUsd: 0 }, model };
   try {
-    const prompt = `User said: ${userText.slice(0, 600)}\nAssistant answered: ${answer.slice(0, 900)}\n\nReturn JSON {"title": string, "next": string[]}.\n- title: ${wantTitle ? 'a 3-6 word title for this chat, in the user\'s language: name the real subject (the brand, product, place or task) the way a sharp editor would file it, e.g. "Lucerne sneaker TikTok ad" or "Café menu redesign ideas"; never the request wording ("Make a video"), never "Chat" or "Help", no quotes, no full stop' : 'empty string'}\n- next: three very short follow-up requests the USER could tap next (max 5 words each, in the user\'s language), e.g. "Make it 15 s", "Arabic voiceover", "3 more hooks". When a page was read, prefer steps that turn it into content.`;
+    const prompt = `User said: ${userText.slice(0, 600)}\nAssistant answered: ${answer.slice(0, 900)}\n\nReturn JSON {"title": string, "next": string[], "remember": string[]}.\n- remember: lasting facts the user stated about themselves or their business in what they said (brand or shop name, what they sell, where, their audience, the style or formats they like), at most 2, each one short sentence built from their own words. An empty list for questions, one-off requests and anything not about them. Never passwords, card numbers, codes or keys.\n- title: ${wantTitle ? 'a 3-6 word title for this chat, in the user\'s language: name the real subject (the brand, product, place or task) the way a sharp editor would file it, e.g. "Lucerne sneaker TikTok ad" or "Café menu redesign ideas"; never the request wording ("Make a video"), never "Chat" or "Help", no quotes, no full stop' : 'empty string'}\n- next: three very short follow-up requests the USER could tap next (max 5 words each, in the user\'s language), e.g. "Make it 15 s", "Arabic voiceover", "3 more hooks". When a page was read, prefer steps that turn it into content.`;
     const response = await ai().models.generateContent({
       model,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: { responseMimeType: 'application/json', temperature: 0.5, maxOutputTokens: 200, abortSignal: AbortSignal.timeout(6_000) },
+      config: { responseMimeType: 'application/json', temperature: 0.5, maxOutputTokens: 320, abortSignal: AbortSignal.timeout(6_000) },
     } as never) as unknown as { text?: string; usageMetadata?: StreamChunk['usageMetadata'] };
-    const parsed = JSON.parse(response.text ?? '{}') as { title?: unknown; next?: unknown };
+    const parsed = JSON.parse(response.text ?? '{}') as { title?: unknown; next?: unknown; remember?: unknown };
     const input = Number(response.usageMetadata?.promptTokenCount ?? 0);
     const output = Number(response.usageMetadata?.candidatesTokenCount ?? 0);
     const thinkingTokens = Number(response.usageMetadata?.thoughtsTokenCount ?? 0);
     return {
       title: typeof parsed.title === 'string' ? parsed.title.replace(/["“”]/g, '').trim().slice(0, 60) : '',
+      facts: Array.isArray(parsed.remember) ? parsed.remember.filter((item): item is string => typeof item === 'string').map((item) => item.trim().slice(0, 240)).filter(Boolean).slice(0, 2) : [],
       suggestions: Array.isArray(parsed.next) ? parsed.next.filter((item): item is string => typeof item === 'string').map((item) => item.trim().slice(0, 40)).filter(Boolean).slice(0, 3) : [],
       usage: { input, output, thinking: thinkingTokens, costUsd: tokenCostUsd(model, input, output, thinkingTokens) },
       model,

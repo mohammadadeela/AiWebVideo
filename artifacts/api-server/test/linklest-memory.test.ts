@@ -48,6 +48,8 @@ test('every memory query and route belongs to the signed-in account; nothing tak
   assert.doesNotMatch(block, /args\.(user|userId|account|id)\b/, 'no tool argument can name an account');
   assert.match(block, /saidByUser\(note, ctx\.userSaid \?\? ''\)/);
   assert.equal((block.match(/!ctx\.signedIn \|\| !ctx\.userId/g) ?? []).length, 3);
+  // Facts picked up after the answer pass the same gate: the person's own words, their own account.
+  assert.match(routes, /for \(const fact of extra\.facts\) if \(saidByUser\(fact, text\)\) await addMemory\(owner\.userId, fact\)/);
   // The note goes in front of the message only: it is not saved in the chat history.
   assert.match(routes, /const about = owner\.userId \? accountNote\(await accountView\(owner\.userId\)\) : '';/);
   assert.match(routes, /const storedUser: Content = \{ role: 'user', parts: \[\{ text: text \|\| '\(see attached files\)' \}/);

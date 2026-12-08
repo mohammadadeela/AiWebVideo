@@ -28,7 +28,7 @@ import {
 import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
 import { planStart } from '../linklest/start.js';
-import { accountNote, accountView, clearMemories, listMemories, memoryEnabled, removeMemory, setMemoryEnabled } from '../linklest/memory.js';
+import { accountNote, accountView, addMemory, clearMemories, listMemories, memoryEnabled, removeMemory, saidByUser, setMemoryEnabled } from '../linklest/memory.js';
 import renderRouter from './linklest-render.js';
 import { compactHistory } from '../linklest/history.js';
 import { refreshOwnerSettings } from '../linklest/settings.js';
@@ -500,6 +500,11 @@ router.post('/chat', tryAuth, async (req, res) => {
         send('title', { chatId: chat.id, title: extra.title });
       }
       if (extra.suggestions.length) send('suggestions', { items: extra.suggestions });
+      // Memory does not depend on the main model deciding to call a tool: lasting facts the person stated are picked
+      // up here too, by the same small call that names the chat. Same rules: their own words, no secrets, their account.
+      if (owner.userId && extra.facts.length && (await memoryEnabled(owner.userId))) {
+        for (const fact of extra.facts) if (saidByUser(fact, text)) await addMemory(owner.userId, fact).catch(() => undefined);
+      }
       if (extra.usage.costUsd) {
         await query('INSERT INTO ai_usage (user_id, guest_id, chat_id, message_id, action, model, input_tokens, output_tokens, thinking_tokens, cost_usd) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
           [owner.userId, owner.guestId, chat.id, assistant.id, 'chat_extras', extra.model, extra.usage.input, extra.usage.output, extra.usage.thinking, extra.usage.costUsd]).catch(() => {});
