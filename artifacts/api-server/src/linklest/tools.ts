@@ -224,7 +224,7 @@ export function normalizeStoryboard(args: Record<string, unknown>, id: string = 
   // A video of a link is filmed from the real site and may be a full promo (60 or 90 s); a generated one stops at 30.
   const asked = Number(args.seconds);
   const filmed = Boolean(str(args.sourceUrl, 600));
-  const seconds = filmed && (SITE_VIDEO_SECONDS as readonly number[]).includes(asked) ? asked : [8, 15, 30].includes(asked) ? asked : asked > 30 ? 30 : 15;
+  const seconds = filmed && (SITE_VIDEO_SECONDS as readonly number[]).includes(asked) ? asked : [8, 15, 30].includes(asked) ? asked : asked === 60 || asked === 90 ? 30 : 15;
   const format: VideoFormat = (['9:16', '1:1', '16:9'] as const).includes(args.format as VideoFormat) ? (args.format as VideoFormat) : '9:16';
   const voice = args.voice !== false;
   const rawScenes = Array.isArray(args.scenes) ? args.scenes.slice(0, seconds > 30 ? 12 : 8) : [];
