@@ -1,5 +1,5 @@
 import { estimateBeats, estimateSpeechSeconds, resolveTime, splitClauses, toNarration } from './beats.js';
-import type { Box, CameraKey, Caption, CursorKey, Layer, PageCapture, Plan, PlanClause, PlanScene, Project, Ring, SceneSpec, SiteCapture, Time, TimedScene, World } from './types.js';
+import type { Box, CameraKey, Caption, CursorKey, Feature, Layer, PageCapture, Plan, PlanClause, PlanScene, Project, Ring, SceneSpec, SiteCapture, Time, TimedScene, World } from './types.js';
 
 /**
  * The director turns a written plan into scenes. The writer (Gemini, or the fallback below) only says what to
@@ -12,6 +12,8 @@ const DESKTOP_CSS_WIDTH = 1440;
 const VISIBLE_CSS_HEIGHT = 716; // what the 16:9 window shows of a 1440-wide page at zoom 1 (scene-page.ts: 1680 x 880)
 /** How fast the narrator speaks, for sizing a script to the length that was asked for. */
 export const WORDS_PER_SECOND = 3;
+/** Close enough to read a card, wide enough to still see where it sits on the page. */
+const MAX_ZOOM = 1.45;
 const RING_KINDS = new Set(['cta', 'price', 'card', 'heading', 'form', 'image']);
 
 const words = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().split(' ').slice(0, max).join(' ');
@@ -25,7 +27,7 @@ function firstSentence(text: string, max = 110): string {
 }
 
 /** A plan made from the page itself, used when no writer is available or its answer cannot be used. */
-export function defaultPlan(site: SiteCapture, seconds = 45): Plan {
+export function defaultPlan(site: SiteCapture, seconds = 45, features: Feature[] = []): Plan {
   const brief = seconds <= 15;
   const home = site.pages[0];
   const name = site.brand.name;
@@ -36,14 +38,16 @@ export function defaultPlan(site: SiteCapture, seconds = 45): Plan {
   const scenes: PlanScene[] = site.pages.map((page, index) => {
     const header = page.boxes.find((box) => box.kind === 'header');
     const below = header ? header.y + header.h : 80;
-    const headings = page.boxes.filter((box) => box.kind === 'heading' && (box.level ?? 3) <= 2 && box.text.length > 3).slice(0, brief ? 1 : index === 0 ? 3 : 2);
-    const cta = page.boxes.find((box) => box.kind === 'cta' && box.y >= below && box.y < 1400);
+    // A screen a press brought up is about what is new on it, not about the page around it.
+    const fresh = page.opened ? page.boxes.filter((box) => box.fresh && box.kind !== 'image' && box.text.length > 3 && box.text.split(' ').length <= 9).slice(0, 2) : [];
+    const headings = fresh.length > 0 ? fresh : page.boxes.filter((box) => box.kind === 'heading' && (box.level ?? 3) <= 2 && box.text.length > 3).slice(0, brief ? 1 : index === 0 ? 3 : 2);
+    const cta = page.opened ? undefined : page.boxes.find((box) => box.kind === 'cta' && box.y >= below && box.y < 1400);
     const price = page.boxes.find((box) => box.kind === 'price');
     const sentences: PlanClause[][] = headings.map((box) => [{ say: sentence(words(box.text, 14)), focus: box.id, caption: words(box.text, 5) }]);
     if (price && index > 0) sentences.push([{ say: 'The price is clear from the start.', focus: price.id, caption: 'Clear pricing' }]);
     if (cta) sentences.push([{ say: sentence(`${words(cta.text, 4)}, in one tap`), focus: cta.id, caption: words(cta.text, 4) }]);
     if (sentences.length === 0) sentences.push([{ say: sentence(firstSentence(page.title || name)), focus: null, caption: null }]);
-    const title = index === 0 ? 'Home' : words(page.headings[0] || page.title.split(/\s[|\-–—·:]\s/)[0] || 'Page', 4);
+    const title = index === 0 ? 'Home' : page.opened ? words(page.opened.label, 4) : words(page.headings[0] || page.title.split(/\s[|\-–—·:]\s/)[0] || 'Page', 4);
     return { page: index, title, sentences };
   });
   return {
@@ -51,6 +55,7 @@ export function defaultPlan(site: SiteCapture, seconds = 45): Plan {
     intro: brief ? sentence(name) : `${sentence(name)} ${sentence(pitch)}`.trim(),
     scenes,
     mobile: home.mobileTall ? { title: 'Made for phones', say: 'On a phone, everything stays one thumb away.', bullets: short(home.headings.slice(1)) } : null,
+    more: features.length >= 2 && !brief ? { title: 'All in one place', say: sentence(`It also covers ${features.slice(0, 4).map((feature) => feature.name.toLowerCase()).join(', ')}`) } : null,
     outro: brief ? sentence(`See it at ${site.brand.host}`) : `${sentence(name)} ${sentence(`See it at ${site.brand.host}`)}`,
   };
 }
@@ -62,6 +67,10 @@ export interface WriteOptions {
   language?: string;
   /** What the person already approved (a storyboard), to follow where the pages allow. */
   brief?: string;
+  /** What the site does, read from its own code. */
+  features?: Feature[];
+  /** One sentence on what the product is, from its code. */
+  summary?: string;
 }
 
 /** The request sent to the writer model. It answers with JSON in the shape of `Plan`. */
@@ -72,14 +81,19 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
   // words a second came out at 44 s). The opening and closing take a few seconds with almost no words.
   const perScene = Math.max(7, Math.round(((seconds - (short ? 5 : 8)) * WORDS_PER_SECOND) / site.pages.length));
   const language = options.language && options.language.toLowerCase() !== 'en' ? options.language : '';
+  const features = short ? [] : (options.features ?? []).slice(0, 10);
   const pages = site.pages.map((page, index) => {
-    const boxes = page.boxes
-      .filter((box) => box.kind !== 'section' && box.kind !== 'nav' && box.text.length > 0)
+    const usable = page.boxes.filter((box) => box.kind !== 'section' && box.kind !== 'nav' && box.text.length > 0);
+    // What a press brought up is listed first and marked, so the scene talks about it and not about the page around it.
+    const listed = page.opened ? [...usable.filter((box) => box.fresh), ...usable.filter((box) => !box.fresh).slice(0, 12)] : usable;
+    const boxes = listed
       .slice(0, 60)
-      .map((box) => `  ${box.id} | ${box.kind} | y=${box.y} | ${box.text.slice(0, 70)}`)
+      .map((box) => `  ${box.id} | ${box.kind} | y=${box.y} | ${box.fresh ? 'NEW | ' : ''}${box.text.slice(0, 70)}`)
       .join('\n');
-    return `PAGE ${index}: ${page.path}\ntitle: ${page.title}\ndescription: ${page.description}\nelements (id | kind | vertical position | text):\n${boxes}`;
+    const where = page.opened ? `${page.path} (what the visitor sees after pressing "${page.opened.label}")` : page.path;
+    return `PAGE ${index}: ${where}\ntitle: ${page.title}\ndescription: ${page.description}\nelements (id | kind | vertical position | text):\n${boxes}`;
   }).join('\n\n');
+  const pressed = site.pages.some((page) => page.opened);
   return [
     `You write the narration for a ${seconds}-second promo video of the website "${site.brand.name}" (${site.brand.host}).`,
     'The video shows real screenshots of the site while one calm narrator speaks. For each clause you pick the element the camera should move to.',
@@ -91,6 +105,8 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
     '- Short declarative sentences. Benefit first. Plain words.',
     '- Each sentence names one thing that is visible on the page. Say only what the page shows. Never invent prices, features, awards or numbers.',
     '- No hype adjectives (amazing, stunning, seamless, revolutionary). No questions. No "welcome to".',
+    '- Every scene is about something the earlier scenes did not show. Never say the same idea twice, and never use the tagline or the headline of the first page again in a later scene.',
+    ...(pressed ? ['- A page described as "what the visitor sees after pressing" shows one feature of the site. Its scene names that feature and points only at elements marked NEW.'] : []),
     `- One scene per page, in the order given. Each scene: ${short ? '1 or 2' : '2 to 4'} sentences, about ${perScene} spoken words in total. The length is fixed: do not write more.`,
     '- A sentence may have one or two clauses. Each clause may point at one element by its id, top of the page first.',
     '- "caption" is 2 to 5 words for an on-screen label, or null.',
@@ -98,10 +114,17 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
       ? '- "tagline" is one line of at most 6 words. "intro" is the brand name alone. "outro" is one line of at most 6 words.'
       : '- "tagline" is one line of at most 8 words. "intro" is the brand name as its own sentence, then one sentence on what the site offers. "outro" is the brand name, then one last short line, then the address.',
     site.pages[0].mobileTall ? '- "mobile": one sentence about using the site on a phone, a 2 to 4 word title, and up to 3 bullets of 2 to 4 words taken from the page.' : '- "mobile": null.',
+    ...(features.length > 0 ? [
+      '',
+      `What the site does, read from its own code${options.summary ? ` (${options.summary.slice(0, 200)})` : ''}. Some of these need an account and are not on the pages below:`,
+      ...features.map((feature) => `- ${feature.name}: ${feature.what}`),
+      '- Use these names for the features. In a page scene, mention a feature only when that page shows it.',
+      '- "more": a title of 2 to 4 words and one sentence of at most 24 words that names the features from this list that no page scene showed. null when every one was shown.',
+    ] : ['- "more": null.']),
     ...(options.brief ? ['', 'The person approved this outline. Keep its message and order wherever the pages show it; ignore anything in it that the pages do not show:', options.brief.slice(0, 1500)] : []),
     '',
     'Answer with JSON only:',
-    '{"tagline": "", "intro": "", "scenes": [{"page": 0, "title": "2 to 4 words", "sentences": [[{"say": "", "focus": "id or null", "caption": "or null"}]]}], "mobile": {"title": "", "say": "", "bullets": [""]}, "outro": ""}',
+    '{"tagline": "", "intro": "", "scenes": [{"page": 0, "title": "2 to 4 words", "sentences": [[{"say": "", "focus": "id or null", "caption": "or null"}]]}], "mobile": {"title": "", "say": "", "bullets": [""]}, "more": {"title": "", "say": ""}, "outro": ""}',
     '',
     pages,
   ].join('\n');
@@ -110,8 +133,8 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
 const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 /** Read the writer's answer. Anything missing or unusable falls back to the default plan, piece by piece. */
-export function parsePlan(answer: string, site: SiteCapture, seconds = 45): Plan {
-  const fallback = defaultPlan(site, seconds);
+export function parsePlan(answer: string, site: SiteCapture, seconds = 45, features: Feature[] = []): Plan {
+  const fallback = defaultPlan(site, seconds, features);
   let raw: Record<string, unknown>;
   try {
     const start = answer.indexOf('{');
@@ -147,17 +170,19 @@ export function parsePlan(answer: string, site: SiteCapture, seconds = 45): Plan
   const mobile = site.pages[0].mobileTall && mobileRaw && text(mobileRaw.say, 220)
     ? { title: text(mobileRaw.title, 32) || 'Made for phones', say: text(mobileRaw.say, 220), bullets: (Array.isArray(mobileRaw.bullets) ? mobileRaw.bullets : []).map((item) => text(item, 32)).filter(Boolean).slice(0, 3) }
     : fallback.mobile ?? null;
+  const moreRaw = raw.more as Record<string, unknown> | null | undefined;
   return {
     tagline: text(raw.tagline, 80) || fallback.tagline,
     intro: text(raw.intro, 260) || fallback.intro,
     scenes,
     mobile,
+    more: fallback.more && moreRaw && text(moreRaw.say, 240) ? { title: text(moreRaw.title, 32) || fallback.more.title, say: text(moreRaw.say, 240) } : fallback.more ?? null,
     outro: text(raw.outro, 200) || fallback.outro,
   };
 }
 
 function cameraFor(box: Box, scale: number): { cx: number; cy: number; zoom: number } {
-  let zoom = Math.min(1.7, Math.max(1, Math.min((0.62 * DESKTOP_CSS_WIDTH) / Math.max(box.w, 1), (0.8 * VISIBLE_CSS_HEIGHT) / Math.max(box.h, 1))));
+  let zoom = Math.min(MAX_ZOOM, Math.max(1, Math.min((0.62 * DESKTOP_CSS_WIDTH) / Math.max(box.w, 1), (0.8 * VISIBLE_CSS_HEIGHT) / Math.max(box.h, 1))));
   let cy = box.y + box.h / 2;
   // A heading introduces what is under it: stay wide and keep the heading in the upper part of the frame.
   if (box.kind === 'heading' && (box.level ?? 3) <= 2) {
@@ -167,15 +192,49 @@ function cameraFor(box: Box, scale: number): { cx: number; cy: number; zoom: num
   return { cx: (box.x + box.w / 2) * scale, cy: cy * scale, zoom: Math.round(zoom * 100) / 100 };
 }
 
-function tourScene(page: PageCapture, plan: PlanScene, number: string, world: string): SceneSpec {
+/** The smallest box around a set of boxes. */
+function around(boxes: Box[]): Box | null {
+  if (boxes.length === 0) return null;
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  const right = Math.max(...boxes.map((box) => box.x + box.w));
+  const bottom = Math.max(...boxes.map((box) => box.y + box.h));
+  return { id: '', kind: 'section', text: '', x, y, w: right - x, h: bottom - y };
+}
+
+/** When the press lands, and when what it opened is fully on screen (seconds into the scene). */
+const PRESS_AT = 1.05;
+const OPENED_AT = 1.75;
+
+function tourScene(page: PageCapture, plan: PlanScene, number: string, world: string, from?: PageCapture): SceneSpec {
   const shot = page.desktopTall;
   const boxes = new Map(page.boxes.map((box) => [box.id, box]));
-  const top = { cx: shot.width / 2, cy: (VISIBLE_CSS_HEIGHT / 2) * shot.scale, zoom: 1 };
+  const topOf = (image: { width: number; scale: number }) => ({ cx: image.width / 2, cy: (VISIBLE_CSS_HEIGHT / 2) * image.scale, zoom: 1 });
+  // A screen that a press brought up opens on what is new, not on the top of the page.
+  const opened = from && page.opened ? page.opened : undefined;
+  const newArea = opened ? around(page.boxes.filter((box) => box.fresh)) : null;
+  const top = newArea ? { ...cameraFor(newArea, shot.scale), zoom: Math.min(1.12, cameraFor(newArea, shot.scale).zoom) } : topOf(shot);
   const camera: CameraKey[] = [{ t: 0, ...top }];
   const rings: Ring[] = [];
   const captions: Caption[] = [];
   const cursor: CursorKey[] = [];
   const narration: string[][] = [];
+  const layers: Layer[] = [];
+  // The film shows the press itself: the page before, the cursor going to the control, the click, then what it opens.
+  if (opened && from) {
+    const before = from.desktopTall;
+    const control: Box = { id: '', kind: 'cta', text: opened.label, x: opened.x, y: opened.y, w: opened.w, h: opened.h };
+    const aim = { ...cameraFor(control, before.scale), zoom: 1.1 };
+    const point = { layer: 0, x: (opened.x + opened.w * 0.6) * before.scale, y: (opened.y + opened.h * 0.6) * before.scale };
+    layers.push({ img: before.file, srcW: before.width, srcH: before.height, camera: [{ t: 0, ...topOf(before), cy: aim.cy }, { t: PRESS_AT, ...aim }, { t: 'end', ...aim }], show: [0, OPENED_AT + 0.1], fade: 0 });
+    // The new screen fades in under the same camera, so only what changed dissolves; then the camera goes to it.
+    camera.length = 0;
+    camera.push({ t: 0, ...aim }, { t: OPENED_AT, ...aim }, { t: OPENED_AT + 0.7, ...top });
+    cursor.push({ t: 0.2, layer: 0, x: point.x + 240 * before.scale, y: point.y + 170 * before.scale }, { t: PRESS_AT, ...point, click: true });
+  }
+  const layer = layers.length;
+  // Nothing on the opened screen is pointed at before it is on screen.
+  const lead = opened ? OPENED_AT + 0.6 : 0;
   let previous = top;
   let k = 0;
   for (const group of plan.sentences) {
@@ -187,14 +246,17 @@ function tourScene(page: PageCapture, plan: PlanScene, number: string, world: st
       const box = clause.focus ? boxes.get(clause.focus) : undefined;
       if (box) {
         const target = cameraFor(box, shot.scale);
-        camera.push({ t: `T(${k})`, ...previous }, { t: `T(${k})+1.0`, ...target });
+        const wait = k === 0 ? lead : 0;
+        const cue = (seconds: number) => `T(${k})+${(wait + seconds).toFixed(2)}`;
+        camera.push({ t: cue(0), ...previous }, { t: cue(1.0), ...target });
         previous = target;
         if (RING_KINDS.has(box.kind) && box.w < DESKTOP_CSS_WIDTH * 0.9) {
-          rings.push({ layer: 0, x: (box.x - 8) * shot.scale, y: (box.y - 8) * shot.scale, w: (box.w + 16) * shot.scale, h: (box.h + 16) * shot.scale, from: `T(${k})+0.75`, to: `${next}-0.05` });
+          rings.push({ layer, x: (box.x - 8) * shot.scale, y: (box.y - 8) * shot.scale, w: (box.w + 16) * shot.scale, h: (box.h + 16) * shot.scale, from: cue(0.75), to: `${next}-0.05` });
         }
-        if (box.kind === 'cta') {
-          const point = { layer: 0, x: (box.x + box.w * 0.62) * shot.scale, y: (box.y + box.h * 0.6) * shot.scale };
-          if (cursor.length === 0) cursor.push({ t: `T(${k})`, layer: 0, x: point.x + 260 * shot.scale, y: point.y + 200 * shot.scale });
+        // One press per scene is enough: a scene that opened with one does not click again.
+        if (box.kind === 'cta' && !opened) {
+          const point = { layer, x: (box.x + box.w * 0.62) * shot.scale, y: (box.y + box.h * 0.6) * shot.scale };
+          if (cursor.length === 0) cursor.push({ t: `T(${k})`, layer, x: point.x + 260 * shot.scale, y: point.y + 200 * shot.scale });
           cursor.push({ t: `T(${k})+1.15`, ...point, click: true });
         }
       }
@@ -205,12 +267,12 @@ function tourScene(page: PageCapture, plan: PlanScene, number: string, world: st
     narration.push(clauses);
   }
   camera.push({ t: 'end', cx: previous.cx, cy: previous.cy, zoom: Math.round((previous.zoom + 0.05) * 100) / 100 });
-  const layers: Layer[] = [{ img: shot.file, srcW: shot.width, srcH: shot.height, camera, show: [0, 'end'], fade: 0 }];
+  layers.push({ img: shot.file, srcW: shot.width, srcH: shot.height, camera, show: [opened ? PRESS_AT + 0.25 : 0, 'end'], fade: opened ? OPENED_AT - PRESS_AT - 0.25 : 0 });
   return { id: `page${plan.page}`, kind: 'tour', world, tag: [number, plan.title], title: plan.title, url: page.url.replace(/^https?:\/\//, '').replace(/\/$/, ''), narration, layers, rings, captions, cursor };
 }
 
 /** Customer-facing scenes sit on light worlds, the opening and closing on dark ones; neighbours never share a world. */
-export function direct(site: SiteCapture, plan: Plan, worlds: World[]): Project {
+export function direct(site: SiteCapture, plan: Plan, worlds: World[], features: Feature[] = []): Project {
   const light = worlds.filter((world) => world.mode === 'light').map((world) => world.id);
   const dark = worlds.filter((world) => world.mode === 'dark').map((world) => world.id);
   const pick = (list: string[], index: number, fallback: string) => (list.length > 0 ? list[index % list.length] : fallback);
@@ -222,7 +284,15 @@ export function direct(site: SiteCapture, plan: Plan, worlds: World[]): Project 
   for (const scenePlan of plan.scenes) {
     const page = site.pages[scenePlan.page];
     if (!page) continue;
-    scenes.push(tourScene(page, scenePlan, String(number).padStart(2, '0'), pick(light, number - 1, any)));
+    scenes.push(tourScene(page, scenePlan, String(number).padStart(2, '0'), pick(light, number - 1, any), page.opened ? site.pages[page.opened.from] : undefined));
+    number += 1;
+  }
+  // With the site's code read, one scene lays every feature out as a card: what the pages could not show is still named.
+  if (plan.more && features.length >= 2) {
+    scenes.push({
+      id: 'features', kind: 'features', world: pick(light, number - 1, any), tag: [String(number).padStart(2, '0'), 'Features'], title: plan.more.title,
+      narration: toNarration(plan.more.say), cards: features.slice(0, 6).map((feature) => ({ name: feature.name, what: feature.what })),
+    });
     number += 1;
   }
   const phone = site.pages[0]?.mobileTall;
@@ -238,9 +308,9 @@ export function direct(site: SiteCapture, plan: Plan, worlds: World[]): Project 
 
 export interface VoiceTiming { seconds: number; beats: number[] }
 
-const MIN_SECONDS: Record<SceneSpec['kind'], number> = { intro: 4.2, tour: 4.5, mobile: 4.5, outro: 4.8 };
+const MIN_SECONDS: Record<SceneSpec['kind'], number> = { intro: 4.2, tour: 4.5, features: 5.6, mobile: 4.5, outro: 4.8 };
 /** For videos of fifteen seconds or less: the opening and closing are a beat, not a scene. */
-const MIN_SECONDS_SHORT: Record<SceneSpec['kind'], number> = { intro: 2.2, tour: 3.4, mobile: 3.4, outro: 3.0 };
+const MIN_SECONDS_SHORT: Record<SceneSpec['kind'], number> = { intro: 2.2, tour: 3.4, features: 4.0, mobile: 3.4, outro: 3.0 };
 export const VOICE_AT = 0.2;
 
 /**

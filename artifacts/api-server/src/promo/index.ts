@@ -7,7 +7,7 @@ import { captureSite, type CaptureOptions } from './capture.js';
 import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, type VoiceTiming } from './director.js';
 import { buildWorlds, pickBrandColors } from './palette.js';
 import { renderScene, renderStills, writeScenePage } from './render.js';
-import { FPS, type Plan, type Project, type Ratio, type SiteCapture, type TimedScene } from './types.js';
+import { FPS, type Feature, type Plan, type Project, type Ratio, type SiteCapture, type TimedScene } from './types.js';
 
 export interface PromoOptions {
   url: string;
@@ -31,6 +31,8 @@ export interface PromoOptions {
   language?: string;
   /** An outline the person approved, for the writer to follow. */
   brief?: string;
+  /** What the site does and which pages it has, read from its own code when the person gave it. */
+  knowledge?: { summary?: string; features: Feature[]; paths: string[] };
   /** Only capture, plan and render three frames per scene: the cheap check before a full render. */
   stillsOnly?: boolean;
   parallel?: number;
@@ -71,13 +73,15 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   const progress = options.onProgress ?? (() => {});
   await fs.mkdir(workDir, { recursive: true });
 
-  // Short videos show fewer pages: one for fifteen seconds or less, two up to thirty. A full promo tours the site:
-  // four pages for a minute, six for ninety seconds, with the phone scene.
+  // Short videos show fewer screens: one for fifteen seconds or less, three up to thirty. A full promo tours the
+  // site feature by feature: six screens for a minute, eight for ninety seconds, with the phone scene. A screen is
+  // a page or what a press on a tab or a menu brings up (capture.ts), and each one gets about eight seconds.
   const target = options.seconds;
   const short = target !== undefined && target <= 15;
-  const maxPages = options.maxPages ?? (target === undefined ? 3 : target <= 15 ? 1 : target <= 30 ? 2 : target <= 60 ? 4 : 6);
+  const maxPages = options.maxPages ?? (target === undefined ? 3 : target <= 15 ? 1 : target <= 30 ? 3 : target <= 60 ? 6 : 8);
   progress('capture', 0, 1);
-  const site = await captureSite(browser, options.url, workDir, { maxPages, guard: options.guard, mobile: target === undefined || target > 30 });
+  const features = options.knowledge?.features ?? [];
+  const site = await captureSite(browser, options.url, workDir, { maxPages, guard: options.guard, mobile: target === undefined || target > 30, extraPaths: options.knowledge?.paths });
   const warnings = [...site.warnings];
   await fs.writeFile(path.join(workDir, 'site.json'), JSON.stringify(site, null, 2));
   progress('capture', 1, 1);
@@ -85,12 +89,12 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   progress('write', 0, 1);
   let plan = options.plan;
   if (!plan && options.write) {
-    try { plan = parsePlan(await options.write(planPrompt(site, { seconds: target, language: options.language, brief: options.brief })), site, target); }
+    try { plan = parsePlan(await options.write(planPrompt(site, { seconds: target, language: options.language, brief: options.brief, features, summary: options.knowledge?.summary })), site, target, features); }
     catch { warnings.push('The writer did not answer: the script was made from the page headings.'); }
   }
-  plan ??= defaultPlan(site, target);
+  plan ??= defaultPlan(site, target, features);
   const brandColors = pickBrandColors(site.brand.colors);
-  const project = direct(site, plan, buildWorlds(brandColors.primary, brandColors.secondary));
+  const project = direct(site, plan, buildWorlds(brandColors.primary, brandColors.secondary), features);
   await fs.writeFile(path.join(workDir, 'project.json'), JSON.stringify({ plan, project }, null, 2));
   progress('write', 1, 1);
 

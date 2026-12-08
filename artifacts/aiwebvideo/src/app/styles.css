@@ -118,7 +118,6 @@ img, video { display: block; max-width: 100%; }
 .sidebar__group { font-size: 12px; font-weight: 500; color: var(--ink-3); padding: 14px 8px 6px; }
 .chat-item { position: relative; display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 6px 0 8px; border-radius: 10px; color: var(--ink); cursor: pointer; }
 .chat-item:hover, .chat-item[aria-current='page'] { background: var(--surface-2); }
-.chat-item__thumb { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; flex: none; background: var(--surface-2); }
 .chat-item__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .chat-item__more { opacity: 0; }
 .chat-item:hover .chat-item__more, .chat-item[aria-current='page'] .chat-item__more, .chat-item__more[aria-expanded='true'] { opacity: 1; }
@@ -300,6 +299,17 @@ img, video { display: block; max-width: 100%; }
 .pillbtn small { font-size: 12px; font-weight: 400; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .pillbtn svg:last-child { color: var(--ink-3); }
 .toolpick, .optmenu { position: relative; flex: none; }
+.pillbtn--on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 22%, transparent); }
+.codemenu .pillbtn span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codemenu__panel { padding: 10px; max-width: min(360px, calc(100vw - 24px)); }
+.codemenu__about { margin: 2px 6px 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink-3); }
+.codemenu__row { display: flex; gap: 8px; margin: 0 4px 6px; }
+.codemenu__row .field { flex: 1; min-width: 0; height: 36px; font-size: 13.5px; border-radius: 10px; padding: 0 10px; }
+.codemenu__have { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 6px 4px; }
+.codemenu__have span { display: grid; min-width: 0; }
+.codemenu__have strong { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codemenu__have small { font-size: 12px; color: var(--ink-3); }
+.codemenu__error { margin: 8px 6px 2px; font-size: 12.5px; line-height: 1.4; color: var(--danger); }
 .toolpick { display: inline-flex; align-items: center; }
 .toolpick__btn { border-color: transparent; color: var(--ink-2); padding-inline-start: 9px; }
 .toolpick--on .toolpick__btn { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; padding-inline-end: 30px; font-weight: 600; }

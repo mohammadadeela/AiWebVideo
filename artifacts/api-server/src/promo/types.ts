@@ -21,7 +21,10 @@ export interface Shot { file: string; width: number; height: number; scale: numb
 export type BoxKind = 'header' | 'nav' | 'heading' | 'cta' | 'image' | 'price' | 'card' | 'form' | 'section' | 'footer';
 
 /** Where an interesting element sits on the page, in CSS pixels from the top-left of the whole page. */
-export interface Box { id: string; kind: BoxKind; text: string; x: number; y: number; w: number; h: number; /** 1 to 3 for h1 to h3. */ level?: number }
+export interface Box { id: string; kind: BoxKind; text: string; x: number; y: number; w: number; h: number; /** 1 to 3 for h1 to h3. */ level?: number; /** Not on the page this screen was opened from: what the press brought up. */ fresh?: boolean }
+
+/** The control a visitor presses to get a screen: its label and where it sits on the page it was pressed on (CSS pixels). */
+export interface Opened { label: string; from: number; x: number; y: number; w: number; h: number }
 
 export interface PageCapture {
   url: string;
@@ -36,6 +39,8 @@ export interface PageCapture {
   boxes: Box[];
   mobileTall?: Shot;
   headings: string[];
+  /** Set when this screen is what a press on another page brings up (a tab, a menu entry, a dialog). */
+  opened?: Opened;
 }
 
 export interface Brand {
@@ -49,6 +54,9 @@ export interface Brand {
   /** The color behind the logo on the site, so the logo can sit on the same color in the video. */
   logoBackground?: string;
 }
+
+/** Something the site lets a person do, read from the site's own code when it was given. */
+export interface Feature { name: string; what: string; path?: string }
 
 export interface SiteCapture { brand: Brand; pages: PageCapture[]; warnings: string[] }
 
@@ -76,7 +84,7 @@ export interface CursorKey { t: Time; layer: number; x: number; y: number; click
 
 export interface SceneSpec {
   id: string;
-  kind: 'intro' | 'tour' | 'mobile' | 'outro';
+  kind: 'intro' | 'tour' | 'features' | 'mobile' | 'outro';
   world: string;
   /** Small label in the corner, e.g. ["02", "Product page"]. */
   tag?: [string, string];
@@ -92,6 +100,8 @@ export interface SceneSpec {
   cursor?: CursorKey[];
   phone?: { img: string; srcW: number; srcH: number };
   bullets?: string[];
+  /** The features scene: one card per feature. */
+  cards?: Array<{ name: string; what: string }>;
   logo?: { img: string; w: number; h: number };
 }
 
@@ -108,5 +118,7 @@ export interface Plan {
   intro: string;
   scenes: PlanScene[];
   mobile?: { title: string; say: string; bullets: string[] } | null;
+  /** One scene that names the features the pages could not show (only when the site's code was read). */
+  more?: { title: string; say: string } | null;
   outro: string;
 }

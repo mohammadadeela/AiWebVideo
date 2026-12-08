@@ -16,6 +16,8 @@ import { buildTtsRequest } from '../lib/voiceover.js';
 import { makePromo, type PromoOptions } from '../promo/index.js';
 import type { Ratio } from '../promo/types.js';
 import type { StoryboardCard, VideoCard, VideoFormat } from './cards.js';
+import { featurePrompt, parseFeatures, readGithubRepo } from './code-reader.js';
+import { loadCodeRead } from './code-store.js';
 import { notifyAutomations } from './connectors.js';
 import { refundCredits } from './credits.js';
 import { appendCard, touchChat, updateCard } from './store.js';
@@ -183,6 +185,18 @@ async function run(job: SiteVideoJob): Promise<void> {
     await fs.mkdir(workDir, { recursive: true });
     browser = await chromium.launch({ headless: true, timeout: 30_000, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--force-color-profile=srgb'] });
     show({ stage: 'read', progress: 5 });
+    // The site's own code, when the person gave it: read for the features and pages a visitor's browser cannot
+    // find (what sits behind a sign-in, for one). It only adds to the film: a failure here never stops the video.
+    let knowledge: PromoOptions['knowledge'];
+    try {
+      const read = card.codeId ? await loadCodeRead(userId, card.codeId) : card.codeUrl ? await readGithubRepo(card.codeUrl) : null;
+      if (read) {
+        const map = parseFeatures(await write(featurePrompt(read)));
+        const paths = Array.from(new Set([...map.features.flatMap((feature) => (feature.path ? [feature.path] : [])), ...read.paths])).slice(0, 12);
+        knowledge = { summary: map.summary, features: map.features, paths };
+        logger.info({ cardId: card.id, code: read.name, features: map.features.length, paths: paths.length }, 'site video: code read');
+      }
+    } catch (error) { logger.warn({ err: error, cardId: card.id }, 'site video: the code could not be read, the film is made from the site alone'); }
     const result = await within(makePromo({
       url: card.sourceUrl,
       workDir,
@@ -191,6 +205,7 @@ async function run(job: SiteVideoJob): Promise<void> {
       seconds: card.seconds,
       language: card.language,
       brief: outlineOf(card),
+      knowledge,
       guard: validateUrl,
       write,
       speak: card.voice ? speak : undefined,
@@ -212,7 +227,7 @@ async function run(job: SiteVideoJob): Promise<void> {
     await appendCard(messageId, video);
     card = { ...card, state: 'ready', progress: 100, stage: 'finish' };
     await updateCard(messageId, card.id, card);
-    await touchChat(chatId, { thumbnailUrl: url });
+    await touchChat(chatId);
     notifyAutomations(userId, { event: 'video.ready', title: card.title, url: `${publicSiteUrl()}${signPrivateAssetUrl(url, 7 * 24 * 3600)}`, chatUrl: `${publicSiteUrl()}/c/${chatId}` });
     await query(
       'INSERT INTO ai_usage (user_id, chat_id, message_id, action, model, cost_usd, credits_charged) VALUES ($1,$2,$3,$4,$5,$6,$7)',

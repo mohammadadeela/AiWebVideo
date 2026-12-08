@@ -511,6 +511,33 @@ test('websites: a plan with its price, a live build you can watch, then preview,
   assert.deepEqual(errors, []);
 });
 
+test('video of a link: the site\'s own code can be added (GitHub link or zip) and goes with the request', async () => {
+  const { page, errors } = await open(await site({ signedIn: true }));
+  await pickTool(page, 'Video');
+  assert.equal(await page.locator('[data-option=code]').count(), 0, 'code is for a video of a link: not offered before there is one');
+  await page.locator('.composer textarea').fill('allbirds.com/products/mens-tree-runners');
+  await page.waitForSelector('[data-option=code]');
+  assert.match(await page.locator('[data-option=code]').innerText(), /Add code/);
+  await page.locator('[data-option=code]').click();
+  assert.match(await page.locator('.codemenu__panel').innerText(), /never run, never shared/);
+  // A private repository: the reason is shown where the person is, and nothing is attached.
+  await page.locator('.codemenu__row input').fill('github.com/acme/private-shop');
+  await page.locator('.codemenu__row button').click();
+  await page.waitForSelector('.codemenu__error');
+  assert.match(await page.locator('.codemenu__error').innerText(), /private[\s\S]*upload a \.zip/i);
+  await page.locator('.codemenu__row input').fill('github.com/acme/shop');
+  await page.locator('.codemenu__row button').click();
+  await page.waitForFunction(() => /acme\/shop/.test(document.querySelector('[data-option=code]')?.textContent ?? ''));
+  assert.deepEqual(lastServer.lastCode, { repo: 'github.com/acme/shop' });
+  await page.locator('.composer textarea').press('Enter');
+  await page.waitForSelector('.think');
+  assert.equal(lastServer.lastChat.code, '11111111-1111-4111-8111-111111111111', 'the read goes with this request');
+  assert.match(lastServer.lastChat.text, /from this link: https:\/\/allbirds\.com/);
+  // The chat list is names only: no picture that can fail to load.
+  assert.equal(await page.locator('.chat-item img').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
 test('memory: the person sees what is kept about them, forgets one note or all, and can turn it off', async () => {
   const { page, errors } = await open(await site({ signedIn: true }));
   await page.locator('.account').click();

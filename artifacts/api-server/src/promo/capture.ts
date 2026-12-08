@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { parseColor, toHex } from './palette.js';
-import type { Box, BoxKind, Brand, PageCapture, Shot, SiteCapture } from './types.js';
+import type { Box, BoxKind, Brand, Opened, PageCapture, Shot, SiteCapture } from './types.js';
 
 /**
  * Capture a public site on the server, with no browser extension and nothing installed on the visitor's computer:
@@ -24,6 +24,8 @@ export interface CaptureOptions {
   /** Throws for an address the server must not open (private networks). Called once per host. */
   guard?: (url: string) => Promise<unknown>;
   navigationTimeoutMs?: number;
+  /** Pages known from the site's own code (for example "/pricing"): visited before the links found on the page. */
+  extraPaths?: string[];
 }
 
 interface RawBox { kind: string; text: string; x: number; y: number; w: number; h: number; level?: number }
@@ -260,18 +262,23 @@ async function clearBanners(page: Page): Promise<void> {
   await page.addStyleTag({ content: `${BANNER_BOXES} { display: none !important; visibility: hidden !important; }` }).catch(() => undefined);
 }
 
-async function capturePage(page: Page, url: string, outDir: string, index: number, timeout: number): Promise<{ capture: PageCapture; facts: PageFacts } | null> {
+async function capturePage(page: Page, url: string, outDir: string, name: string, timeout: number): Promise<{ capture: PageCapture; facts: PageFacts } | null> {
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout }).catch(() => null);
   if (!response || response.status() >= 400) return null;
   await settle(page, DESKTOP.height, MAX_TALL_CSS);
   await clearBanners(page);
+  return captureHere(page, outDir, name);
+}
+
+/** Photograph the screen the browser is on now, as it is: nothing is reloaded, so an open tab or dialog stays open. */
+async function captureHere(page: Page, outDir: string, name: string): Promise<{ capture: PageCapture; facts: PageFacts } | null> {
   const facts = await readFacts(page);
   if (facts.textLength < 40 && facts.boxes.length < 3) return null; // blank shell or error screen
   // A bot check is not the site: a video of it would be worthless, so the job stops and the person is not charged.
   if (/^(just a moment|attention required|access denied|verify(ing)? you are human|are you a robot|security check|captcha)/i.test(facts.title)) return null;
   const tallHeight = Math.max(DESKTOP.height, Math.min(MAX_TALL_CSS, facts.docHeight));
-  const desktop = await shoot(page, path.join(outDir, `p${index}_top.jpg`), DESKTOP.scale);
-  const desktopTall = await shoot(page, path.join(outDir, `p${index}_tall.jpg`), DESKTOP.scale, tallHeight);
+  const desktop = await shoot(page, path.join(outDir, `${name}_top.jpg`), DESKTOP.scale);
+  const desktopTall = await shoot(page, path.join(outDir, `${name}_tall.jpg`), DESKTOP.scale, tallHeight);
   const location = new URL(page.url());
   return {
     facts,
@@ -282,30 +289,131 @@ async function capturePage(page: Page, url: string, outDir: string, index: numbe
   };
 }
 
+/** The most stops one film tours, the start page included. */
+export const MAX_STOPS = 9;
+const MAX_PRESSES = 16;
+/** How long the explorer may spend looking for screens before the film is planned with what it has. */
+const EXPLORE_MS = 80_000;
+/** A press that brings up fewer new things than this is not a scene. */
+const MIN_NEW = 3;
+
+const keyOf = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40);
+
+/** Mark what a screen has that the page it was opened from does not: the film points the camera there. */
+export function markFresh(boxes: Box[], base: Set<string>): Box[] {
+  return boxes.map((box) => {
+    const key = keyOf(box.text);
+    return key.length > 2 && !base.has(key) && box.kind !== 'section' && box.kind !== 'nav' && box.kind !== 'header' && box.kind !== 'footer' ? { ...box, fresh: true } : box;
+  });
+}
+
+/**
+ * Choose the stops of the tour. Each round takes the screen that shows the most that no chosen screen has shown,
+ * and stops when the best one left adds too little. The answer is in the order the screens were found, so the
+ * film goes through the first page's own tabs before it leaves for other pages.
+ */
+export function pickStops(first: Set<string>, candidates: Array<Set<string>>, slots: number, least = 4): number[] {
+  const seen = new Set(first);
+  const chosen: number[] = [];
+  while (chosen.length < slots) {
+    let best = -1;
+    let bestNew = least - 1;
+    candidates.forEach((texts, index) => {
+      if (chosen.includes(index)) return;
+      let fresh = 0;
+      for (const text of texts) if (!seen.has(text)) fresh += 1;
+      if (fresh > bestNew) { best = index; bestNew = fresh; }
+    });
+    if (best < 0) break;
+    chosen.push(best);
+    for (const text of candidates[best]) seen.add(text);
+  }
+  return chosen.sort((a, b) => a - b);
+}
+
+interface Control { label: string }
+
+/**
+ * Words on a control that the explorer never presses. It only looks: it does not sign in, buy, add to a cart, send,
+ * delete, download, book or start anything, it does not switch the language or the theme, and it stays out of
+ * forms. (The browser it uses is a fresh one with no account, so nothing it does is anyone's.)
+ */
+export const NEVER_PRESS = /\b(delete|remove|clear|pay|buy|purchase|checkout|order|subscribe|upgrade|send|submit|sign ?(?:in|up|out)|signup|log ?(?:in|out)|register|join|download|export|upload|attach|share|install|connect|accept|agree|allow|cancel|close|dismiss|save|publish|post|start|create|generate|new chat|search|call|whatsapp|print|copy|add|cart|basket|bag|wishlist|follow|like|vote|book|reserve|apply|donate|report|chat|play|mute|cookies?|preferences|settings|dark|light|theme|english|français|deutsch|español|türkçe|usd|eur|gbp|ils|sar|aed)\b|العربية|عربي|עברית|السلة|أضف|اضف|احجز|حذف|شراء|اشتر|ادفع|دفع|تسجيل|دخول|خروج|ارسال|إرسال|تحميل|تنزيل|مشاركة|اشترك|ابدأ|انشاء|إنشاء/i;
+
+/** The controls worth pressing, most promising first: tabs, then menu entries, then what opens something, then cards. */
+function findControls(page: Page): Promise<Control[]> {
+  return page.evaluate(({ never, banners }) => {
+    const pattern = new RegExp(never.source, never.flags);
+    const found: Array<{ label: string; rank: number; order: number }> = [];
+    const labels = new Set<string>();
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('[role="tab"], button, [role="button"], summary, [aria-haspopup], [aria-controls]'));
+    nodes.forEach((el, order) => {
+      // (A button outside a form is 'submit' by default and submits nothing, so the type is not a reason to skip it.)
+      if (el.closest('form') || el.closest(banners) || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return;
+      if (el instanceof HTMLInputElement || el instanceof HTMLAnchorElement) return;
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      if (style.display === 'none' || style.visibility === 'hidden' || rect.width < 24 || rect.height < 16) return;
+      const whole = (el.innerText || el.getAttribute('aria-label') || '').replace(/[ \t]+/g, ' ').trim();
+      const label = whole.split('\n')[0].trim();
+      // (Two or three letters is a language or a currency switch: it changes every word on the page and shows nothing new.)
+      if (label.length < 4 || label.length > 28 || whole.length > 110 || pattern.test(label) || labels.has(label.toLowerCase())) return;
+      const tab = el.getAttribute('role') === 'tab' || Boolean(el.closest('[role="tablist"]'));
+      const menu = Boolean(el.closest('nav, aside, header, [role="navigation"], [role="menubar"]'));
+      const opens = el.tagName === 'SUMMARY' || el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-controls');
+      const rank = tab ? 0 : menu ? 1 : opens ? 2 : 3;
+      if (rank === 3 && rect.top + scrollY > 1500) return;
+      labels.add(label.toLowerCase());
+      found.push({ label, rank, order });
+    });
+    return found.sort((a, b) => a.rank - b.rank || a.order - b.order).map(({ label }) => ({ label }));
+  }, { never: { source: NEVER_PRESS.source, flags: NEVER_PRESS.flags }, banners: BANNER_BOXES });
+}
+
+/** Press the control with this label, the way a visitor would, and say where it was on the page. */
+async function press(page: Page, label: string): Promise<{ x: number; y: number; w: number; h: number } | null> {
+  const at = await page.evaluate((wanted) => {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('[role="tab"], button, [role="button"], summary, [aria-haspopup], [aria-controls]'));
+    const el = nodes.find((node) => {
+      const text = (node.innerText || node.getAttribute('aria-label') || '').replace(/[ \t]+/g, ' ').trim().split('\n')[0].trim();
+      const rect = node.getBoundingClientRect();
+      return text === wanted && rect.width >= 24 && rect.height >= 16 && getComputedStyle(node).visibility !== 'hidden';
+    });
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const box = { x: Math.round(rect.left + scrollX), y: Math.round(rect.top + scrollY), w: Math.round(rect.width), h: Math.round(rect.height) };
+    el.click();
+    return box;
+  }, label);
+  if (!at) return null;
+  await calm(page);
+  return at;
+}
+
+/** Wait for a screen to finish changing after a press, without walking down the page (that would close a menu). */
+async function calm(page: Page): Promise<void> {
+  await page.waitForTimeout(550).catch(() => undefined);
+  await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => undefined);
+  await page.evaluate(() => { window.scrollTo(0, 0); return document.fonts.ready.then(() => undefined); }).catch(() => undefined);
+  await page.waitForTimeout(150).catch(() => undefined);
+}
+
 const TOUR_FIRST = /\/(features?|pricing|prices?|plans?|products?|shop|store|collections?|catalog|menu|services?|examples?|gallery|portfolio|work|about|how-it-works)(\/|$|\?)/i;
 
 /** What a page shows, as the set of its short texts (buttons, cards, prices), for telling two screens apart. */
 export function signatureOf(facts: { boxes: Array<{ text: string }> }): Set<string> {
-  return new Set(facts.boxes.map((box) => box.text.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)).filter((text) => text.length > 2));
-}
-
-/** True when two pages share most of what is on them: the same screen with another headline. */
-export function sameScreen(a: Set<string>, b: Set<string>): boolean {
-  if (a.size < 4 || b.size < 4) return false;
-  let shared = 0;
-  for (const text of a) if (b.has(text)) shared += 1;
-  return shared / Math.min(a.size, b.size) >= 0.7;
+  return new Set(facts.boxes.map((box) => keyOf(box.text)).filter((text) => text.length > 2));
 }
 
 export async function captureSite(browser: Browser, startUrl: string, outDir: string, options: CaptureOptions = {}): Promise<SiteCapture> {
-  const maxPages = Math.min(6, Math.max(1, options.maxPages ?? 3));
+  const maxPages = Math.min(MAX_STOPS, Math.max(1, options.maxPages ?? 3));
   const timeout = options.navigationTimeoutMs ?? 25_000;
   const warnings: string[] = [];
   const context = await browser.newContext({ viewport: { width: DESKTOP.width, height: DESKTOP.height }, deviceScaleFactor: DESKTOP.scale, reducedMotion: 'reduce' });
   try {
     await guardRoutes(context, options.guard);
     const page = await context.newPage();
-    const first = await capturePage(page, startUrl, outDir, 0, timeout);
+    const first = await capturePage(page, startUrl, outDir, 'p0', timeout);
     if (!first) throw new Error('The page could not be opened or showed nothing to capture.');
     const host = new URL(first.capture.url).host;
 
@@ -320,27 +428,77 @@ export async function captureSite(browser: Browser, startUrl: string, outDir: st
     const brand: Brand = { name: brandName(first.facts, host), host: host.replace(/^www\./, ''), colors, fonts: first.facts.fonts };
     if (logo) { brand.logo = logo.shot; brand.logoBackground = logo.background; }
 
+    // A tour is only worth watching when each stop shows something new. The explorer gathers more screens than
+    // there is room for (what a press on a tab, a menu entry or a dialog button brings up, then the linked pages),
+    // and the film keeps the ones that add the most that no earlier scene has shown. So an app whose features sit
+    // behind tabs is toured feature by feature, and the same screen under four addresses is filmed once.
     const pages: PageCapture[] = [first.capture];
-    const startPath = new URL(first.capture.url).pathname;
-    const seenPaths = new Set<string>([startPath]);
-    // A tour is only worth watching when each stop looks different. Pages that say what the site offers come first,
-    // and a page that is nearly the same screen as one already taken (an entry page of the same app, a second
-    // category grid) is left out, so a short site gives fewer, distinct scenes instead of the same one four times.
-    const kept = [signatureOf(first.facts)];
-    const links = [...first.facts.links].sort((a, b) => Number(TOUR_FIRST.test(b)) - Number(TOUR_FIRST.test(a)));
-    let tried = 0;
-    for (const link of links) {
-      if (pages.length >= maxPages || tried >= maxPages * 3) break;
-      const target = new URL(link);
-      if (seenPaths.has(target.pathname) || SKIP_LINK.test(target.pathname + target.search)) continue;
-      seenPaths.add(target.pathname);
-      tried += 1;
-      const next = await capturePage(page, link, outDir, pages.length, timeout).catch(() => null);
-      if (!next) { warnings.push(`Skipped ${target.pathname}: it did not load or was empty.`); continue; }
-      const signature = signatureOf(next.facts);
-      if (kept.some((other) => sameScreen(signature, other))) continue;
-      kept.push(signature);
-      pages.push(next.capture);
+    if (maxPages > 1) {
+      const startUrlNow = first.capture.url;
+      const startPath = new URL(startUrlNow).pathname;
+      const baseTexts = signatureOf(first.facts);
+      const seenPaths = new Set<string>([startPath]);
+      const candidates: Array<{ capture: PageCapture; texts: Set<string> }> = [];
+      const deadline = Date.now() + EXPLORE_MS;
+      const wanted = (maxPages - 1) * 3;
+      page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined); });
+      context.on('page', (other) => { if (other !== page) void other.close().catch(() => undefined); });
+
+      const controls = await findControls(page).catch(() => [] as Control[]);
+      for (const control of controls.slice(0, Math.min(MAX_PRESSES, wanted))) {
+        if (Date.now() > deadline) break;
+        const at = await press(page, control.label).catch(() => null);
+        if (!at) continue;
+        let here: URL;
+        try { here = new URL(page.url()); } catch { continue; }
+        const opened: Opened = { label: control.label, from: 0, ...at };
+        const name = `c${candidates.length}`;
+        if (here.host !== host) { await page.goto(startUrlNow, { waitUntil: 'domcontentloaded', timeout }).catch(() => null); await calm(page); continue; }
+        if (here.pathname !== startPath) {
+          // The press went to another page of the same site (an app's own menu): film it as a page, reached by that press.
+          if (!seenPaths.has(here.pathname) && !SKIP_LINK.test(here.pathname + here.search)) {
+            seenPaths.add(here.pathname);
+            await settle(page, DESKTOP.height, MAX_TALL_CSS);
+            await clearBanners(page);
+            const next = await captureHere(page, outDir, name).catch(() => null);
+            if (next) candidates.push({ capture: { ...next.capture, opened, boxes: markFresh(next.capture.boxes, baseTexts) }, texts: signatureOf(next.facts) });
+          }
+          await page.goto(startUrlNow, { waitUntil: 'domcontentloaded', timeout }).catch(() => null);
+          await calm(page);
+          continue;
+        }
+        const next = await captureHere(page, outDir, name).catch(() => null);
+        if (next) {
+          const boxes = markFresh(next.capture.boxes, baseTexts);
+          if (boxes.filter((box) => box.fresh).length >= MIN_NEW) {
+            candidates.push({ capture: { ...next.capture, title: control.label, opened, boxes }, texts: signatureOf(next.facts) });
+          }
+        }
+        // Leave the screen the way a visitor would: Escape closes a dialog or a menu; a tab simply stays selected.
+        await page.keyboard.press('Escape').catch(() => undefined);
+        await page.waitForTimeout(220).catch(() => undefined);
+        const stuck = await page.evaluate(() => Array.from(document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]')).some((el) => (el as HTMLElement).offsetParent !== null || getComputedStyle(el).position === 'fixed')).catch(() => false);
+        if (stuck || page.url() !== startUrlNow) { await page.goto(startUrlNow, { waitUntil: 'domcontentloaded', timeout }).catch(() => null); await calm(page); }
+      }
+
+      const known = (options.extraPaths ?? []).slice(0, 12).flatMap((item) => {
+        try { const target = new URL(item, startUrlNow); return target.host === host ? [target.href.split('#')[0]] : []; } catch { return []; }
+      });
+      const links = [...known, ...[...first.facts.links].sort((a, b) => Number(TOUR_FIRST.test(b)) - Number(TOUR_FIRST.test(a)))];
+      let tried = 0;
+      for (const link of links) {
+        if (candidates.length >= wanted + known.length || tried >= maxPages * 2 + known.length || Date.now() > deadline) break;
+        const target = new URL(link);
+        if (seenPaths.has(target.pathname) || SKIP_LINK.test(target.pathname + target.search)) continue;
+        seenPaths.add(target.pathname);
+        tried += 1;
+        const next = await capturePage(page, link, outDir, `c${candidates.length}`, timeout).catch(() => null);
+        if (!next) { warnings.push(`Skipped ${target.pathname}: it did not load or was empty.`); continue; }
+        candidates.push({ capture: next.capture, texts: signatureOf(next.facts) });
+      }
+
+      for (const index of pickStops(baseTexts, candidates.map((candidate) => candidate.texts), maxPages - 1)) pages.push(candidates[index].capture);
+      if (pages.length === 1 && maxPages > 2) warnings.push('Every other screen of the site showed the same thing as the first: the film stays on it.');
     }
 
     if (options.mobile !== false) {

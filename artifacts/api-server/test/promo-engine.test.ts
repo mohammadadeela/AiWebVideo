@@ -6,7 +6,8 @@ import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSr
 import { buildWorlds, contrast, pickBrandColors } from '../src/promo/palette.js';
 import { FONT_CSS } from '../src/promo/fonts.js';
 import { FONTS_PLACEHOLDER, SCENE_PAGE, SPEC_PLACEHOLDER } from '../src/promo/scene-page.js';
-import type { SiteCapture } from '../src/promo/types.js';
+import { markFresh, NEVER_PRESS, pickStops, signatureOf } from '../src/promo/capture.js';
+import type { PageCapture, SiteCapture } from '../src/promo/types.js';
 
 const shot = (file: string, width: number, height: number, scale: number) => ({ file, width, height, scale });
 const site: SiteCapture = {
@@ -186,4 +187,89 @@ test('the scene page is safe to embed and exposes the frame function', () => {
   assert.ok(!SCENE_PAGE.includes('requestAnimationFrame') && !SCENE_PAGE.includes('setInterval') && !/animation\s*:/.test(SCENE_PAGE), 'every frame is a pure function of time');
   assert.match(SCENE_PAGE, /window\.seek = function/);
   assert.match(SCENE_PAGE, /window\.READY = true/);
+});
+
+test('the tour keeps the screens that show the most new things, in the order they were found', () => {
+  const texts = (...items: string[]) => signatureOf({ boxes: items.map((text) => ({ text })) });
+  const home = texts('Paste a link', 'For you', 'Video from a link', 'Product ads', 'TikTok ad', 'Log in');
+  const candidates = [
+    texts('Paste a link', 'For you', 'Video from a link', 'Product ads', 'TikTok ad', 'Log in', 'Plan my video'),                       // one new thing: not a scene
+    texts('Paste a link', 'For you', 'Product ads', 'Studio photos', 'Customer review', 'Captions', 'Product video ad', 'Plan my ad'),      // a tab: five new
+    texts('Paste a link', 'For you', 'Product ads', 'Studio photos', 'Customer review', 'Captions', 'Product video ad', 'Plan my ad'),      // the same tab under another button
+    texts('Simple plans', 'Plus', 'Pro', 'Max', 'Get Plus', 'Get Pro', '2,500 credits', 'Log in'),                                          // pricing: seven new
+    texts('Examples', 'Sneaker ad', 'Villa walkthrough', 'Cafe reel', 'Open', 'Log in'),                                                    // examples: five new
+  ];
+  assert.deepEqual(pickStops(home, candidates, 5), [1, 3, 4], 'the near-copy and the repeat are left out');
+  assert.deepEqual(pickStops(home, candidates, 2), [1, 3], 'with two places, the two that add the most (the earlier one on a tie)');
+  assert.deepEqual(pickStops(home, [], 4), []);
+
+  const boxes = markFresh([
+    { id: 'cta0', kind: 'cta', text: 'For you', x: 0, y: 0, w: 80, h: 30 },
+    { id: 'card0', kind: 'card', text: 'Studio photos', x: 0, y: 200, w: 200, h: 160 },
+    { id: 'section0', kind: 'section', text: 'Studio photos and more', x: 0, y: 0, w: 1440, h: 900 },
+  ], home);
+  assert.deepEqual(boxes.map((box) => Boolean(box.fresh)), [false, true, false], 'only what the press brought up, and never a whole section');
+  for (const label of ['Delete chat', 'Buy now', 'Sign up free', 'Log in', 'Send', 'Download', 'Subscribe', 'Upgrade', 'Add to cart', 'Book now', 'Dark mode', 'English', 'Cookie settings', 'شراء الآن', 'تسجيل الدخول', 'أضف إلى السلة', 'العربية']) assert.match(label, NEVER_PRESS, label);
+  for (const label of ['Pricing', 'Features', 'Product ads & photos', 'Examples', 'Interior design', 'Connectors', 'Bookings', 'Lighting', 'Addresses']) assert.doesNotMatch(label, NEVER_PRESS, label);
+});
+
+test('a screen that a press brought up is filmed as the press, then what it opened; with the code read, every feature gets a card', () => {
+  const pricing: PageCapture = {
+    url: 'https://paperharbor.example/', path: '/', title: 'Gift cards', description: '', lang: 'en',
+    desktop: shot('c0_top.jpg', 2160, 1350, 1.5), desktopTall: shot('c0_tall.jpg', 2160, 3900, 1.5), headings: ['Art prints for calm rooms.'],
+    opened: { label: 'Gift cards', from: 0, x: 900, y: 61, w: 110, h: 40 },
+    boxes: [
+      { id: 'heading0', kind: 'heading', level: 1, text: 'Art prints for calm rooms.', x: 132, y: 242, w: 574, h: 151 },
+      { id: 'card0', kind: 'card', text: 'A card for any amount', x: 300, y: 620, w: 360, h: 240, fresh: true },
+      { id: 'cta5', kind: 'cta', text: 'Choose an amount', x: 320, y: 790, w: 180, h: 48, fresh: true },
+    ],
+  };
+  const toured: SiteCapture = { ...site, pages: [site.pages[0], pricing] };
+  const features = [{ name: 'Gift cards', what: 'Send a card by email.' }, { name: 'Framing', what: 'Oak frames, fitted before shipping.' }, { name: 'Order tracking', what: 'Follow a parcel from the studio to the door.' }];
+  const prompt = planPrompt(toured, { seconds: 60, features, summary: 'A print shop.' });
+  assert.match(prompt, /PAGE 1: \/ \(what the visitor sees after pressing "Gift cards"\)/);
+  assert.match(prompt, /card0 \| card \| y=620 \| NEW \| A card for any amount/);
+  assert.match(prompt, /Never say the same idea twice/);
+  assert.match(prompt, /read from its own code \(A print shop\.\)[\s\S]*- Order tracking: Follow a parcel/);
+  assert.doesNotMatch(planPrompt(site, { seconds: 60 }), /after pressing|read from its own code/);
+
+  const plan = parsePlan(JSON.stringify({
+    tagline: 'Prints for calm rooms', intro: 'Paper Harbor. Art prints, framed in oak.',
+    scenes: [
+      { page: 0, title: 'Home', sentences: [[{ say: 'New prints arrive every week.', focus: 'heading1', caption: 'New this week' }]] },
+      { page: 1, title: 'Gift cards', sentences: [[{ say: 'A gift card covers any amount.', focus: 'card0', caption: 'Any amount' }], [{ say: 'Choose it in one step.', focus: 'cta5', caption: null }]] },
+    ],
+    more: { title: 'Also inside', say: 'Framing and order tracking come with every print.' }, outro: 'Paper Harbor.',
+  }), toured, 60, features);
+  assert.deepEqual(plan.more, { title: 'Also inside', say: 'Framing and order tracking come with every print.' });
+  assert.equal(parsePlan('{"scenes":[{"page":0,"sentences":[[{"say":"Hello."}]]}],"more":{"say":"Extra."}}', site, 60).more, null, 'no features scene without the code');
+
+  const project = direct(toured, plan, buildWorlds('#d9532b', '#1f5c5a'), features);
+  assert.deepEqual(project.scenes.map((scene) => scene.kind), ['intro', 'tour', 'tour', 'features', 'mobile', 'outro']);
+  const opened = project.scenes[2];
+  assert.equal(opened.layers?.length, 2);
+  assert.equal(opened.layers?.[0].img, 'p0_tall.jpg', 'first the page the press happens on');
+  assert.equal(opened.layers?.[1].img, 'c0_tall.jpg');
+  assert.deepEqual(opened.cursor?.map((key) => [key.layer, Boolean(key.click)]), [[0, false], [0, true]], 'one press, on the first page');
+  assert.ok(Math.abs((opened.cursor?.[1].x ?? 0) - (900 + 110 * 0.6) * 1.5) < 1);
+  assert.ok(opened.rings?.length && opened.rings.every((ring) => ring.layer === 1), 'highlights sit on the opened screen');
+  const timed = timeScenes(project);
+  const scene = timed[2];
+  const [before, after] = scene.layers ?? [];
+  assert.ok((after.show[0] as number) < (before.show[1] as number), 'the two overlap, so the change dissolves');
+  assert.ok((scene.rings?.[0].from as number) > (before.show[1] as number), 'nothing is pointed at before it is on screen');
+  // While the new screen fades in, both layers are under the same camera: only what changed dissolves.
+  const at = (layer: typeof after, t: number) => layer.camera.filter((key) => (key.t as number) <= t).pop();
+  assert.equal(at(after, 1.5)?.cx, at(before, 1.5)?.cx);
+  assert.equal(at(after, 1.5)?.zoom, at(before, 1.5)?.zoom);
+  const cards = project.scenes[3];
+  assert.equal(cards.title, 'Also inside');
+  assert.deepEqual(cards.cards?.map((card) => card.name), ['Gift cards', 'Framing', 'Order tracking']);
+  assert.ok(timed[3].duration >= 5.6);
+  assert.match(SCENE_PAGE, /function buildFeatures\(\)/);
+  // Without a writer, an opened screen still talks about what is new on it.
+  const fallback = defaultPlan(toured, 60, features);
+  assert.equal(fallback.scenes[1].title, 'Gift cards');
+  assert.match(fallback.scenes[1].sentences[0][0].say, /A card for any amount/);
+  assert.match(fallback.more?.say ?? '', /gift cards, framing, order tracking/);
 });

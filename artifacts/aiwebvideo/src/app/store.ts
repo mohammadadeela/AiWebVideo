@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { api, ApiError, streamChat, streamSite, type Attachment, type ChatSummary, type Me, type Message, type StreamEvent } from './api';
+import { api, ApiError, streamChat, streamSite, type Attachment, type ChatSummary, type CodeRef, type Me, type Message, type StreamEvent } from './api';
 import type { ChatCard, MediaCard, SiteCard, StoryboardCard } from '../../../api-server/src/linklest/cards';
 import { t } from './i18n';
 import { fill, toolById, type ToolId, type Values } from './tools';
@@ -61,6 +61,8 @@ export interface State {
   tool: ActiveTool | null;
   /** Goes up when someone who was asked to sign up in the middle of a tool has signed in: the chat box carries on. */
   toolResume: number;
+  /** The person's own code, read for the video they are setting up (the Video tool). Gone when the tool is left. */
+  code: CodeRef | null;
   online: boolean;
 }
 
@@ -91,6 +93,7 @@ let state: State = {
   draftVersion: 0,
   tool: null,
   toolResume: 0,
+  code: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
 };
 
@@ -229,7 +232,7 @@ export async function logout() {
 
 export function newChat() {
   if (state.streaming) stop();
-  setState({ page: null, projectId: null, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1, tool: null });
+  setState({ page: null, projectId: null, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1, tool: null, code: null });
   go('/');
   closeSidebarOnMobile();
 }
@@ -254,12 +257,12 @@ export function forgetToolRun() { awaitingAccount = false; }
 /** Set the chat box to a tool (or back to a plain message with null), where the person is. */
 export function setTool(id: ToolId | null, values: Values = {}) {
   awaitingAccount = false;
-  if (!id) { setState({ tool: null }); return; }
+  if (!id) { setState({ tool: null, code: null }); return; }
   const tool = toolById(id);
   // Choices go to the menus; a link or words (a product picked from a store, an example's description) go into the box.
   const typed = tool.fields.filter((field) => field.kind !== 'choice' && field.kind !== 'files').map((field) => (values[field.key] ?? '').trim()).filter(Boolean).join(' ');
   const choices = Object.fromEntries(Object.entries(values).filter(([key]) => tool.fields.some((field) => field.kind === 'choice' && field.key === key)));
-  setState({ tool: { id, values: { ...tool.defaults, ...choices } }, ...(typed ? { draft: typed, draftVersion: state.draftVersion + 1 } : {}) });
+  setState({ tool: { id, values: { ...tool.defaults, ...choices } }, code: id === 'video' ? state.code : null, ...(typed ? { draft: typed, draftVersion: state.draftVersion + 1 } : {}) });
 }
 
 /** A button outside the chat box (the sidebar, a starter card, "Try it", an example): a fresh chat set to that tool. */
@@ -271,6 +274,8 @@ export function openTool(id: ToolId, values: Values = {}) {
   setState({ modal: null });
   setTool(id, values);
 }
+
+export function setCode(code: CodeRef | null) { setState({ code }); }
 
 export function setToolValue(key: string, value: string) {
   if (!state.tool) return;
@@ -291,8 +296,10 @@ export async function runTool(typed: string, files: OutgoingFile[]): Promise<'se
   const run = tool.run(values, photos);
   if (run.via === 'chat') {
     // The AI reads the page and plans: the request goes out as a message and the answer streams in the chat.
-    setState({ tool: null });
-    void send(run.text, files);
+    // The code that was read goes with this one request, for the storyboard the AI draws from it.
+    const code = tool.id === 'video' && values.link ? state.code?.id : undefined;
+    setState({ tool: null, code: null });
+    void send(run.text, files, { code });
     return 'sent';
   }
   if (!state.me?.user) {
@@ -306,7 +313,7 @@ export async function runTool(typed: string, files: OutgoingFile[]): Promise<'se
     const data = await api.start({ tool: run.tool, prompt: run.prompt, style: run.style, format: run.format, kind: run.kind, attachments: files.map(({ name, type, data: bytes }) => ({ name, type, data: bytes })), projectId, chatId });
     const id = data.chat.id;
     setState((current) => ({
-      tool: null, modal: null, page: null, projectId: null, chatId: id, loadingChat: false, notFound: false, shared: null,
+      tool: null, code: null, modal: null, page: null, projectId: null, chatId: id, loadingChat: false, notFound: false, shared: null,
       messages: chatId && current.chatId === chatId ? [...current.messages.map((message) => ({ ...message, suggestions: undefined })), ...data.messages] : data.messages,
       chats: [{ id, title: data.chat.title, pinned: current.chats.find((chat) => chat.id === id)?.pinned ?? false, thumbnail_url: current.chats.find((chat) => chat.id === id)?.thumbnail_url ?? null, updated_at: new Date().toISOString() }, ...current.chats.filter((chat) => chat.id !== id)],
     }));
@@ -330,7 +337,7 @@ const PAGE_PATHS: Record<Exclude<Page, 'project'>, string> = { features: '/featu
 
 export function openPage(page: Exclude<Page, 'project'>, push = true) {
   if (state.streaming) stop();
-  setState({ page, projectId: null, chatId: null, messages: [], notFound: false, shared: null, tool: null });
+  setState({ page, projectId: null, chatId: null, messages: [], notFound: false, shared: null, tool: null, code: null });
   if (push) go(PAGE_PATHS[page]);
   closeSidebarOnMobile();
   if (page === 'projects') void loadProjects();
@@ -338,7 +345,7 @@ export function openPage(page: Exclude<Page, 'project'>, push = true) {
 
 export function openProject(id: string, push = true) {
   if (state.streaming) stop();
-  setState({ page: 'project', projectId: id, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1, tool: null });
+  setState({ page: 'project', projectId: id, chatId: null, messages: [], notFound: false, shared: null, draft: '', draftVersion: state.draftVersion + 1, tool: null, code: null });
   if (push) go(`/projects/${id}`);
   closeSidebarOnMobile();
 }
@@ -375,7 +382,7 @@ export async function createProject(name: string, instructions: string): Promise
 export async function openChat(id: string, push = true) {
   if (state.streaming) stop();
   // Opening another chat is a plain chat again; coming back to the same one (after signing in) keeps the tool.
-  setState({ page: null, chatId: id, messages: [], loadingChat: true, notFound: false, shared: null, ...(push ? { tool: null } : {}) });
+  setState({ page: null, chatId: id, messages: [], loadingChat: true, notFound: false, shared: null, ...(push ? { tool: null, code: null } : {}) });
   if (push) go(`/c/${id}`);
   closeSidebarOnMobile();
   try {
@@ -459,7 +466,7 @@ let liveAssistantId: string | null = null;
 
 export interface OutgoingFile { name: string; type: string; data: string; preview: string }
 
-export async function send(text: string, files: OutgoingFile[] = [], options: { replaces?: string } = {}) {
+export async function send(text: string, files: OutgoingFile[] = [], options: { replaces?: string; code?: string } = {}) {
   const clean = text.trim();
   if ((!clean && !files.length) || state.streaming) return;
   const userId = `local-${Date.now()}`;
@@ -548,7 +555,7 @@ export async function send(text: string, files: OutgoingFile[] = [], options: { 
     // A first message on a project page starts the chat inside that project.
     const projectId = !state.chatId && state.page === 'project' && state.projectId ? state.projectId : undefined;
     if (projectId) setState({ page: null });
-    await streamChat({ chatId: state.chatId ?? undefined, text: clean, mode: state.mode, attachments: files.map(({ name, type, data }) => ({ name, type, data })), replaces: options.replaces, projectId }, onEvent, controller.signal);
+    await streamChat({ chatId: state.chatId ?? undefined, text: clean, mode: state.mode, attachments: files.map(({ name, type, data }) => ({ name, type, data })), replaces: options.replaces, projectId, code: options.code }, onEvent, controller.signal);
   } catch (error) {
     const code = error instanceof ApiError ? error.code : 'NETWORK';
     if (options.replaces && (code === 'HAS_RESULTS' || code === 'NOT_LAST')) {

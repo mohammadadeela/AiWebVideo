@@ -49,6 +49,13 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   .phone { position: absolute; border-radius: 58px; background: #101014; box-shadow: 0 60px 120px -30px rgba(0,0,0,.6), inset 0 0 0 2px rgba(255,255,255,.14), inset 0 0 0 10px #1b1b22; will-change: transform, opacity; }
   .screen { position: absolute; overflow: hidden; background: #fff; border-radius: 46px; }
   .island { position: absolute; top: 12px; left: 50%; width: 104px; height: 30px; margin-left: -52px; border-radius: 16px; background: #0b0b0f; }
+  .fcard { position: absolute; border-radius: 26px; padding: 30px 32px; will-change: transform, opacity; }
+  .light .fcard { background: rgba(255,255,255,.86); box-shadow: 0 24px 60px -28px rgba(0,0,0,.3), inset 0 0 0 1px rgba(0,0,0,.05); }
+  .dark .fcard { background: rgba(255,255,255,.07); box-shadow: 0 24px 60px -28px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.12); }
+  .fcard b { display: block; font-weight: 700; letter-spacing: 0.14em; font-size: 17px; color: var(--accent); filter: brightness(.82) saturate(1.2); }
+  .dark .fcard b { filter: none; }
+  .fcard h4 { margin: 16px 0 12px; font-size: 42px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; }
+  .fcard p { margin: 0; font-size: 26px; line-height: 1.32; opacity: .72; font-weight: 500; }
   .subs { position: absolute; font-weight: 600; text-align: center; will-change: opacity; }
   .subs span { display: inline-block; white-space: pre; }
   .wash { position: absolute; inset: 0; opacity: 0; }
@@ -130,7 +137,8 @@ export const SCENE_PAGE = String.raw`<!doctype html>
 
   function addChip(centerX, top) {
     var list = sc.captions || [];
-    if (list.length === 0) return;
+    // On a wide film without a voice the subtitles sit where the label would: the subtitles carry the words.
+    if (list.length === 0 || (S.subtitles && !V)) return;
     var chip = el("div", "chip"), current = -1; chip.setAttribute("dir", "auto");
     hook(function (t) {
       var index = -1;
@@ -331,6 +339,35 @@ export const SCENE_PAGE = String.raw`<!doctype html>
     });
   }
 
+  /* ---------- every feature as a card: what the pages could not show is still named ---------- */
+  function buildFeatures() {
+    addTag();
+    var cards = (sc.cards || []).slice(0, V ? 5 : 6), cols = V ? 1 : (cards.length <= 4 ? 2 : 3), rows = Math.ceil(cards.length / cols);
+    var title = el("div", "title"); title.style.fontSize = (V ? 92 : 84) + "px";
+    place(title, V ? 50 : 150, V ? 180 : 128); title.style.width = (W - (V ? 100 : 300)) + "px";
+    rise(split(title, sc.title || "", true), 0.15, 0.08, 40);
+    var left = V ? 50 : 150, gap = V ? 22 : 28, top = (V ? 180 : 128) + title.offsetHeight + (V ? 60 : 56);
+    var cw = (W - left * 2 - gap * (cols - 1)) / cols, room = H - top - (V ? 500 : 130), ch = Math.min(V ? 230 : 310, (room - gap * (rows - 1)) / rows);
+    top += Math.max(0, (room - rows * ch - gap * (rows - 1)) * 0.4);
+    cards.forEach(function (card, i) {
+      var node = el("div", "fcard"), col = i % cols, row = Math.floor(i / cols);
+      node.setAttribute("dir", "auto");
+      place(node, left + col * (cw + gap), top + row * (ch + gap)); node.style.width = cw + "px"; node.style.height = ch + "px";
+      el("b", "", node, (i < 9 ? "0" : "") + (i + 1));
+      var name = el("h4", "", node, card.name), what = el("p", "", node, card.what);
+      if (V) { name.style.fontSize = "44px"; name.style.margin = "10px 0 8px"; what.style.fontSize = "28px"; node.style.padding = "24px 30px"; }
+      else if (ch < 240) { name.style.fontSize = "33px"; what.style.fontSize = "21px"; }
+      // The cards land one after another across the sentence, so the eye follows the voice.
+      var at = 0.55 + i * Math.min(0.42, Math.max(0.18, (D - 2.4) / Math.max(1, cards.length)));
+      hook(function (t) {
+        var p = ramp(t, at, 0.75), o = ramp(t, at, 0.4, E.out3), float = Math.sin(t * 0.7 + i) * 3;
+        node.style.opacity = o;
+        node.style.transform = "perspective(1800px) translate3d(0," + ((1 - p) * 46 + float).toFixed(2) + "px,0) rotateX(" + ((1 - p) * 10).toFixed(2) + "deg) scale(" + (0.95 + 0.05 * p).toFixed(4) + ")";
+        node.style.filter = p < 0.999 ? "blur(" + ((1 - p) * 6).toFixed(2) + "px)" : "none";
+      });
+    });
+  }
+
   function finish() {
     addSubtitles();
     el("div", "vignette");
@@ -344,7 +381,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   Promise.all(fonts.map(function (f) { return document.fonts.load(f).catch(function () {}); }))
     .then(function () { return document.fonts.ready; })
     .then(function () {
-      if (sc.kind === "tour") buildTour(); else if (sc.kind === "mobile") buildMobile(); else if (sc.kind === "outro") buildOutro(); else buildIntro();
+      if (sc.kind === "tour") buildTour(); else if (sc.kind === "features") buildFeatures(); else if (sc.kind === "mobile") buildMobile(); else if (sc.kind === "outro") buildOutro(); else buildIntro();
       finish();
       return ready();
     })

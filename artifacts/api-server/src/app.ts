@@ -96,7 +96,8 @@ app.use('/api', (req, res, next) => {
 // JSON body. A chat message may carry a few compressed photos or a PDF; everything else stays small.
 const chatJson = express.json({ limit: '16mb' });
 const defaultJson = express.json({ limit: '2mb' });
-app.use((req, res, next) => (req.path === '/api/chat' ? chatJson : defaultJson)(req, res, next));
+// (/api/code takes a zip of a project's source, read once and never stored as a file.)
+app.use((req, res, next) => (req.path === '/api/chat' || req.path === '/api/code' ? chatJson : defaultJson)(req, res, next));
 
 // Log incoming requests
 app.use((req, _res, next) => {

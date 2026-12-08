@@ -97,20 +97,17 @@ test('a full promo: 60 and 90 seconds only for a video of a link, priced by its 
 test('cookie and consent banners are cleared before the site is photographed, on desktop and on the phone', async () => {
   const { readFileSync } = await import('node:fs');
   const capture = readFileSync(new URL('../src/promo/capture.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
-  assert.equal((capture.match(/await clearBanners\(/g) ?? []).length, 2);
+  assert.equal((capture.match(/await clearBanners\(/g) ?? []).length, 3, 'a page, a page reached by a press, and the phone');
   assert.match(capture, /#onetrust-banner-sdk[\s\S]*#CybotCookiebotDialog/);
   assert.ok(capture.indexOf('await clearBanners(page);') < capture.indexOf('const desktop = await shoot('), 'before the first photograph');
 });
 
-test('a tour shows different screens, and a script is sized to the length that was asked for', async () => {
-  const { sameScreen, signatureOf } = await import('../src/promo/capture.js');
+test('a script is sized to the length that was asked for, and a longer film tours more screens', async () => {
   const { WORDS_PER_SECOND } = await import('../src/promo/director.js');
-  const box = (text: string) => ({ text });
-  const home = signatureOf({ boxes: ['Paste a link. Get a video.', 'TikTok ad', 'Instagram Reel', '3D render', 'Room redesign', 'Log in', 'Sign up free'].map(box) });
-  const entry = signatureOf({ boxes: ['Turn any URL into a video', 'TikTok ad', 'Instagram Reel', '3D render', 'Room redesign', 'Log in', 'Sign up free'].map(box) });
-  const pricing = signatureOf({ boxes: ['Simple plans', 'Plus', 'Pro', 'Max', 'Get Pro', 'Log in', 'Sign up free'].map(box) });
-  assert.equal(sameScreen(home, entry), true, 'the same screen with another headline');
-  assert.equal(sameScreen(home, pricing), false);
-  assert.equal(sameScreen(signatureOf({ boxes: [box('Hi')] }), home), false, 'too little to judge');
+  const { MAX_STOPS } = await import('../src/promo/capture.js');
+  const { readFileSync } = await import('node:fs');
   assert.ok(WORDS_PER_SECOND >= 2.8 && WORDS_PER_SECOND <= 3.3, 'measured against the real narrator');
+  const engine = readFileSync(new URL('../src/promo/index.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
+  assert.match(engine, /target <= 15 \? 1 : target <= 30 \? 3 : target <= 60 \? 6 : 8/);
+  assert.ok(MAX_STOPS >= 8);
 });

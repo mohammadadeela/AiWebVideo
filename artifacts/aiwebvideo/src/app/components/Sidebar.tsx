@@ -38,7 +38,6 @@ function ChatItem({ chat, active }: { chat: ChatSummary; active: boolean }) {
   return (
     <div className="chat-item" aria-current={active ? 'page' : undefined} onClick={() => void openChat(chat.id)} role="link" tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') void openChat(chat.id); }}>
-      {chat.thumbnail_url && <img className="chat-item__thumb" src={chat.thumbnail_url} alt="" loading="lazy" />}
       <span className="chat-item__title" dir="auto">{chat.title || t('newChat')}</span>
       <div ref={menu.ref} style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
         <button className="icon-btn icon-btn--sm chat-item__more" aria-label={t('menu')} aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}><IconMore size={18} /></button>

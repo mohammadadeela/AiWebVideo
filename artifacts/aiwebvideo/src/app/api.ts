@@ -58,6 +58,7 @@ export interface CheckoutConfig {
 export interface CardOrder { orderId: string; amountUsd: number; baseAmountUsd?: number; creditsGranted: number }
 export interface CaptureResult { ok: boolean; orderId: string; amountUsd: number; creditsGranted: number }
 
+export interface CodeRef { id: string; name: string; files: number; pages: number }
 export interface ChatSummary { id: string; title: string; pinned: boolean; thumbnail_url: string | null; updated_at: string }
 
 export interface Attachment { name: string; type: string; url?: string; data?: string; preview?: string }
@@ -115,6 +116,8 @@ export const api = {
   setMemory: (enabled: boolean) => request<MemoryState>('/api/memory', { method: 'PUT', body: JSON.stringify({ enabled }) }),
   forgetMemory: (id: string) => request<MemoryState>(`/api/memory/${id}`, { method: 'DELETE' }),
   clearMemory: () => request<MemoryState>('/api/memory', { method: 'DELETE' }),
+  /** The person's own code, for a video of their site: a public GitHub link or a zip. Read once on the server, never run. */
+  addCode: (body: { repo: string } | { zip: string; name: string }) => request<CodeRef>('/api/code', { method: 'POST', body: JSON.stringify(body) }),
   projects: () => request<{ projects: Array<{ id: string; name: string; instructions: string; updatedAt: string; chats: number }> }>('/api/projects'),
   createProject: (name: string, instructions: string) => request<{ project: { id: string; name: string; instructions: string; updatedAt: string; chats: number } }>('/api/projects', { method: 'POST', body: JSON.stringify({ name, instructions }) }),
   project: (id: string) => request<{ project: { id: string; name: string; instructions: string; updatedAt: string }; chats: ChatSummary[] }>(`/api/projects/${id}`),
@@ -186,7 +189,7 @@ export type StreamEvent = { event: string; data: Record<string, unknown> };
  * was produced and charges only for that.
  */
 export async function streamChat(
-  body: { chatId?: string; text: string; mode: 'fast' | 'pro'; attachments: Array<{ name: string; type: string; data: string }>; replaces?: string; projectId?: string },
+  body: { chatId?: string; text: string; mode: 'fast' | 'pro'; attachments: Array<{ name: string; type: string; data: string }>; replaces?: string; projectId?: string; code?: string },
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {

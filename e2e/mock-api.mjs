@@ -140,6 +140,13 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/chats') return json(res, 200, { chats });
   if (p.startsWith('/api/chats/')) return json(res, 200, { chat: { id: p.split('/')[3], title: 'Sneaker TikTok ad', pinned: false, shareId: null }, messages: thread });
   if (p === '/api/health') return json(res, 200, { commit: 'abc1234', builtAt: '' });
+  if (p === '/api/code' && req.method === 'POST') {
+    let body = ''; for await (const c of req) body += c;
+    const sent = JSON.parse(body);
+    server.lastCode = sent;
+    if (sent.repo && /private/.test(sent.repo)) return json(res, 404, { error: 'That repository was not found, or it is private. For a private project, upload a .zip of it instead.', code: 'CODE_NOT_FOUND' });
+    return json(res, 200, { id: '11111111-1111-4111-8111-111111111111', name: sent.repo ? 'acme/shop' : String(sent.name || 'project').replace(/\.zip$/, ''), files: 42, pages: 5 });
+  }
   if (p === '/api/memory' || p.startsWith('/api/memory/')) {
     if (req.method === 'PUT') { let body = ''; for await (const c of req) body += c; memory.enabled = JSON.parse(body).enabled; }
     if (req.method === 'DELETE') memory.notes = p === '/api/memory' ? [] : memory.notes.filter((item) => item.id !== p.split('/')[3]);

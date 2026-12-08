@@ -1,4 +1,6 @@
 import { Router, type Request, type Response } from 'express';
+import { readGithubRepo, readZip } from '../linklest/code-reader.js';
+import { saveCodeRead } from '../linklest/code-store.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -253,6 +255,8 @@ const ChatBody = z.object({
   replaces: z.string().uuid().optional(),
   /** A new chat started inside a project (signed in only; ownership checked). */
   projectId: z.string().uuid().optional(),
+  /** The person's own code, read a moment ago by POST /code, for a video of their site. */
+  code: z.string().uuid().optional(),
 });
 
 function openStream(res: Response) {
@@ -407,6 +411,7 @@ router.post('/chat', tryAuth, async (req, res) => {
           plan: req.user?.plan ?? 'free',
           pricing,
           userSaid,
+          codeId: owner.userId ? body.code : undefined,
           hasPhotos: attachments.some((file) => file.type.startsWith('image/')) || (await chatPhotos(chat.id, 1)).length > 0,
           chatSites: async () => (await query<{ id: string; title: string; kind: string }>('SELECT id, title, kind FROM sites WHERE chat_id = $1 ORDER BY updated_at DESC LIMIT 5', [chat.id]).catch(() => ({ rows: [] as Array<{ id: string; title: string; kind: string }> }))).rows,
           allowLinkRead: async () => {
@@ -618,6 +623,27 @@ router.delete('/memory', requireAuth, async (req, res) => {
   try {
     await clearMemories(req.user!.id);
     res.json({ enabled: await memoryEnabled(req.user!.id), notes: [] });
+  } catch (error) { sendError(res, error); }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A person's own code, for a video of their site: a public GitHub link, or a zip of the project. It is read once,
+// here, and only the chosen, cleaned text is kept (linklest/code-reader.ts). Nothing in it is ever run.
+
+const CodeBody = z.union([
+  z.object({ repo: z.string().trim().min(8).max(300) }),
+  z.object({ zip: z.string().min(40).max(15_500_000), name: z.string().max(200).default('project.zip') }),
+]);
+
+router.post('/code', requireAuth, async (req, res) => {
+  try {
+    if (!allowBurst(`code:${req.user!.id}`, 10, 10 * 60 * 1000)) throw new AppError('Please wait a minute before adding more code.', 429, 'RATE_LIMITED');
+    const body = CodeBody.parse(req.body);
+    const read = 'repo' in body
+      ? await readGithubRepo(body.repo)
+      : readZip(Buffer.from(body.zip.replace(/^data:[^;]+;base64,/, ''), 'base64'), body.name);
+    const id = await saveCodeRead(req.user!.id, 'repo' in body ? 'github' : 'zip', read);
+    res.json({ id, name: read.name, files: read.files, pages: read.paths.length });
   } catch (error) { sendError(res, error); }
 });
 

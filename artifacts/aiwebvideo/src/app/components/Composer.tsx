@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconBag, IconCheck, IconChevron, IconClose, IconFile, IconFolder, IconMic, IconPlug, IconPlus, IconSend, IconStop, IconTools } from '../icons';
+import { IconBag, IconCheck, IconChevron, IconClose, IconCode, IconFile, IconFolder, IconMic, IconPlug, IconPlus, IconSend, IconStop, IconTools } from '../icons';
 import { t, useT, type Key } from '../i18n';
 import { Menu, MenuItem, useMenu } from './Menu';
-import { api } from '../api';
-import { openModal, openPage, outOfCredits, runTool, send, setMode, setTool, setToolValue, stop, toast, useStore, type ActiveTool, type OutgoingFile } from '../store';
+import { api, ApiError } from '../api';
+import { openModal, openPage, outOfCredits, runTool, send, setCode, setMode, setTool, setToolValue, stop, toast, useStore, type ActiveTool, type OutgoingFile } from '../store';
 import { TOOLS, choicesOf, fill, photoLimit, pricedByLength, toolById, type Choice, type Field, type Missing } from '../tools';
 import { STARTER_ICONS } from './Starter';
 import { findLink, ideasFor, withoutLink, LINK_IDEAS, type LinkKind } from '../../../../api-server/src/linklest/links';
@@ -130,6 +130,82 @@ function OptionMenu({ field, value, hint }: { field: Extract<Field, { kind: 'cho
               {option.id === current.id && <IconCheck size={15} />}
             </button>
           ))}
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+const MAX_ZIP = 11 * 1024 * 1024;
+
+/**
+ * The site's own code, for a video of a link: a public GitHub link or a zip of the project. The server reads it
+ * once to find every feature and page (it is never run), so the film can show and name what a visitor's browser
+ * alone would miss. Optional: without it the film is made from the site as it is.
+ */
+function CodeMenu() {
+  useT();
+  const menu = useMenu();
+  const code = useStore((s) => s.code);
+  const signedIn = useStore((s) => Boolean(s.me?.user));
+  const [repo, setRepo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const zipInput = useRef<HTMLInputElement>(null);
+
+  const read = async (body: { repo: string } | { zip: string; name: string }) => {
+    setBusy(true);
+    setError('');
+    try {
+      setCode(await api.addCode(body));
+      setRepo('');
+      menu.setOpen(false);
+    } catch (failure) {
+      setError(failure instanceof ApiError && failure.message ? failure.message : t('codeFailed'));
+    } finally { setBusy(false); }
+  };
+  const readZip = async (file: File) => {
+    if (!/\.zip$/i.test(file.name)) { setError(t('codeNotZip')); return; }
+    if (file.size > MAX_ZIP) { setError(t('codeTooBig')); return; }
+    const zip = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    }).catch(() => '');
+    if (!zip) { setError(t('codeFailed')); return; }
+    await read({ zip, name: file.name });
+  };
+  const open = () => {
+    if (!signedIn) { openModal({ type: 'auth', reason: 'signup' }); return; }
+    menu.setOpen(!menu.open);
+  };
+
+  return (
+    <div className="optmenu codemenu" ref={menu.ref}>
+      <button className={`pillbtn ${code ? 'pillbtn--on' : ''}`} aria-haspopup="dialog" aria-expanded={menu.open} data-option="code" title={t('codeTitle')} onClick={open}>
+        <IconCode size={15} /><span>{code ? code.name : t('codeAdd')}</span>{code ? <IconCheck size={14} /> : <IconChevron size={14} />}
+      </button>
+      {menu.open && (
+        <Menu className="menu--up codemenu__panel" style={{ minWidth: 320 }}>
+          <div className="menu__label">{t('codeTitle')}</div>
+          <p className="codemenu__about">{t('codeAbout')}</p>
+          {code ? (
+            <div className="codemenu__have">
+              <span><strong>{code.name}</strong><small>{t('codeFiles', { n: code.files })}</small></span>
+              <button className="btn btn--ghost btn--sm" onClick={() => setCode(null)}>{t('codeRemove')}</button>
+            </div>
+          ) : (
+            <>
+              <form className="codemenu__row" onSubmit={(e) => { e.preventDefault(); if (repo.trim() && !busy) void read({ repo: repo.trim() }); }}>
+                <input className="field" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder={t('codeRepo')} aria-label={t('codeRepoLabel')} inputMode="url" autoCapitalize="off" spellCheck={false} maxLength={300} disabled={busy} />
+                <button className="btn btn--primary btn--sm" type="submit" disabled={busy || repo.trim().length < 8}>{busy ? t('codeReading') : t('codeRead')}</button>
+              </form>
+              <button className="menu__item codemenu__zip" disabled={busy} onClick={() => zipInput.current?.click()}><IconFile size={16} /><span>{t('codeZip')}</span><span className="menu__hint">{t('codeZipHint')}</span></button>
+              <input ref={zipInput} type="file" hidden accept=".zip,application/zip,application/x-zip-compressed" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void readZip(file); }} />
+            </>
+          )}
+          {error && <p className="codemenu__error" role="alert">{error}</p>}
         </Menu>
       )}
     </div>
@@ -442,7 +518,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
             onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ''; }} />
           <ToolPicker active={active} />
           {tool && active
-            ? <div className="composer__opts" role="group" aria-label={tool.name} key={tool.id}>{choicesOf(tool, active.values).map((field) => <OptionMenu key={field.key} field={field} value={active.values[field.key]} hint={optionHint(field)} />)}</div>
+            ? <div className="composer__opts" role="group" aria-label={tool.name} key={tool.id}>{choicesOf(tool, active.values).map((field) => <OptionMenu key={field.key} field={field} value={active.values[field.key]} hint={optionHint(field)} />)}{tool.id === 'video' && Boolean(fill(tool, active.values, text).link) && <CodeMenu />}</div>
             : <ModelPicker />}
           <span className="composer__spacer" />
           {Speech && !streaming && (

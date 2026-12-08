@@ -263,3 +263,17 @@ CREATE TABLE IF NOT EXISTS user_memories (
 );
 CREATE INDEX IF NOT EXISTS user_memories_user ON user_memories (user_id, created_at DESC);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Code a person gave for a video of their site (a public GitHub link or a zip): only the chosen, cleaned text that
+-- the script writer needs, never the files themselves. Always read with the account's own id; removed after 14 days.
+CREATE TABLE IF NOT EXISTS code_reads (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source      TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  files       INTEGER NOT NULL DEFAULT 0,
+  digest      TEXT NOT NULL,
+  paths       JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS code_reads_user ON code_reads (user_id, created_at DESC);

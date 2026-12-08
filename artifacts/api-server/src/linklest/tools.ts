@@ -1,3 +1,4 @@
+import { parseRepo } from './code-reader.js';
 import { randomUUID } from 'node:crypto';
 import { videoCreditQuote } from '../lib/credits.js';
 import { UNITS_PER_INTERNAL, getVisibleCredits } from './credits.js';
@@ -24,6 +25,8 @@ export interface ToolContext {
   allowLinkRead: () => Promise<'ok' | 'signup' | 'upgrade'>;
   /** What the person wrote themselves in this chat (this message and earlier ones): the only source a memory may come from. */
   userSaid?: string;
+  /** The person's own code, read for this request (linklest/code-store.ts). */
+  codeId?: string;
   /** Whether photos were attached earlier in this chat (room redesigns need one). */
   hasPhotos?: boolean;
   /** Websites and apps already built in this chat (for changes). */
@@ -87,6 +90,7 @@ export const TOOL_DECLARATIONS = [
         voice: { type: 'BOOLEAN', description: 'Add a voiceover' },
         language: S('Language of on-screen text and voiceover, e.g. en, ar'),
         sourceUrl: S('The page the video is about, if any. With it, the video is filmed from the real page.'),
+        codeUrl: S('A public GitHub repository holding the code of that site (github.com/name/project), only when the user gave one. It is read to find every feature of the site.'),
         scenes: {
           type: 'ARRAY',
           items: {
@@ -243,7 +247,12 @@ export function normalizeStoryboard(args: Record<string, unknown>, id: string = 
     .filter((scene) => scene.visual);
   let sourceUrl = str(args.sourceUrl, 600);
   if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) sourceUrl = `https://${sourceUrl}`;
+  // The site's code is only ever used for a video filmed from the site.
+  const codeId = sourceUrl && /^[0-9a-f-]{36}$/i.test(str(args.codeId, 40)) ? str(args.codeId, 40) : '';
+  const repo = sourceUrl && !codeId ? parseRepo(str(args.codeUrl, 300)) : null;
   return {
+    ...(codeId ? { codeId } : {}),
+    ...(repo ? { codeUrl: `https://github.com/${repo.owner}/${repo.repo}` } : {}),
     id,
     type: 'storyboard',
     title: str(args.title, 80) || 'Video',
@@ -369,7 +378,8 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
       return { response: { ok: true }, card };
     }
     case 'build_storyboard': {
-      const card = normalizeStoryboard(args);
+      // A saved read of the person's code comes from their own upload in this request, never from the model.
+      const card = normalizeStoryboard({ ...args, codeId: ctx.codeId });
       // A video about a link is filmed from the real site at one fixed price (linklest/site-video.ts).
       if (card.sourceUrl) card.credits = siteVideoPrice(ctx.pricing, card.seconds);
       return {
