@@ -232,6 +232,7 @@ test('connectors: connect a store and a Zap, pick a product from the chat box, s
   await page.locator('.product:has-text("Air Runner")').click();
   // A picked product sets the chat box to the product tool with that product's page in it: one press away from an ad.
   await page.waitForSelector('.composer--tool[data-tool=product]');
+  await page.waitForFunction(() => (document.querySelector('.composer textarea')?.value ?? '') !== '', null, { timeout: 5000 }).catch(() => undefined);
   assert.equal(await page.locator('.composer textarea').inputValue(), 'https://lucerne.example/products/air-runner');
   assert.match(await page.locator('.send--tool').innerText(), /Plan my ad/);
   assert.equal(await page.locator('.send--tool').isDisabled(), false);
@@ -288,6 +289,7 @@ test('Examples: a gallery in the sidebar; open one and start your own from it', 
   await page.locator('.ex-view .btn--primary').click();
   await page.waitForSelector('.ex-view', { state: 'detached' });
   await page.waitForSelector('.composer--tool[data-tool=room]');
+  await page.waitForFunction(() => /Like this: Japandi living room/.test(document.querySelector('.composer textarea')?.value ?? ''), null, { timeout: 5000 }).catch(() => undefined);
   assert.match(await page.locator('.composer textarea').inputValue(), /Like this: Japandi living room/, 'the example comes along as the description');
   assert.equal(await page.locator('.send--tool').isDisabled(), true, 'the room tool waits for a photo');
   assert.match(await page.locator('.composer__hint').innerText(), /Add a photo of the room/);
