@@ -1,3 +1,4 @@
+import { IconCode } from '../icons';
 import { useEffect, useState } from 'react';
 import { Mark } from '../components/Logo';
 
@@ -26,7 +27,8 @@ const L = {
     users: 'Users', productions: 'Productions', reports: 'Reports', controls: 'Providers', audit: 'Audit log', landing: 'Examples & homepage media',
     err: 'Could not save. Check the value.', none: 'No data yet',
     tabApps: 'Connected apps',
-    appsLogos: 'App pictures', appsLogosNote: 'Upload each app’s own official logo (PNG, JPG or WebP), from that company’s brand or press page. Until you do, a letter on a colored tile stands in.',
+    appsLogos: 'App pictures', appsLogosNote: 'Each logo belongs to its company, so it is added here by you: open "Official logo" (the company’s own brand page, with its rules), download the icon as PNG, JPG or WebP and upload it. It shows everywhere at once. Until then a letter on a colored tile stands in.',
+    appsGet: 'Official logo',
     appsUpload: 'Upload picture', appsReplace: 'Replace', appsRemove: 'Remove', appsOn: 'Can be connected', appsOff: 'Not switched on',
     appsKeys: 'Switch on sign-in apps', appsKeysNote: 'Google Drive, YouTube, Instagram, Facebook, TikTok and Canva let people connect by signing in on that company’s own page. Each company first gives you two values for your app. Paste them here and the Connect button starts working, with no server change.',
     appsStep1: '1. Create your app here:', appsStep2: '2. In that app, allow these return addresses:', appsStep3: '3. Paste the two values it gives you:',
@@ -324,6 +326,20 @@ interface AppsData {
   groups: Array<{ id: string; name: string; idLabel: string; secretLabel: string; providers: string[]; console: string; callbacks: string[]; clientId: string; idSet: boolean; secretSet: boolean; fromServer: boolean; ready: boolean }>;
 }
 
+/** Where each company publishes its own logo files and the rules for showing them (checked 8 Dec 2026). */
+const APP_BRAND_PAGES: Record<string, string> = {
+  shopify: 'https://shopify.com/press/brand',
+  woocommerce: 'https://woocommerce.com/brand-and-logo-guidelines/',
+  zapier: 'https://zapier.com/press',
+  make: 'https://www.make.com/en/affiliate-assets',
+  google_drive: 'https://developers.google.com/drive/branding',
+  youtube: 'https://developers.google.com/youtube/branding',
+  instagram: 'https://about.meta.com/brand/resources/instagram',
+  facebook: 'https://about.meta.com/brand/resources',
+  tiktok: 'https://developers.tiktok.com/doc/getting-started-design-guidelines',
+  canva: 'https://www.canva.dev/docs/connect/guidelines/brand/',
+};
+
 const APP_NAMES: Record<string, string> = {
   shopify: 'Shopify', woocommerce: 'WooCommerce', zapier: 'Zapier', make: 'Make', webhook: 'Webhook', google_drive: 'Google Drive', youtube: 'YouTube',
   instagram: 'Instagram', facebook: 'Facebook Page', tiktok: 'TikTok', canva: 'Canva',
@@ -376,8 +392,12 @@ function AppsTab({ w, say }: { w: (key: Word) => string; say: (text: string) => 
         <div className="apps-admin">
           {data.providers.map((provider) => (
             <div key={provider.id} className="apps-admin__row">
-              {provider.logo ? <img className="apps-admin__logo" src={provider.logo} alt="" /> : <span className="apps-admin__logo apps-admin__logo--none">{(APP_NAMES[provider.id] ?? provider.id).slice(0, 1)}</span>}
-              <span className="apps-admin__name"><strong>{APP_NAMES[provider.id] ?? provider.id}</strong><small>{provider.state === 'ready' ? w('appsOn') : w('appsOff')}</small></span>
+              {provider.logo ? <img className="apps-admin__logo" src={provider.logo} alt="" /> : <span className="apps-admin__logo apps-admin__logo--none">{provider.id === 'webhook' ? <IconCode size={18} /> : (APP_NAMES[provider.id] ?? provider.id).slice(0, 1)}</span>}
+              <span className="apps-admin__name">
+                <strong>{APP_NAMES[provider.id] ?? provider.id}</strong>
+                <small>{provider.state === 'ready' ? w('appsOn') : w('appsOff')}</small>
+                {APP_BRAND_PAGES[provider.id] && <small><a href={APP_BRAND_PAGES[provider.id]} target="_blank" rel="noreferrer">{w('appsGet')} ↗</a></small>}
+              </span>
               <label className={`btn btn--line btn--sm ${busy === provider.id ? 'is-busy' : ''}`}>
                 {provider.logo ? w('appsReplace') : w('appsUpload')}
                 <input type="file" hidden accept="image/png,image/jpeg,image/webp" disabled={Boolean(busy)} onChange={(event) => { void upload(provider.id, event.target.files?.[0]); event.target.value = ''; }} />

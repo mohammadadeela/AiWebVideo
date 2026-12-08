@@ -1,6 +1,6 @@
 /**
- * Everything Linklest makes, in one place: the empty screen's category tabs, the Features page and the sidebar's
- * Create buttons all read from here, so a feature is described the same way everywhere.
+ * Everything Linklest makes, in one place: the empty screen's category tabs and the Features page read from here,
+ * so a feature is described the same way everywhere.
  * Every card sets the chat box to its tool (tools.ts) with the choices that card stands for already made.
  */
 import type { ToolId, ToolLink } from './tools';

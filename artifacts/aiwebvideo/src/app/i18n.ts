@@ -206,8 +206,6 @@ const en = {
   regenerateCost: 'Regenerate · {n}',
   // navigation and pages (Nov 2026)
   forYou: 'For you',
-  createImage: 'Create image',
-  createVideo: 'Create video',
   projects: 'Projects',
   connectors: 'Connectors',
   features: 'Features',
@@ -239,7 +237,6 @@ const en = {
   yourPlan: 'Your plan',
   usageVsFree: '{n}× more usage than Free',
   bestValue: 'Best value',
-  buildSite: 'Build a website',
   siteWebsite: 'Website',
   siteApp: 'App',
   siteChange: 'Change',

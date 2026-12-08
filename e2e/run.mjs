@@ -252,15 +252,23 @@ test('Examples: a gallery in the sidebar; open one and start your own from it', 
   assert.deepEqual(errors, []);
 });
 
+// Tools are picked in the chat box (the sidebar has no Create buttons).
+const pickTool = async (page, name) => {
+  await page.locator('.toolpick__btn').click();
+  await page.locator('.toolpick__item').filter({ has: page.locator('.toolpick__text > span', { hasText: new RegExp(`^${name}$`) }) }).click();
+};
 const pickOption = async (page, key, label) => {
   await page.locator(`[data-option=${key}]`).click();
   await page.locator(`.menu--up .menu__item:has-text("${label}")`).click();
 };
 
-test('tools: Create image, Create video and Build a website set the chat box itself; no window, nothing typed for you', async () => {
+test('tools: picking Image, Video or Website sets the chat box itself; no window, no page, nothing typed for you', async () => {
   const { page, errors } = await open(await site({ signedIn: true }));
-  // Create image: the chat box becomes the image tool, with its choices as small menus and its price on the button.
-  await page.locator('.nav-item:has-text("Create image")').click();
+  // The sidebar does not repeat the tools: they are picked in the box.
+  for (const label of ['Create image', 'Create video', 'Build a website']) assert.equal(await page.locator(`.nav-item:has-text("${label}")`).count(), 0, `${label} is not in the sidebar`);
+  assert.deepEqual((await page.locator('.sidebar__nav .nav-item').allInnerTexts()).map((text) => text.trim()).filter(Boolean), ['New chat', 'Examples', 'Projects', 'Connectors', 'Features', 'Pricing']);
+  // Image: the chat box becomes the image tool, with its choices as small menus and its price on the button.
+  await pickTool(page, 'Image');
   await page.waitForSelector('.composer--tool[data-tool=image]');
   assert.equal(await page.locator('.modal').count(), 0, 'no window opens');
   assert.equal(new URL(page.url()).pathname, '/', 'and no page');
@@ -284,7 +292,8 @@ test('tools: Create image, Create video and Build a website set the chat box its
 
   // Create video: the format, the length and the sound are in the box. Described in words it is generated and each
   // length shows its price; with a link it is filmed from the real site at one price, whatever the length.
-  await page.locator('.nav-item:has-text("Create video")').click();
+  await page.locator('.nav-item:has-text("New chat")').click();
+  await pickTool(page, 'Video');
   await page.waitForSelector('.composer--tool[data-tool=video]');
   assert.equal(new URL(page.url()).pathname, '/', 'a fresh chat');
   await page.locator('.composer textarea').fill('A calm morning in our new café');
@@ -307,7 +316,8 @@ test('tools: Create image, Create video and Build a website set the chat box its
   await page.waitForSelector('text=Your feet called', { timeout: 15_000 });
 
   // Build a website: website or app, the type and the look are choices; the words say whose it is.
-  await page.locator('.nav-item:has-text("Build a website")').click();
+  await page.locator('.nav-item:has-text("New chat")').click();
+  await pickTool(page, 'Website');
   await page.waitForSelector('.composer--tool[data-tool=site]');
   await pickOption(page, 'kind', 'Mobile app');
   await pickOption(page, 'type', 'Booking');
@@ -350,7 +360,8 @@ test('tools: starter cards, categories and "Try it" set the chat box with their 
   await page.locator('.composer textarea').fill('A flat-lay of the shoe box');
   await page.locator('.toolpick__btn').click();
   assert.equal(await page.locator('.toolpick__item').count(), 8, 'every tool is one press away');
-  await page.locator('.toolpick__item:has-text("Image")').click();
+  await page.keyboard.press('Escape');
+  await pickTool(page, 'Image');
   await page.waitForSelector('.composer--tool[data-tool=image]');
   assert.equal(await page.locator('.composer textarea').inputValue(), 'A flat-lay of the shoe box', 'picking a tool keeps what was typed');
   await page.locator('.send--tool').click();
@@ -360,8 +371,7 @@ test('tools: starter cards, categories and "Try it" set the chat box with their 
   assert.ok(await page.locator('text=Your feet called').count() > 0, 'the earlier messages are still there');
 
   // The x on the tool goes back to a plain message.
-  await page.locator('.toolpick__btn').click();
-  await page.locator('.toolpick__item:has-text("Voice")').click();
+  await pickTool(page, 'Voice & copy');
   await page.locator('.toolpick__x').click();
   assert.equal(await page.locator('.composer--tool').count(), 0);
   assert.equal(await page.locator('.model__btn').count(), 1);
@@ -377,7 +387,7 @@ test('tools: starter cards, categories and "Try it" set the chat box with their 
 
 test('tools: a visitor can set everything; creating asks for a free account and then goes on by itself', async () => {
   const { page, errors } = await open(await site());
-  await page.locator('.nav-item:has-text("Create image")').click();
+  await pickTool(page, 'Image');
   await page.waitForSelector('.composer--tool[data-tool=image]');
   await page.locator('.composer textarea').fill('A poster for a summer sale');
   assert.match(await page.locator('.composer__hint').innerText(), /free account is needed/i);
@@ -485,7 +495,10 @@ test('owner cockpit: admins see money and settings; others are asked to sign in'
   await meta.locator('.btn--primary').click();
   await owner.page.waitForSelector('.apps-keys__group:has-text("Meta") .pill--on');
   assert.equal(await meta.locator('input[type=password]').inputValue(), '', 'a saved secret is never shown again');
-  assert.equal(await owner.page.locator('.apps-admin__row:has-text("Instagram") small').innerText(), 'Can be connected');
+  assert.equal(await owner.page.locator('.apps-admin__row:has-text("Instagram") small').first().innerText(), 'Can be connected');
+  // Each company's own brand page is one press away; a webhook is not a company and has none.
+  assert.equal(await owner.page.locator('.apps-admin__row:has-text("Instagram") small a').getAttribute('href'), 'https://about.meta.com/brand/resources/instagram');
+  assert.equal(await owner.page.locator('.apps-admin__row small a').count(), 10);
   assert.deepEqual(owner.errors, []);
   const visitor = await open(await site(), '/admin');
   await visitor.page.waitForSelector('.cockpit--center');

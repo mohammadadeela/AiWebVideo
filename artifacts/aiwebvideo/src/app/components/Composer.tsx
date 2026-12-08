@@ -78,7 +78,8 @@ const NEED: Record<Exclude<Missing, null>, Key> = { needSource: 'stNeedSource', 
 
 /**
  * What the chat box is set to make. "Tools" lists everything Linklest makes; with a tool on, its name stays in the box
- * with an x to go back to a plain message. Create image, Create video and the starter cards switch this for you.
+ * with an x to go back to a plain message. The starter cards, the categories and "Try it" switch this for you. It is
+ * the one place tools are picked: the sidebar has no Create buttons, which would only repeat this menu.
  */
 function ToolPicker({ active }: { active: ActiveTool | null }) {
   useT();

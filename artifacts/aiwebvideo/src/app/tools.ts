@@ -2,8 +2,8 @@ import type { Prices } from './api';
 import { findLink, withoutLink } from '../../../api-server/src/linklest/links';
 
 /**
- * The tools of the chat box. Create image, Create video, Build a website, a starter card or "Try it" do not open a
- * page or a window and do not write a sentence into the box: they switch the chat box itself to that tool. The box
+ * The tools of the chat box. "Tools" in the box, a starter card, a category or "Try it" do not open a page or a
+ * window and do not write a sentence into the box: they switch the chat box itself to that tool. The box
  * then shows the tool's own choices as small menus (the length with its price, the shape, the sound, the style) and
  * asks only for the one thing it needs: a link, a few words or a photo.
  *

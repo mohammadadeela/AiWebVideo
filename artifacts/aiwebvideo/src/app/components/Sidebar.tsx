@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark } from './Logo';
 import { Menu, MenuItem, useMenu } from './Menu';
-import { IconFolder, IconGallery, IconGlobe, IconImage, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconSparkle, IconVideo, IconTag } from '../icons';
+import { IconFolder, IconGallery, IconMore, IconNew, IconPlug, IconSearch, IconSidebar, IconSparkle, IconTag } from '../icons';
 import { t, useT } from '../i18n';
 import { api, type ChatSummary } from '../api';
-import { deleteChat, loadChats, loadProjects, newChat, openChat, openModal, openPage, openProject, openTool, pinChat, renameChat, shareChat, toast, toggleSidebar, useStore } from '../store';
+import { deleteChat, loadChats, loadProjects, newChat, openChat, openModal, openPage, openProject, pinChat, renameChat, shareChat, toast, toggleSidebar, useStore } from '../store';
 
 type Group = 'pinned' | 'today' | 'yesterday' | 'week' | 'older';
 
@@ -113,7 +113,6 @@ export function Sidebar() {
   const page = useStore((s) => s.page);
   const projects = useStore((s) => s.projects);
   const projectId = useStore((s) => s.projectId);
-  const tool = useStore((s) => s.tool?.id);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<ChatSummary[] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -166,10 +165,6 @@ export function Sidebar() {
             <IconSearch size={18} />
             <input ref={searchRef} type="search" value={query} placeholder={t('search')} aria-label={t('search')} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          {/* These set the chat box to a tool (the model, the length, the shape…); the one that is on stays lit. */}
-          <button className="nav-item" aria-current={!page && tool === 'image' ? 'true' : undefined} onClick={() => openTool('image')}><IconImage size={18} />{t('createImage')}</button>
-          <button className="nav-item" aria-current={!page && tool === 'video' ? 'true' : undefined} onClick={() => openTool('video')}><IconVideo size={18} />{t('createVideo')}</button>
-          <button className="nav-item" aria-current={!page && tool === 'site' ? 'true' : undefined} onClick={() => openTool('site')}><IconGlobe size={18} />{t('buildSite')}</button>
           <button className="nav-item" aria-current={page === 'examples' ? 'page' : undefined} onClick={() => openPage('examples')}><IconGallery size={18} />{t('examples')}</button>
           <button className="nav-item" aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => openPage('projects')}><IconFolder size={18} />{t('projects')}</button>
           <button className="nav-item" aria-current={page === 'connectors' ? 'page' : undefined} onClick={() => openPage('connectors')}><IconPlug size={18} />{t('connectors')}</button>

@@ -57,7 +57,7 @@ export interface State {
   toastAction: { label: string; onClick: () => void } | null;
   draft: string;
   draftVersion: number;
-  /** The tool the chat box is set to (Create video, Create image…), with its choices; null for a plain message. */
+  /** The tool the chat box is set to (Video, Image, Website…), with its choices; null for a plain message. */
   tool: ActiveTool | null;
   /** Goes up when someone who was asked to sign up in the middle of a tool has signed in: the chat box carries on. */
   toolResume: number;
@@ -241,7 +241,7 @@ export function startWith(prompt: string) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Tools: Create image, Create video, Build a website, a starter card or "Try it" switch the chat box to that tool
+// Tools: "Tools" in the chat box, a starter card, a category or "Try it" switch the chat box to a tool
 // (tools.ts, components/Composer.tsx). No page and no window open, and no sentence is written into the box: the box
 // shows the tool's own choices and asks for the one thing it needs.
 

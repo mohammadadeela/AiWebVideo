@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
 import { t, useT } from '../i18n';
-import { IconBag, IconCheck, IconExternal, IconSearch, IconShare } from '../icons';
+import { IconBag, IconCheck, IconExternal, IconSearch, IconShare, IconCode } from '../icons';
 import { closeModal, loadConnections, openModal, openPage, openTool, toast, useStore, type Connection } from '../store';
 import { Modal } from './Modal';
 import { Menu, MenuItem, useMenu } from './Menu';
@@ -111,7 +111,8 @@ export function ProviderLogo({ info, size = 40 }: { info: ProviderInfo; size?: n
   const logo = useStore((s) => s.connections.find((item) => item.id === info.id)?.logo ?? null);
   const [broken, setBroken] = useState(false);
   if (logo && !broken) return <img className="plogo plogo--img" src={logo} width={size} height={size} alt="" onError={() => setBroken(true)} />;
-  return <span className="plogo" style={{ width: size, height: size, background: info.color, fontSize: size * 0.42 }} aria-hidden>{info.name.slice(0, 1)}</span>;
+  // No picture yet: a letter on the app's tile. A webhook is not a company, so it gets a plain code glyph of our own.
+  return <span className="plogo" style={{ width: size, height: size, background: info.color, fontSize: size * 0.42 }} aria-hidden>{info.id === 'webhook' ? <IconCode size={Math.round(size * 0.5)} /> : info.name.slice(0, 1)}</span>;
 }
 
 function errorText(error: unknown): string {

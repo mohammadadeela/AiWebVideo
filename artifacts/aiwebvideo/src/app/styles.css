@@ -577,6 +577,8 @@ img, video { display: block; max-width: 100%; }
 .apps-admin__logo--none { display: grid; place-items: center; padding: 0; background: var(--surface-2); color: var(--ink-2); font-weight: 600; }
 .apps-admin__name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
 .apps-admin__name small { color: var(--ink-3); font-size: 12px; }
+.apps-admin__name small a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.apps-admin__name small a:hover { color: var(--ink); }
 .apps-admin label.btn { cursor: pointer; }
 .apps-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 12px; }
 .apps-keys__group { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-l); min-width: 0; }
