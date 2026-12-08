@@ -249,6 +249,7 @@ test('a screen that a press brought up is filmed as the press, then what it open
   }), toured, 60, features);
   assert.deepEqual(plan.more, { title: 'Also inside', say: 'Framing and order tracking come with every print.' });
   assert.equal(parsePlan('{"scenes":[{"page":0,"sentences":[[{"say":"Hello."}]]}],"more":{"say":"Extra."}}', site, 60).more, null, 'no features scene without the code');
+  assert.deepEqual(parsePlan('{"scenes":[{"page":0,"sentences":[[{"say":"Hello."}]]}],"mobile":{"title":"On a phone","say":"It fits one thumb.","bullets":["Sign up free","Pricing","Log in","Browse new prints"]}}', site, 60).mobile?.bullets, ['Browse new prints'], 'menu buttons are not selling points');
 
   const project = direct(toured, plan, buildWorlds('#d9532b', '#1f5c5a'), features);
   assert.deepEqual(project.scenes.map((scene) => scene.kind), ['intro', 'tour', 'tour', 'features', 'mobile', 'outro']);

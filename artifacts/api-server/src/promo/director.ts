@@ -129,7 +129,7 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
     short
       ? '- "tagline" is one line of at most 6 words. "intro" is the brand name alone. "outro" is one line of at most 6 words.'
       : '- "tagline" is one line of at most 8 words. "intro" is the brand name as its own sentence, then one sentence on what the site offers. "outro" is the brand name, then one last short line, then the address.',
-    site.pages[0].mobileTall ? '- "mobile": one sentence about using the site on a phone, a 2 to 4 word title, and up to 3 bullets of 2 to 4 words taken from the page.' : '- "mobile": null.',
+    site.pages[0].mobileTall ? '- "mobile": one sentence about using the site on a phone, a 2 to 4 word title, and up to 3 bullets of 2 to 4 words that name what a visitor does there (taken from the page). Never a menu or account button such as Log in, Sign up or Pricing.' : '- "mobile": null.',
     ...(features.length > 0 ? [
       '',
       `What the site does, read from its own code${options.summary ? ` (${options.summary.slice(0, 200)})` : ''}. Some of these need an account and are not on the pages below:`,
@@ -145,6 +145,9 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
     pages,
   ].join('\n');
 }
+
+/** A menu or account button is not a reason to use the site: it is never shown as a selling point. */
+const MENU_WORDS = /^(log ?in|sign ?(in|up)( free)?|register|pricing|prices|menu|home|search|cart|contact( us)?|about( us)?|account|help|faq)$/i;
 
 const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
@@ -184,7 +187,7 @@ export function parsePlan(answer: string, site: SiteCapture, seconds = 45, featu
   if (scenes.length === 0) return fallback;
   const mobileRaw = raw.mobile as Record<string, unknown> | null | undefined;
   const mobile = site.pages[0].mobileTall && mobileRaw && text(mobileRaw.say, 220)
-    ? { title: text(mobileRaw.title, 32) || 'Made for phones', say: text(mobileRaw.say, 220), bullets: (Array.isArray(mobileRaw.bullets) ? mobileRaw.bullets : []).map((item) => text(item, 32)).filter(Boolean).slice(0, 3) }
+    ? { title: text(mobileRaw.title, 32) || 'Made for phones', say: text(mobileRaw.say, 220), bullets: (Array.isArray(mobileRaw.bullets) ? mobileRaw.bullets : []).map((item) => text(item, 32)).filter((item) => item && !MENU_WORDS.test(item)).slice(0, 3) }
     : fallback.mobile ?? null;
   const moreRaw = raw.more as Record<string, unknown> | null | undefined;
   return {

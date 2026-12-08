@@ -54,8 +54,8 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   .dark .fcard { background: rgba(255,255,255,.07); box-shadow: 0 24px 60px -28px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.12); }
   .fcard b { display: block; font-weight: 700; letter-spacing: 0.14em; font-size: 17px; color: var(--accent); filter: brightness(.82) saturate(1.2); }
   .dark .fcard b { filter: none; }
-  .fcard h4 { margin: 16px 0 12px; font-size: 42px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; }
-  .fcard p { margin: 0; font-size: 26px; line-height: 1.32; opacity: .72; font-weight: 500; }
+  .fcard h4 { margin: 16px 0 12px; font-size: 46px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; }
+  .fcard p { margin: 0; font-size: 28px; line-height: 1.32; opacity: .72; font-weight: 500; }
   .subs { position: absolute; font-weight: 600; text-align: center; will-change: opacity; }
   .subs span { display: inline-block; white-space: pre; }
   .wash { position: absolute; inset: 0; opacity: 0; }
@@ -347,7 +347,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
     place(title, V ? 50 : 150, V ? 180 : 128); title.style.width = (W - (V ? 100 : 300)) + "px";
     rise(split(title, sc.title || "", true), 0.15, 0.08, 40);
     var left = V ? 50 : 150, gap = V ? 22 : 28, top = (V ? 180 : 128) + title.offsetHeight + (V ? 60 : 56);
-    var cw = (W - left * 2 - gap * (cols - 1)) / cols, room = H - top - (V ? 500 : 130), ch = Math.min(V ? 230 : 310, (room - gap * (rows - 1)) / rows);
+    var cw = (W - left * 2 - gap * (cols - 1)) / cols, room = H - top - (V ? 500 : 130), ch = Math.min(V ? 230 : 340, (room - gap * (rows - 1)) / rows);
     top += Math.max(0, (room - rows * ch - gap * (rows - 1)) * 0.4);
     cards.forEach(function (card, i) {
       var node = el("div", "fcard"), col = i % cols, row = Math.floor(i / cols);
