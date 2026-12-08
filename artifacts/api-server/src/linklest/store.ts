@@ -269,7 +269,8 @@ export async function chatLinkImages(chatId: string, limit = 2): Promise<string[
     [chatId],
   );
   const card = (rows[0]?.cards ?? []).find((item) => item?.type === 'link');
-  return (card?.images ?? []).filter((url): url is string => typeof url === 'string' && /^https?:\/\//.test(url)).slice(0, limit);
+  // A page's own pictures are web addresses; the street photos of a place (linklest/place.ts) are our own stored files.
+  return (card?.images ?? []).filter((url): url is string => typeof url === 'string' && (/^https?:\/\//.test(url) || url.startsWith('/api/assets/'))).slice(0, limit);
 }
 
 /**

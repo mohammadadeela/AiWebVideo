@@ -309,6 +309,10 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   const mode = useStore((s) => s.mode);
   const active = useStore((s) => s.tool);
   const resume = useStore((s) => s.toolResume);
+  // A card asked for photos: open the picture picker (the press on the card's button is the person's own gesture).
+  const photoAsk = useStore((s) => s.photoAsk);
+  const askedAt = useRef(photoAsk);
+  useEffect(() => { if (photoAsk !== askedAt.current) { askedAt.current = photoAsk; fileInput.current?.click(); } }, [photoAsk]);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);

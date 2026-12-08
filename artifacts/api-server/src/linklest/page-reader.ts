@@ -107,6 +107,66 @@ export class PageReadError extends Error {
   }
 }
 
+/**
+ * Doors a site opens on purpose, tried when its page could not be read (all free, all public by design):
+ * - a shop built on Shopify publishes every product as data at "<product address>.js", for its own storefront;
+ * - a shop built on WooCommerce publishes its catalogue through its Store API;
+ * - YouTube, TikTok and Vimeo publish a short description of any video for sites that embed it (oEmbed).
+ * Each returns the same facts a page read would: name, price, description and the real pictures.
+ */
+export async function readOpenData(url: string, plain: typeof readPublicUrl): Promise<PageRead | null> {
+  let target: URL;
+  try { target = new URL(url); } catch { return null; }
+  const host = target.hostname.replace(/^www\./i, '');
+  const json = async (address: string): Promise<unknown> => {
+    const fetched = await plain(address, 1024 * 1024, /^application\/(json|javascript)|^text\/(javascript|json|plain)/, { kind: 'document' }).catch(() => null);
+    if (!fetched) return null;
+    try { return JSON.parse(fetched.buffer.toString('utf8')); } catch { return null; }
+  };
+  const base: Omit<PageRead, 'title' | 'description' | 'price' | 'images' | 'kind'> = { url, host, siteName: host.split('.')[0].replace(/^./, (c) => c.toUpperCase()), brand: '', language: '', text: '' };
+  const absolute = (value: unknown): string => (typeof value === 'string' && value ? new URL(value.startsWith('//') ? `https:${value}` : value, target).toString() : '');
+
+  // A video: its title, who made it and its cover picture.
+  const embed = /(^|\.)youtube\.com$|^youtu\.be$/i.test(host) ? `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`
+    : /(^|\.)tiktok\.com$/i.test(host) ? `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`
+      : /(^|\.)vimeo\.com$/i.test(host) ? `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(url)}` : '';
+  if (embed) {
+    const data = await json(embed) as { title?: unknown; author_name?: unknown; thumbnail_url?: unknown } | null;
+    const title = cleanText(data?.title, 160);
+    if (!title) return null;
+    const author = cleanText(data?.author_name, 60);
+    return { ...base, title, description: author ? `A video by ${author}.` : '', price: '', brand: author, images: [absolute(data?.thumbnail_url)].filter(Boolean), text: `${title}${author ? ` (by ${author})` : ''}`, kind: 'page' };
+  }
+
+  // A Shopify product.
+  const product = /^(.*\/products\/[^/?#]+)/.exec(target.pathname)?.[1];
+  if (product) {
+    const data = await json(`${target.origin}${product}.js`) as { title?: unknown; description?: unknown; vendor?: unknown; price?: unknown; images?: unknown; featured_image?: unknown } | null;
+    const title = cleanText(data?.title, 160);
+    if (title) {
+      const cents = Number(data?.price);
+      const images = [data?.featured_image, ...(Array.isArray(data?.images) ? data.images : [])].map(absolute).filter(Boolean);
+      const description = cleanText(data?.description, 600);
+      return { ...base, title, description, brand: cleanText(data?.vendor, 40), price: Number.isFinite(cents) && cents > 0 ? (cents / 100).toFixed(2) : '', images: [...new Set(images)].slice(0, 8), text: description, kind: 'product' };
+    }
+  }
+
+  // A WooCommerce product.
+  const slug = /\/product\/([^/?#]+)/.exec(target.pathname)?.[1];
+  if (slug) {
+    const rows = await json(`${target.origin}/wp-json/wc/store/v1/products?slug=${encodeURIComponent(slug)}`) as Array<{ name?: unknown; short_description?: unknown; description?: unknown; prices?: { price?: unknown; currency_minor_unit?: unknown; currency_code?: unknown }; images?: Array<{ src?: unknown }> }> | null;
+    const item = Array.isArray(rows) ? rows[0] : null;
+    const title = cleanText(item?.name, 160);
+    if (item && title) {
+      const minor = Number(item.prices?.currency_minor_unit ?? 2);
+      const amount = Number(item.prices?.price);
+      const description = cleanText(item.short_description || item.description, 600);
+      return { ...base, title, description, price: Number.isFinite(amount) && amount > 0 ? `${(amount / 10 ** minor).toFixed(minor)} ${cleanText(item.prices?.currency_code, 4)}`.trim() : '', images: (item.images ?? []).map((image) => absolute(image?.src)).filter(Boolean).slice(0, 8), text: description, kind: 'product' };
+    }
+  }
+  return null;
+}
+
 /** A second way to get a page, for sites that turn a plain request away: a real browser (linklest/page-browser.ts). */
 export type BrowserRead = (url: string) => Promise<{ html: string; url: string; images: string[] } | null>;
 
@@ -135,6 +195,11 @@ export async function readPage(rawUrl: string, options: { browser?: BrowserRead;
   } catch (error) {
     const code = (error as { code?: string }).code ?? '';
     const unsafe = /SSRF|private|public web address|not allowed/i.test((error as Error).message);
+    // First the doors the site itself opens for data (a shop's own product feed, a video's embed description).
+    if (!unsafe) {
+      const open = await readOpenData(url, options.plain ?? readPublicUrl).catch(() => null);
+      if (open) { cache.set(key, open); return open; }
+    }
     if (options.browser && !unsafe) {
       const rendered = await options.browser(url).catch(() => null);
       if (rendered) {

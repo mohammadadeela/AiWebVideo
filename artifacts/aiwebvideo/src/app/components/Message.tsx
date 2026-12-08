@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Message } from '../api';
 import { Markdown } from '../markdown';
 import { Mark } from './Logo';
@@ -12,26 +12,90 @@ function stepText(code: string, done: boolean): string {
   const [kind, ...rest] = code.split(':');
   const host = rest.join(':');
   if (kind === 'read') return t(done ? 'read' : 'reading', { host });
-  if (kind === 'unreadable') return t('unreadable', { host });
+  if (kind === 'unreadable') return host === 'maps' ? t('placeLost') : t('unreadable', { host });
+  if (kind === 'place') return done ? t('placeFound', { name: host }) : t('placeFinding');
   if (kind === 'fallback') return t('fallback');
   return code;
 }
 
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * The model sends its words in bursts. They are shown the way they were written: steadily, a few characters a
+ * frame, faster when there is more waiting, so an answer is read as it comes and never lands as one block. A message
+ * that was already finished when it was opened is shown whole at once.
+ */
+function useTyped(full: string, live: boolean): { text: string; typing: boolean } {
+  const [shown, setShown] = useState(() => (live && !calm() ? 0 : full.length));
+  const length = useRef(full.length);
+  length.current = full.length;
+  const behind = shown < full.length;
+  useEffect(() => {
+    if (!behind) return;
+    if (calm()) { setShown(length.current); return; }
+    let frame = requestAnimationFrame(function step() {
+      setShown((at) => (at >= length.current ? at : Math.min(length.current, at + Math.max(1, Math.min(14, Math.ceil((length.current - at) / 26))))));
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [behind]);
+  return { text: behind ? full.slice(0, shown) : full, typing: behind };
+}
+
+/** Seconds since this started being true, for "Thinking · 4s". */
+function useSeconds(running: boolean): number {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => clearInterval(timer);
+  }, [running]);
+  return seconds;
+}
+
+/** True when nothing new has arrived for a moment while the answer is still being made. */
+function useQuiet(live: boolean, marker: string, after = 700): boolean {
+  const [quiet, setQuiet] = useState(false);
+  useEffect(() => {
+    setQuiet(false);
+    if (!live) return;
+    const timer = setTimeout(() => setQuiet(true), after);
+    return () => clearTimeout(timer);
+  }, [live, marker, after]);
+  return quiet && live;
+}
+
+/**
+ * The model's thinking, live: while it thinks its notes are written out as they come, with the time running; when
+ * it is done they fold into "Thought for N seconds", one press away.
+ */
 function Thinking({ message }: { message: Message }) {
   useT();
-  const live = Boolean(message.thinkingLive) && message.status === 'streaming';
+  const streaming = message.status === 'streaming';
+  const live = Boolean(message.thinkingLive) && streaming;
   const [open, setOpen] = useState(false);
+  const typed = useTyped(message.thinking ?? '', streaming);
+  const running = useSeconds(live);
+  const body = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (!live || !body.current) return;
+    body.current.scrollTop = body.current.scrollHeight;
+    setLong(body.current.scrollHeight > body.current.clientHeight + 4);
+  }, [live, typed.text]);
   const hasText = Boolean(message.thinking);
   if (!live && !hasText) return null;
   const seconds = message.thinkingMs ? Math.max(1, Math.round(message.thinkingMs / 1000)) : null;
+  const showing = hasText && (live || open);
   return (
-    <div className="think">
-      <button className="think__head" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!hasText}>
+    <div className={`think ${live ? 'think--live' : ''}`}>
+      <button className="think__head" aria-expanded={showing} onClick={() => setOpen(!open)} disabled={!hasText || live}>
         <Mark size={18} thinking={live} />
-        <span className={live ? 'think__live' : ''}>{live ? t('thinking') : seconds ? t('thoughtFor', { n: seconds }) : t('thinking').replace('…', '')}</span>
-        {hasText && <IconChevron size={16} className="chev" />}
+        <span className={live ? 'think__live' : ''}>{live ? (running >= 2 ? t('thinkingFor', { n: running }) : t('thinking')) : seconds ? t('thoughtFor', { n: seconds }) : t('thinking').replace('…', '')}</span>
+        {hasText && !live && <IconChevron size={16} className="chev" />}
       </button>
-      {open && hasText && <div className="think__body" dir="auto">{message.thinking}</div>}
+      {showing && <div className={`think__body ${live && long ? 'think__body--long' : ''}`} dir="auto" ref={body}><Markdown text={live ? typed.text : message.thinking} /></div>}
     </div>
   );
 }
@@ -42,8 +106,8 @@ function Steps({ message }: { message: Message }) {
   return (
     <ul className="steps" aria-live="polite">
       {message.steps.map((step) => (
-        <li key={step.id} className={`step ${step.done ? 'step--done' : ''}`}>
-          <span className="step__dot">{step.done ? <IconCheck size={15} /> : <i />}</span>
+        <li key={step.id} className={`step ${step.done ? 'step--done' : ''} ${step.text.startsWith('unreadable:') ? 'step--warn' : ''}`}>
+          <span className="step__dot">{!step.done ? <i /> : step.text.startsWith('unreadable:') ? <b>!</b> : <IconCheck size={15} />}</span>
           <span dir="auto">{stepText(step.text, step.done)}</span>
         </li>
       ))}
@@ -103,6 +167,14 @@ export function AssistantMessage({ message, last, readOnly = false }: { message:
   const drawn = !message.text && !message.thinking && message.thinkingMs === null && message.cards.some((card) => card.type === 'media' || card.type === 'site');
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer); }, [copied]);
   const waiting = streaming && !message.text && !message.cards.length && !message.thinking && !message.steps?.length;
+  const typed = useTyped(message.text, streaming);
+  // Cards that arrive while the answer is being made come in line by line; the ones already there when the chat
+  // was opened are simply there.
+  const known = useRef<Set<string> | null>(null);
+  if (known.current === null) known.current = new Set(streaming ? [] : message.cards.map((card) => card.id));
+  const fresh = (id: string) => !known.current?.has(id);
+  // Between the thinking and the next words or card the model is still writing: say so instead of standing still.
+  const quiet = useQuiet(streaming && !waiting && !message.thinkingLive && !typed.typing, `${message.text.length}:${message.cards.length}:${message.steps?.length ?? 0}:${(message.thinking ?? '').length}`);
 
   return (
     <div className={`msg msg--assistant ${last ? 'msg--last' : ''}`} aria-busy={streaming}>
@@ -112,11 +184,16 @@ export function AssistantMessage({ message, last, readOnly = false }: { message:
       <Steps message={message} />
       {message.cards.filter((card) => card.type === 'link').map((card) => <Card key={card.id} card={card} messageId={message.id} readOnly={readOnly} />)}
       {message.text && (
-        <div className={streaming && !message.cards.length ? 'cursor-wrap' : ''} dir="auto">
-          <Markdown text={message.text} />
+        <div className={typed.typing || (streaming && !message.cards.length) ? 'cursor-wrap' : ''} dir="auto">
+          <Markdown text={typed.text} />
         </div>
       )}
-      {message.cards.filter((card) => card.type !== 'link').map((card) => <Card key={card.id} card={card} messageId={message.id} readOnly={readOnly} />)}
+      {message.cards.filter((card) => card.type !== 'link').map((card, index) => (
+        fresh(card.id)
+          ? <div key={card.id} className="reveal" style={{ animationDelay: `${Math.min(index, 4) * 0.18}s` }}><Card card={card} messageId={message.id} readOnly={readOnly} /></div>
+          : <Card key={card.id} card={card} messageId={message.id} readOnly={readOnly} />
+      ))}
+      {quiet && <div className="working" role="status"><Mark size={16} thinking /><span className="think__live">{t('working')}</span></div>}
       {message.error && (
         <div className="msg__error" role="alert">
           {t(message.error as Key)}

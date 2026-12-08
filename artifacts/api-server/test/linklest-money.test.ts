@@ -287,7 +287,7 @@ test('image prices earn at least double the 2K image cost', async () => {
 
 test('a product photo from a link uses the page pictures, fetched through the SSRF check', () => {
   const route = source('../src/routes/linklest-render.ts');
-  assert.match(route, /for \(const url of await chatLinkImages\(message\.chat_id\)\)/);
+  assert.match(route, /for \(const url of await chatLinkImages\(message\.chat_id, card\.kind === 'room' \? 1 : 2\)\)/);
   assert.match(route, /readPublicUrl\(url, 8 \* 1024 \* 1024, \/\^image\\\/\(jpeg\|png\|webp\)\//);
 });
 

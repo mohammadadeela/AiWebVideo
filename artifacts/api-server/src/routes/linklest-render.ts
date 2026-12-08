@@ -340,11 +340,14 @@ router.post('/chat/media', requireAuth, async (req, res) => {
           if (buffer && mimeType) { references.push({ data: buffer, mimeType }); before ||= photo.url; }
         }
         // No photo attached: an image about a product uses the pictures of the page read in this chat (SSRF-checked).
-        if (card.kind === 'image' && !references.length) {
-          for (const url of await chatLinkImages(message.chat_id)) {
-            const fetched = await readPublicUrl(url, 8 * 1024 * 1024, /^image\/(jpeg|png|webp)/, { kind: 'image' }).catch(() => null);
-            const mimeType = fetched ? photoMime(fetched.buffer) : null;
-            if (fetched && mimeType) references.push({ data: fetched.buffer, mimeType });
+        // A place read from a map link gives the chat its street photos: a new front is drawn over the first one.
+        if ((card.kind === 'image' || card.kind === 'room') && !references.length) {
+          for (const url of await chatLinkImages(message.chat_id, card.kind === 'room' ? 1 : 2)) {
+            const own = url.startsWith('/api/assets/');
+            if (card.kind === 'room' && !own) continue;
+            const data = own ? await readAssetBuffer(url) : (await readPublicUrl(url, 8 * 1024 * 1024, /^image\/(jpeg|png|webp)/, { kind: 'image' }).catch(() => null))?.buffer ?? null;
+            const mimeType = data ? photoMime(data) : null;
+            if (data && mimeType) { references.push({ data, mimeType }); if (own) before ||= url; }
           }
         }
         if (card.kind === 'room' && !references.length) throw new AppError('A photo of the room is needed.', 400, 'PHOTO_NEEDED');

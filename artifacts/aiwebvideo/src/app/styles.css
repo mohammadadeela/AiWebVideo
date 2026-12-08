@@ -162,6 +162,27 @@ img, video { display: block; max-width: 100%; }
 .think__head[aria-expanded='true'] svg.chev { transform: rotate(180deg); }
 .think__body { border-inline-start: 2px solid var(--line); margin: 6px 0 0 6px; padding: 2px 14px; color: var(--ink-3); font-size: 14px; white-space: pre-wrap; max-height: 320px; overflow-y: auto; }
 .think__live { background: linear-gradient(90deg, var(--ink-3) 0%, var(--ink) 50%, var(--ink-3) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.6s linear infinite; }
+.think--live .think__body { max-height: 132px; overflow: hidden; }
+.think__body--long { mask-image: linear-gradient(to bottom, transparent 0, #000 26px); -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px); }
+.think__body .md { font-size: 14px; color: var(--ink-3); }
+.think__body .md > :first-child { margin-top: 0; }
+.think__body .md > :last-child { margin-bottom: 0; }
+.think__body .md strong { color: var(--ink-2); font-weight: 600; }
+.working { display: flex; align-items: center; gap: 8px; height: 30px; margin-top: 6px; font-size: 14px; color: var(--ink-3); animation: rise .25s both; }
+.step--warn.step--done .step__dot { color: var(--ink-3); }
+.step__dot b { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 10px; line-height: 12px; text-align: center; font-weight: 700; }
+/* A card that arrives while the answer is being made comes in piece by piece, top to bottom, like it is being written. */
+.reveal { animation: rise .45s cubic-bezier(.2, .7, .2, 1) both; }
+.reveal .card__head, .reveal .card__body > *, .reveal .hooks > *, .reveal .card__foot { animation: rise .42s cubic-bezier(.2, .7, .2, 1) both; }
+.reveal .card__body > :nth-child(1), .reveal .hooks > :nth-child(1) { animation-delay: .16s; }
+.reveal .card__body > :nth-child(2), .reveal .hooks > :nth-child(2) { animation-delay: .34s; }
+.reveal .card__body > :nth-child(3), .reveal .hooks > :nth-child(3) { animation-delay: .52s; }
+.reveal .card__body > :nth-child(4), .reveal .hooks > :nth-child(4) { animation-delay: .7s; }
+.reveal .card__body > :nth-child(5), .reveal .hooks > :nth-child(5) { animation-delay: .86s; }
+.reveal .card__body > :nth-child(6), .reveal .hooks > :nth-child(6) { animation-delay: 1s; }
+.reveal .card__body > :nth-child(n+7), .reveal .hooks > :nth-child(n+7) { animation-delay: 1.12s; }
+.reveal .card__foot { animation-delay: 1.2s; }
+@media (prefers-reduced-motion: reduce) { .reveal, .reveal * { animation: none !important; } }
 .steps { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .step { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-3); }
 .step__dot { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }

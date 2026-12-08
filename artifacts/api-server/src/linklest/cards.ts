@@ -83,7 +83,8 @@ export interface VideoCard {
 export interface NoticeCard {
   id: string;
   type: 'notice';
-  kind: 'signup' | 'upgrade' | 'error';
+  /** 'photos': the page could not be read, so the person is asked for the product's own pictures (a button opens the picker). */
+  kind: 'signup' | 'upgrade' | 'error' | 'photos';
   /** Short label keys the web app translates; the server never sends long copy. */
   code: string;
   credits?: number;

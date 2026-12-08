@@ -61,6 +61,8 @@ export interface State {
   tool: ActiveTool | null;
   /** Goes up when someone who was asked to sign up in the middle of a tool has signed in: the chat box carries on. */
   toolResume: number;
+  /** Goes up when a card asks for photos: the chat box opens its picture picker. */
+  photoAsk: number;
   /** The person's own code, read for the video they are setting up (the Video tool). Gone when the tool is left. */
   code: CodeRef | null;
   online: boolean;
@@ -93,6 +95,7 @@ let state: State = {
   draftVersion: 0,
   tool: null,
   toolResume: 0,
+  photoAsk: 0,
   code: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
 };
@@ -276,6 +279,9 @@ export function openTool(id: ToolId, values: Values = {}) {
 }
 
 export function setCode(code: CodeRef | null) { setState({ code }); }
+
+/** A card asks for photos (a page that could not be read): the chat box opens its picture picker. */
+export function askForPhotos() { setState({ photoAsk: state.photoAsk + 1 }); }
 
 export function setToolValue(key: string, value: string) {
   if (!state.tool) return;

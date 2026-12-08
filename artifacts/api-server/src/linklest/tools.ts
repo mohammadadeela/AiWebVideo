@@ -1,5 +1,6 @@
 import { parseRepo } from './code-reader.js';
 import { renderedPage } from './page-browser.js';
+import { isMapLink, readPlace } from './place.js';
 import { randomUUID } from 'node:crypto';
 import { videoCreditQuote } from '../lib/credits.js';
 import { UNITS_PER_INTERNAL, getVisibleCredits } from './credits.js';
@@ -331,6 +332,38 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
       let host = url;
       try { host = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname.replace(/^www\./i, ''); } catch { /* keep raw */ }
       const stepId = randomUUID();
+      // A map link is a place, not a page: find it and fetch real photos of the street in front of it.
+      if (isMapLink(/^https?:\/\//i.test(url) ? url : `https://${url}`)) {
+        ctx.status(stepId, 'place:find', false);
+        try {
+          const place = await readPlace(/^https?:\/\//i.test(url) ? url : `https://${url}`);
+          ctx.status(stepId, `place:${place.name}`, true);
+          const first = place.photos[0];
+          const credit = first ? `${first.source}${first.credit && first.credit !== 'Google' ? `, photo by ${first.credit}` : ''}${first.dateLabel ? `, ${first.dateLabel}` : ''}` : '';
+          const card: LinkCard = {
+            id: randomUUID(), type: 'link', url: place.resolvedUrl.slice(0, 2000), host: 'maps', siteName: 'Map', price: '',
+            title: place.name,
+            description: place.photos.length ? `${place.photos.length} street photo${place.photos.length > 1 ? 's' : ''} of this place (${credit}).` : 'No street photo was found for this place.',
+            images: place.photos.map((photo) => photo.url),
+          };
+          if (place.photos.length) ctx.hasPhotos = true;
+          return {
+            card,
+            response: {
+              ok: true, kind: 'place', name: place.name,
+              coordinates: place.latitude !== null ? `${place.latitude.toFixed(5)}, ${place.longitude?.toFixed(5)}${place.exact ? '' : ' (approximate)'}` : 'not found',
+              streetPhotos: place.photos.length,
+              photoSource: credit || undefined,
+              note: place.photos.length
+                ? 'Real street photos of this place are now in this chat and shown in the card. They are the pictures to work from: a new front or facade is plan_image with kind "room" (it redraws the photo, keeping the building), a picture uses them as reference. Say in one or two short sentences what you found, mention how old the photo is when you know, and ask what they want made (for example a new shop front, a video, a post). The photo may be old or show the wrong side: offer that they attach their own photo for the best result.'
+                : 'The place was found but there is no street photo of it. Do not draw or redesign it from its name: ask the person to attach a photo of the front (the + button). Words (hooks, a script, captions, a post) can be written now.',
+            },
+          };
+        } catch {
+          ctx.status(stepId, 'unreadable:maps', true);
+          return { response: { ok: false, error: 'This map link could not be opened. Ask the person for the place name and town, or a photo of it.' } };
+        }
+      }
       ctx.status(stepId, `read:${host}`, false);
       try {
         const read = await readPage(url, { browser: renderedPage });
@@ -352,7 +385,7 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
         const reason = error instanceof PageReadError ? error.message : 'Could not read this page.';
         // A picture or a video of a real product must show that product. Without the page there is nothing to show it
         // from, so nothing is planned from memory: the person is asked for the photos instead.
-        return { response: { ok: false, error: `${reason} Tell the user in one short sentence. Do not plan, draw or film this product or place from memory or from its name: a made-up version is not theirs. Ask them to attach its photos or a screenshot (the + button); words only (hooks, a script, captions) can still be written from what they tell you.` } };
+        return { response: { ok: false, error: `${reason} Tell the user in one short sentence. Do not plan, draw or film this product or place from memory or from its name: a made-up version is not theirs. Ask them to attach its photos or a screenshot (the + button); words only (hooks, a script, captions) can still be written from what they tell you.` }, card: { id: randomUUID(), type: 'notice', kind: 'photos', code: 'need_photos' } };
       }
     }
     case 'show_hooks': {

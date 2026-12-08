@@ -25,7 +25,7 @@ import { linkVisitor, noteVisitorCards, noteVisitorMessage } from '../lib/acquis
 import { nameChat, runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
 import {
   claimGuestChats, createChat, deleteChat, finishMessage, getChat, getSharedChat, insertMessage, listChats, listMessages,
-  chatPhotos, publicMessage, replaceLastUserMessage, setChatTitle, setFeedback, shareChat, touchChat, updateChat, updateUserMessageHistory, type Owner, type MessageRow,
+  chatLinkImages, chatPhotos, publicMessage, replaceLastUserMessage, setChatTitle, setFeedback, shareChat, touchChat, updateChat, updateUserMessageHistory, type Owner, type MessageRow,
 } from '../linklest/store.js';
 import type { ChatCard } from '../linklest/cards.js';
 import { videoPrice } from '../linklest/tools.js';
@@ -418,7 +418,8 @@ router.post('/chat', tryAuth, async (req, res) => {
           pricing,
           userSaid,
           codeId: owner.userId ? body.code : undefined,
-          hasPhotos: attachments.some((file) => file.type.startsWith('image/')) || (await chatPhotos(chat.id, 1)).length > 0,
+          hasPhotos: attachments.some((file) => file.type.startsWith('image/')) || (await chatPhotos(chat.id, 1)).length > 0
+            || (await chatLinkImages(chat.id, 1)).some((url) => url.startsWith('/api/assets/')),
           chatSites: async () => (await query<{ id: string; title: string; kind: string }>('SELECT id, title, kind FROM sites WHERE chat_id = $1 ORDER BY updated_at DESC LIMIT 5', [chat.id]).catch(() => ({ rows: [] as Array<{ id: string; title: string; kind: string }> }))).rows,
           allowLinkRead: async () => {
             if (!owner.userId) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PageReadError, readPage } from '../src/linklest/page-reader.js';
+import { PageReadError, readOpenData, readPage } from '../src/linklest/page-reader.js';
 import { WALL } from '../src/linklest/page-browser.js';
 import { VOICE_MASTER } from '../src/linklest/media.js';
 
@@ -47,4 +47,34 @@ test('a "checking your browser" screen is not a page, the model never draws a pr
   assert.match(VOICE_MASTER, /loudnorm=I=-16:TP=-1\.5/);
   const media = readFileSync(new URL('../src/linklest/media.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
   assert.match(media, /'-af', VOICE_MASTER/);
+});
+
+test('a shop or a video that will not show its page is read through the door it opens for data', async () => {
+  const asked: string[] = [];
+  const doors: Record<string, unknown> = {
+    'https://shop.example/products/tree-runner.js': { title: "Men's Tree Runner", vendor: 'Shop', price: 9800, description: '<p>Light and <b>breathable</b>.</p>', featured_image: '//cdn.shop.example/a.jpg', images: ['//cdn.shop.example/a.jpg', 'https://cdn.shop.example/b.jpg'] },
+    'https://wooshop.example/wp-json/wc/store/v1/products?slug=oak-frame': [{ name: 'Oak frame', short_description: '<p>Solid oak, fitted by hand.</p>', prices: { price: '4500', currency_minor_unit: 2, currency_code: 'EUR' }, images: [{ src: 'https://wooshop.example/oak.jpg' }] }],
+    'https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123': { title: 'How we make our sneakers', author_name: 'Shop Films', thumbnail_url: 'https://i.ytimg.com/vi/abc123/hqdefault.jpg' },
+  };
+  const plain = (async (url: string) => {
+    asked.push(url);
+    if (!(url in doors)) throw Object.assign(new Error('refused'), { code: 'PRODUCT_BLOCKED' });
+    return { url, mime: 'application/json', buffer: Buffer.from(JSON.stringify(doors[url])) };
+  }) as never;
+
+  const shopify = await readOpenData('https://shop.example/products/tree-runner?variant=1', plain);
+  assert.deepEqual([shopify?.kind, shopify?.title, shopify?.price, shopify?.brand], ['product', "Men's Tree Runner", '98.00', 'Shop']);
+  assert.match(shopify?.description ?? '', /^Light and\s+breathable/, 'markup is taken out of the description');
+  assert.deepEqual(shopify?.images, ['https://cdn.shop.example/a.jpg', 'https://cdn.shop.example/b.jpg'], 'the real pictures, once each');
+  const woo = await readOpenData('https://wooshop.example/product/oak-frame/', plain);
+  assert.deepEqual([woo?.kind, woo?.title, woo?.price, woo?.images[0]], ['product', 'Oak frame', '45.00 EUR', 'https://wooshop.example/oak.jpg']);
+  const video = await readOpenData('https://www.youtube.com/watch?v=abc123', plain);
+  assert.deepEqual([video?.kind, video?.title, video?.brand, video?.images[0]], ['page', 'How we make our sneakers', 'Shop Films', 'https://i.ytimg.com/vi/abc123/hqdefault.jpg']);
+  assert.equal(await readOpenData('https://closed.example/products/x', plain), null);
+  assert.equal(await readOpenData('https://closed.example/about', plain), null, 'no door to try: nothing is asked');
+
+  // In the reader: the page is refused, the data door answers, and the browser is never needed.
+  const read = await readPage('https://shop.example/products/tree-runner', { plain, browser: async () => { throw new Error('the browser was not needed'); } });
+  assert.equal(read.title, "Men's Tree Runner");
+  assert.ok(asked.every((url) => /^https:\/\/(shop\.example|wooshop\.example|www\.youtube\.com|closed\.example)\//.test(url)), 'only the site itself is asked');
 });

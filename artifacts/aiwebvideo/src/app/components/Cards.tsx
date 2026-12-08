@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChatCard, HooksCard, LinkCard, MediaCard, NoticeCard, ScriptCard, StoryboardCard, VideoCard } from '../../../../api-server/src/linklest/cards';
 import { IconCheck, IconCopy, IconDownload, IconExternal, IconMic, IconShare } from '../icons';
 import { t, useT, type Key } from '../i18n';
-import { checkout, createMedia, createVideo, getState, openModal, send, shareChat, toast, useStore } from '../store';
+import { askForPhotos, checkout, createMedia, createVideo, getState, openModal, send, shareChat, toast, useStore } from '../store';
 import { api, type Catalog } from '../api';
 import { SendTo } from './Connect';
 import { SiteView } from './Site';
@@ -275,6 +275,20 @@ function NoticeView({ card }: { card: NoticeCard }) {
         <div className="notice__actions">
           <button className="btn btn--primary" onClick={() => openModal({ type: 'auth', reason: 'limit' })}>{t('signup')}</button>
           <button className="btn btn--ghost" onClick={() => setHidden(true)}>{t('notNow')}</button>
+        </div>
+      </div>
+    );
+  }
+  if (card.kind === 'photos') {
+    // The page could not be read: the product's own photos are one press away, and the work goes on from them.
+    return (
+      <div className="card notice">
+        <div className="notice__text">
+          <div className="notice__title">{t('photosTitle')}</div>
+          <div className="notice__body">{t('photosBody')}</div>
+        </div>
+        <div className="notice__actions">
+          <button className="btn btn--primary" onClick={() => askForPhotos()}>{t('photosAdd')}</button>
         </div>
       </div>
     );
