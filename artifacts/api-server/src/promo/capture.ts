@@ -282,6 +282,21 @@ async function capturePage(page: Page, url: string, outDir: string, index: numbe
   };
 }
 
+const TOUR_FIRST = /\/(features?|pricing|prices?|plans?|products?|shop|store|collections?|catalog|menu|services?|examples?|gallery|portfolio|work|about|how-it-works)(\/|$|\?)/i;
+
+/** What a page shows, as the set of its short texts (buttons, cards, prices), for telling two screens apart. */
+export function signatureOf(facts: { boxes: Array<{ text: string }> }): Set<string> {
+  return new Set(facts.boxes.map((box) => box.text.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)).filter((text) => text.length > 2));
+}
+
+/** True when two pages share most of what is on them: the same screen with another headline. */
+export function sameScreen(a: Set<string>, b: Set<string>): boolean {
+  if (a.size < 4 || b.size < 4) return false;
+  let shared = 0;
+  for (const text of a) if (b.has(text)) shared += 1;
+  return shared / Math.min(a.size, b.size) >= 0.7;
+}
+
 export async function captureSite(browser: Browser, startUrl: string, outDir: string, options: CaptureOptions = {}): Promise<SiteCapture> {
   const maxPages = Math.min(6, Math.max(1, options.maxPages ?? 3));
   const timeout = options.navigationTimeoutMs ?? 25_000;
@@ -308,13 +323,24 @@ export async function captureSite(browser: Browser, startUrl: string, outDir: st
     const pages: PageCapture[] = [first.capture];
     const startPath = new URL(first.capture.url).pathname;
     const seenPaths = new Set<string>([startPath]);
-    for (const link of first.facts.links) {
-      if (pages.length >= maxPages) break;
+    // A tour is only worth watching when each stop looks different. Pages that say what the site offers come first,
+    // and a page that is nearly the same screen as one already taken (an entry page of the same app, a second
+    // category grid) is left out, so a short site gives fewer, distinct scenes instead of the same one four times.
+    const kept = [signatureOf(first.facts)];
+    const links = [...first.facts.links].sort((a, b) => Number(TOUR_FIRST.test(b)) - Number(TOUR_FIRST.test(a)));
+    let tried = 0;
+    for (const link of links) {
+      if (pages.length >= maxPages || tried >= maxPages * 3) break;
       const target = new URL(link);
       if (seenPaths.has(target.pathname) || SKIP_LINK.test(target.pathname + target.search)) continue;
       seenPaths.add(target.pathname);
+      tried += 1;
       const next = await capturePage(page, link, outDir, pages.length, timeout).catch(() => null);
-      if (next) pages.push(next.capture); else warnings.push(`Skipped ${target.pathname}: it did not load or was empty.`);
+      if (!next) { warnings.push(`Skipped ${target.pathname}: it did not load or was empty.`); continue; }
+      const signature = signatureOf(next.facts);
+      if (kept.some((other) => sameScreen(signature, other))) continue;
+      kept.push(signature);
+      pages.push(next.capture);
     }
 
     if (options.mobile !== false) {

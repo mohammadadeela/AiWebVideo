@@ -101,3 +101,16 @@ test('cookie and consent banners are cleared before the site is photographed, on
   assert.match(capture, /#onetrust-banner-sdk[\s\S]*#CybotCookiebotDialog/);
   assert.ok(capture.indexOf('await clearBanners(page);') < capture.indexOf('const desktop = await shoot('), 'before the first photograph');
 });
+
+test('a tour shows different screens, and a script is sized to the length that was asked for', async () => {
+  const { sameScreen, signatureOf } = await import('../src/promo/capture.js');
+  const { WORDS_PER_SECOND } = await import('../src/promo/director.js');
+  const box = (text: string) => ({ text });
+  const home = signatureOf({ boxes: ['Paste a link. Get a video.', 'TikTok ad', 'Instagram Reel', '3D render', 'Room redesign', 'Log in', 'Sign up free'].map(box) });
+  const entry = signatureOf({ boxes: ['Turn any URL into a video', 'TikTok ad', 'Instagram Reel', '3D render', 'Room redesign', 'Log in', 'Sign up free'].map(box) });
+  const pricing = signatureOf({ boxes: ['Simple plans', 'Plus', 'Pro', 'Max', 'Get Pro', 'Log in', 'Sign up free'].map(box) });
+  assert.equal(sameScreen(home, entry), true, 'the same screen with another headline');
+  assert.equal(sameScreen(home, pricing), false);
+  assert.equal(sameScreen(signatureOf({ boxes: [box('Hi')] }), home), false, 'too little to judge');
+  assert.ok(WORDS_PER_SECOND >= 2.8 && WORDS_PER_SECOND <= 3.3, 'measured against the real narrator');
+});

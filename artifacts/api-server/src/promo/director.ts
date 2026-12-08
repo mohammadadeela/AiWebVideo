@@ -9,7 +9,9 @@ import type { Box, CameraKey, Caption, CursorKey, Layer, PageCapture, Plan, Plan
  */
 
 const DESKTOP_CSS_WIDTH = 1440;
-const VISIBLE_CSS_HEIGHT = 770; // what the 16:9 window shows of a 1440-wide page at zoom 1
+const VISIBLE_CSS_HEIGHT = 716; // what the 16:9 window shows of a 1440-wide page at zoom 1 (scene-page.ts: 1680 x 880)
+/** How fast the narrator speaks, for sizing a script to the length that was asked for. */
+export const WORDS_PER_SECOND = 3;
 const RING_KINDS = new Set(['cta', 'price', 'card', 'heading', 'form', 'image']);
 
 const words = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().split(' ').slice(0, max).join(' ');
@@ -66,8 +68,9 @@ export interface WriteOptions {
 export function planPrompt(site: SiteCapture, options: WriteOptions = {}): string {
   const seconds = Math.min(90, Math.max(8, options.seconds ?? 45));
   const short = seconds <= 15;
-  // About 2.3 spoken words a second; the opening and closing take a few seconds with almost no words.
-  const perScene = Math.max(7, Math.round(((seconds - (short ? 5 : 8)) * 2.3) / site.pages.length));
+  // About 3 spoken words a second with this narrator (measured live on 8 Dec 2026: a script written for 60 s at 2.3
+  // words a second came out at 44 s). The opening and closing take a few seconds with almost no words.
+  const perScene = Math.max(7, Math.round(((seconds - (short ? 5 : 8)) * WORDS_PER_SECOND) / site.pages.length));
   const language = options.language && options.language.toLowerCase() !== 'en' ? options.language : '';
   const pages = site.pages.map((page, index) => {
     const boxes = page.boxes

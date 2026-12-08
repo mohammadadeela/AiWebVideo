@@ -166,7 +166,7 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   /* ---------- tour: a browser window, real screenshots, a camera that never stops ---------- */
   function buildTour() {
     addTag();
-    var R = V ? { x: 50, y: 430, w: 980, h: 960 } : { x: 210, y: 92, w: 1500, h: 826 };
+    var R = V ? { x: 50, y: 430, w: 980, h: 960 } : { x: 120, y: 84, w: 1680, h: 880 };
     var viewW = R.w, viewH = R.h - 44, zoomBoost = V ? 1.25 : 1;
     if (V && sc.title) {
       var title = el("div", "title"); place(title, 50, 172); title.style.width = (W - 100) + "px"; title.style.fontSize = "100px";
