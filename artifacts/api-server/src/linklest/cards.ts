@@ -109,7 +109,8 @@ export interface MediaCard {
   /** Fixed price in visible credits, shown on the Create button. */
   credits: number;
   state: MediaState;
-  outputs: Array<{ type: 'image' | 'audio'; url: string }>;
+  /** `before`: for a room redesign, the person's own photo, so the card can show the change. */
+  outputs: Array<{ type: 'image' | 'audio'; url: string; before?: string }>;
   error?: string;
 }
 

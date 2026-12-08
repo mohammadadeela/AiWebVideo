@@ -404,6 +404,15 @@ test('tools: starter cards, categories and "Try it" set the chat box with their 
   await page.locator('.send--tool').click();
   await page.waitForURL(/\/c\/66666666-/);
   assert.deepEqual([lastServer.lastStart.tool, lastServer.lastStart.style, lastServer.lastStart.attachments.length], ['room', 'Japandi', 1]);
+  // A redesign shows the room before and after under one handle, by pointer or by keyboard.
+  await page.waitForSelector('.compare');
+  assert.deepEqual(await page.locator('.compare__tag').allInnerTexts(), ['Before', 'After']);
+  await page.locator('.compare__handle').focus();
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('.compare__handle').getAttribute('aria-valuenow'), '45');
+  const box = await page.locator('.compare').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+  assert.ok(Number(await page.locator('.compare__handle').getAttribute('aria-valuenow')) >= 75, 'a press moves the handle there');
 
   // Inside a chat: Tools in the box lists everything; what is made lands in the same chat.
   await page.locator('.chat-item:has-text("Sneaker TikTok ad")').click();

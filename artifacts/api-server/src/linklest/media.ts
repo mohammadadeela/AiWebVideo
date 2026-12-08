@@ -17,6 +17,13 @@ import type { MediaCard } from './cards.js';
  */
 const execFileAsync = promisify(execFile);
 
+/**
+ * A voiceover leaves at broadcast level, not at whatever the model gave (measured live: peaks at -0.3 dB, no
+ * headroom): rumble cut, loudness evened to -16 LUFS with peaks under -1.5 dB, so it sits right under any video and
+ * sounds the same from one take to the next. Done by ffmpeg: no AI, no cost.
+ */
+export const VOICE_MASTER = 'highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:d=0.02';
+
 export interface Reference { data: Buffer; mimeType: 'image/jpeg' | 'image/png' | 'image/webp' }
 export interface MadeMedia { outputs: MediaCard['outputs']; model: string; costUsd: number }
 
@@ -100,7 +107,7 @@ export async function makeVoice(chatId: string, card: MediaCard): Promise<MadeMe
     const bytes = Buffer.from(audio.data, 'base64');
     await fs.writeFile(raw, bytes);
     const isWav = bytes.subarray(0, 4).toString('ascii') === 'RIFF';
-    await execFileAsync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...(isWav ? [] : ['-f', 's16le', '-ar', '24000', '-ac', '1']), '-i', raw, '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out], { timeout: 60_000 });
+    await execFileAsync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...(isWav ? [] : ['-f', 's16le', '-ar', '24000', '-ac', '1']), '-i', raw, '-af', VOICE_MASTER, '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { timeout: 60_000 });
     const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', out]);
     const seconds = Number(stdout.trim()) || 0;
     if (!(seconds > 0)) throw new Error('The voiceover has no sound.');

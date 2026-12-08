@@ -32,12 +32,18 @@ export type StartPlan =
 const clean = (value: string, max: number) => value.replace(/\s+/g, ' ').trim().slice(0, max);
 const sentence = (value: string) => (/[.!?…]$/.test(value) ? value : `${value}.`);
 
-/** The first words of a brief as a name: "A booking app for my barber shop in Jerusalem" → "A booking app for my barber shop". */
+/** The first words of a brief as a name: "A booking app for my barber shop in Jerusalem" → "Booking app for my barber shop". */
 export function titleFrom(text: string, fallback: string): string {
-  const words = clean(text, 200).split(' ').filter(Boolean);
-  if (!words.length) return fallback;
-  const short = words.slice(0, 7).join(' ').replace(/[,.;:!?]+$/, '');
-  return short.length > 60 ? `${short.slice(0, 57).trimEnd()}…` : short;
+  // The first clause, without a leading "a" or "the", and never ending on a word that needs another after it.
+  const clause = clean(text, 200).split(/[:.;!?\n]| - /)[0] ?? '';
+  const words = clause.split(' ').filter(Boolean);
+  if (/^(a|an|the)$/i.test(words[0] ?? '') && words.length > 2) words.shift();
+  const kept = words.slice(0, 6);
+  while (kept.length > 2 && /^(a|an|the|as|of|with|and|or|in|on|at|for|to|from|by|that|is|are|my|our|your)$/i.test(kept[kept.length - 1].replace(/[,]+$/, ''))) kept.pop();
+  if (!kept.length) return fallback;
+  const short = kept.join(' ').replace(/[,.;:!?]+$/, '');
+  const named = short.charAt(0).toUpperCase() + short.slice(1);
+  return named.length > 60 ? `${named.slice(0, 57).trimEnd()}…` : named;
 }
 
 export function planStart(input: StartInput, pricing: LinklestPricing): StartPlan {

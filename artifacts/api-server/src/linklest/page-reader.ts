@@ -107,8 +107,14 @@ export class PageReadError extends Error {
   }
 }
 
-/** Read a public page (cached for a few hours). Throws PageReadError with a short, human reason. */
-export async function readPage(rawUrl: string): Promise<PageRead> {
+/** A second way to get a page, for sites that turn a plain request away: a real browser (linklest/page-browser.ts). */
+export type BrowserRead = (url: string) => Promise<{ html: string; url: string; images: string[] } | null>;
+
+/**
+ * Read a public page (cached for a few hours). Throws PageReadError with a short, human reason.
+ * With `browser`, a page that blocks or fails the plain read is opened once in a real browser before giving up.
+ */
+export async function readPage(rawUrl: string, options: { browser?: BrowserRead; plain?: typeof readPublicUrl } = {}): Promise<PageRead> {
   let url = rawUrl.trim();
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
   let key: string;
@@ -116,7 +122,7 @@ export async function readPage(rawUrl: string): Promise<PageRead> {
   const hit = cache.get(key);
   if (hit) return hit;
   try {
-    const fetched = await readPublicUrl(url, 3 * 1024 * 1024, /^text\/html|^application\/xhtml\+xml/, { kind: 'document', stopAtImage: true });
+    const fetched = await (options.plain ?? readPublicUrl)(url, 3 * 1024 * 1024, /^text\/html|^application\/xhtml\+xml/, { kind: 'document', stopAtImage: true });
     if (fetched.mime.startsWith('image/')) {
       const host = new URL(fetched.url).hostname.replace(/^www\./i, '');
       const read: PageRead = { url: fetched.url, host, title: 'Image', siteName: '', description: '', price: '', brand: '', language: '', images: [fetched.url], text: '', kind: 'page' };
@@ -128,6 +134,20 @@ export async function readPage(rawUrl: string): Promise<PageRead> {
     return read;
   } catch (error) {
     const code = (error as { code?: string }).code ?? '';
+    const unsafe = /SSRF|private|public web address|not allowed/i.test((error as Error).message);
+    if (options.browser && !unsafe) {
+      const rendered = await options.browser(url).catch(() => null);
+      if (rendered) {
+        const read = parsePage(rendered.html, rendered.url);
+        // The page's own data names its pictures first; what the browser saw on screen fills in when it names none.
+        const images = [...new Set([...read.images, ...rendered.images])].slice(0, 8);
+        if (read.title || read.text.length > 80) {
+          const full: PageRead = { ...read, images };
+          cache.set(key, full);
+          return full;
+        }
+      }
+    }
     if (code === 'PRODUCT_BLOCKED') throw new PageReadError('This site blocks automatic reading.', 'BLOCKED');
     if (code === 'PRODUCT_TIMEOUT') throw new PageReadError('The site took too long to answer.', 'TIMEOUT');
     if (/SSRF|private|public web address|not allowed/i.test((error as Error).message)) throw new PageReadError('That address cannot be opened.', 'INVALID');

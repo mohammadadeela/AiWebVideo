@@ -332,11 +332,12 @@ router.post('/chat/media', requireAuth, async (req, res) => {
 
     try {
       const references: Reference[] = [];
+      let before = '';
       if (card.kind !== 'voice') {
         for (const photo of await chatPhotos(message.chat_id, card.kind === 'room' ? 1 : 3)) {
           const buffer = await readAssetBuffer(photo.url);
           const mimeType = buffer ? photoMime(buffer) : null;
-          if (buffer && mimeType) references.push({ data: buffer, mimeType });
+          if (buffer && mimeType) { references.push({ data: buffer, mimeType }); before ||= photo.url; }
         }
         // No photo attached: an image about a product uses the pictures of the page read in this chat (SSRF-checked).
         if (card.kind === 'image' && !references.length) {
@@ -349,7 +350,9 @@ router.post('/chat/media', requireAuth, async (req, res) => {
         if (card.kind === 'room' && !references.length) throw new AppError('A photo of the room is needed.', 400, 'PHOTO_NEEDED');
       }
       const made = card.kind === 'voice' ? await makeVoice(message.chat_id, card) : await makeImage(message.chat_id, card, references);
-      const ready: MediaCard = { ...card, state: 'ready', outputs: made.outputs };
+      // A room redesign keeps the person's own photo beside the result, so the card can show the change itself.
+      const outputs = card.kind === 'room' && before ? made.outputs.map((item) => ({ ...item, before })) : made.outputs;
+      const ready: MediaCard = { ...card, state: 'ready', outputs };
       await updateCard(message.id, card.id, ready);
       const output = made.outputs[0]?.url;
       if (output) notifyAutomations(userId, { event: card.kind === 'voice' ? 'voice.ready' : 'image.ready', title: card.title, url: `${publicSiteUrl()}${signPrivateAssetUrl(output, 7 * 24 * 3600)}`, chatUrl: `${publicSiteUrl()}/c/${message.chat_id}` });

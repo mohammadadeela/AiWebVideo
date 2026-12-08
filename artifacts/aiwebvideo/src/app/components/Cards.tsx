@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChatCard, HooksCard, LinkCard, MediaCard, NoticeCard, ScriptCard, StoryboardCard, VideoCard } from '../../../../api-server/src/linklest/cards';
 import { IconCheck, IconCopy, IconDownload, IconExternal, IconMic, IconShare } from '../icons';
 import { t, useT, type Key } from '../i18n';
@@ -144,6 +144,46 @@ function StoryboardView({ card, messageId, readOnly }: { card: StoryboardCard; m
   );
 }
 
+/**
+ * A picture in the chat is shown from a lighter copy (the server keeps one at 960 px for every stored picture), so a
+ * 3 MB original does not hold the chat up. Opening or downloading it still gives the full-size original.
+ */
+function light(url: string): string {
+  return url.startsWith('/api/assets/') ? `${url}${url.includes('?') ? '&' : '?'}w=960` : url;
+}
+
+function Picture({ url, alt }: { url: string; alt: string }) {
+  const [src, setSrc] = useState(light(url));
+  return <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => { if (src !== url) setSrc(url); }} />;
+}
+
+/** A room before and after, under one handle: drag it (or use the arrow keys) to wipe between the two. */
+function Compare({ before, after, alt }: { before: string; after: string; alt: string }) {
+  const [at, setAt] = useState(50);
+  const box = useRef<HTMLDivElement>(null);
+  const move = (clientX: number) => {
+    const rect = box.current?.getBoundingClientRect();
+    if (rect && rect.width > 0) setAt(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)));
+  };
+  return (
+    <div
+      className="compare" ref={box} dir="ltr"
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); move(e.clientX); }}
+      onPointerMove={(e) => { if (e.buttons || e.pointerType === 'touch') move(e.clientX); }}
+    >
+      <Picture url={after} alt={alt} />
+      <div className="compare__before" style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}><Picture url={before} alt="" /></div>
+      <span className="compare__tag compare__tag--before">{t('before')}</span>
+      <span className="compare__tag compare__tag--after">{t('after')}</span>
+      <div
+        className="compare__handle" style={{ left: `${at}%` }} role="slider" tabIndex={0}
+        aria-label={t('compare')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(at)}
+        onKeyDown={(e) => { if (e.key === 'ArrowLeft') setAt((v) => Math.max(0, v - 5)); if (e.key === 'ArrowRight') setAt((v) => Math.min(100, v + 5)); }}
+      ><span /></div>
+    </div>
+  );
+}
+
 function MediaView({ card, messageId, readOnly }: { card: MediaCard; messageId: string; readOnly: boolean }) {
   useT();
   const me = useStore((s) => s.me);
@@ -159,7 +199,9 @@ function MediaView({ card, messageId, readOnly }: { card: MediaCard; messageId: 
       </div>
       <div className="card__body">
         {card.state === 'ready' && card.outputs.map((output) => output.type === 'image'
-          ? <a key={output.url} href={output.url} target="_blank" rel="noreferrer" className={`media__image media__image--${card.format.replace(':', 'x')}`}><img src={output.url} alt={card.title} /></a>
+          ? (output.before
+            ? <div key={output.url} className={`media__image media__image--${card.format.replace(':', 'x')}`}><Compare before={output.before} after={output.url} alt={card.title} /></div>
+            : <a key={output.url} href={output.url} target="_blank" rel="noreferrer" className={`media__image media__image--${card.format.replace(':', 'x')}`}><Picture url={output.url} alt={card.title} /></a>)
           : <audio key={output.url} className="media__audio" src={output.url} controls preload="metadata" />)}
         {card.state !== 'ready' && (editing
           ? <textarea className="media__prompt" dir="auto" value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label={t('edit')} rows={card.kind === 'voice' ? 5 : 3} />

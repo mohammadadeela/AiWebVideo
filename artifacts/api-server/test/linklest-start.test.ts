@@ -27,7 +27,7 @@ test('a page tool draws the same card the AI would have planned, at the server p
   assert.ok(site.ok);
   assert.equal(site.card.type, 'site');
   assert.deepEqual([site.card.type === 'site' && site.card.kind, site.card.credits, site.card.state], ['app', DEFAULT_PRICING.siteBuild, 'draft']);
-  assert.equal(site.card.title, 'A booking app for my barber shop');
+  assert.equal(site.card.title, 'Booking app for my barber shop');
   assert.match(site.text, /^Build an app: A booking app/);
 });
 
@@ -48,7 +48,11 @@ test('a room and a drawing need their photo; everything needs its words', () => 
 
 test('names come from the first words; long text is bounded', () => {
   assert.equal(titleFrom('', 'Website'), 'Website');
-  assert.equal(titleFrom('A portfolio, with 3D.', 'Website'), 'A portfolio, with 3D');
+  assert.equal(titleFrom('A portfolio, with 3D.', 'Website'), 'Portfolio, with 3D');
+  // A name is the first clause, without a leading article, and never stops on a word that needs another after it.
+  assert.equal(titleFrom('A real, slightly dated living room as a phone photo: beige walls, an old sofa', 'Image'), 'Real, slightly dated living room');
+  assert.equal(titleFrom('Meet the Lucerne runner. Light on your feet.', 'Voiceover'), 'Meet the Lucerne runner');
+  assert.equal(titleFrom('متجر أحذية نسائية في القدس مع سلة ودفع', 'Website'), 'متجر أحذية نسائية في القدس مع');
   const long = planStart({ ...base, tool: 'image', prompt: 'x '.repeat(4000) }, DEFAULT_PRICING);
   assert.ok(long.ok && long.card.type === 'media' && long.card.prompt.length <= 700);
 });

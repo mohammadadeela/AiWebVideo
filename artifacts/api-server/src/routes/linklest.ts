@@ -22,7 +22,7 @@ import { PLAN_IDS, PRODUCTS, currentPlanOf } from './paypal.js';
 import { getPricing, messagePrice, turnBudgetUsd, type ChatMode, SITE_VIDEO_SECONDS, siteVideoPrice } from '../linklest/pricing.js';
 import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday } from '../linklest/guest.js';
 import { linkVisitor, noteVisitorCards, noteVisitorMessage } from '../lib/acquisition.js';
-import { runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
+import { nameChat, runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
 import {
   claimGuestChats, createChat, deleteChat, finishMessage, getChat, getSharedChat, insertMessage, listChats, listMessages,
   chatPhotos, publicMessage, replaceLastUserMessage, setChatTitle, setFeedback, shareChat, touchChat, updateChat, updateUserMessageHistory, type Owner, type MessageRow,
@@ -570,7 +570,8 @@ router.post('/chat/start', requireAuth, async (req, res) => {
     // In the open chat when there is one (and it is theirs), otherwise a new chat.
     const open = body.chatId ? await getChat(owner, body.chatId) : null;
     if (body.chatId && !open) throw new AppError('That chat was not found.', 404, 'NOT_FOUND');
-    let chat = open ?? await createChat(owner, (plan.card.title || plan.text).slice(0, 60));
+    // A new chat gets a real name ("Lucerne runner voiceover", not "Voiceover"): one tiny call, with the plain name as the fallback.
+    let chat = open ?? await createChat(owner, ((await nameChat(plan.text)) || plan.card.title || plan.text).slice(0, 60));
     if (!open && body.projectId && (await ownedProject(userId, body.projectId))) {
       await query('UPDATE chats SET project_id = $2 WHERE id = $1 AND user_id = $3', [chat.id, body.projectId, userId]);
       chat = { ...chat, project_id: body.projectId };

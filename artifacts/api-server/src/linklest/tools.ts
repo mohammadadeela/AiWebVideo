@@ -1,4 +1,5 @@
 import { parseRepo } from './code-reader.js';
+import { renderedPage } from './page-browser.js';
 import { randomUUID } from 'node:crypto';
 import { videoCreditQuote } from '../lib/credits.js';
 import { UNITS_PER_INTERNAL, getVisibleCredits } from './credits.js';
@@ -329,7 +330,7 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
       const stepId = randomUUID();
       ctx.status(stepId, `read:${host}`, false);
       try {
-        const read = await readPage(url);
+        const read = await readPage(url, { browser: renderedPage });
         ctx.status(stepId, `read:${read.host}`, true);
         const card: LinkCard = {
           id: randomUUID(),
@@ -346,7 +347,9 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
       } catch (error) {
         ctx.status(stepId, `unreadable:${host}`, true);
         const reason = error instanceof PageReadError ? error.message : 'Could not read this page.';
-        return { response: { ok: false, error: `${reason} Tell the user in one short sentence and ask for a screenshot or photos, or offer to work from a description.` } };
+        // A picture or a video of a real product must show that product. Without the page there is nothing to show it
+        // from, so nothing is planned from memory: the person is asked for the photos instead.
+        return { response: { ok: false, error: `${reason} Tell the user in one short sentence. Do not plan, draw or film this product or place from memory or from its name: a made-up version is not theirs. Ask them to attach its photos or a screenshot (the + button); words only (hooks, a script, captions) can still be written from what they tell you.` } };
       }
     }
     case 'show_hooks': {

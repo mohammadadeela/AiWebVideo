@@ -44,7 +44,7 @@ interface PageFacts {
   textLength: number;
 }
 
-async function guardRoutes(context: BrowserContext, guard: CaptureOptions['guard']) {
+export async function guardRoutes(context: BrowserContext, guard: CaptureOptions['guard']) {
   if (!guard) return;
   const verdicts = new Map<string, Promise<boolean>>();
   await context.route('**/*', async (route) => {
