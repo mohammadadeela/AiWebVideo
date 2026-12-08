@@ -146,7 +146,11 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   const scenes = timeScenes(project, voiced ? voices : {}, short);
   const seconds = scenes.reduce((sum, scene) => sum + scene.duration, 0);
   const worldOf = (id: string) => project.worlds.find((world) => world.id === id) ?? project.worlds[0];
-  const brand = { name: site.brand.name, host: site.brand.host, logoBackground: site.brand.logoBackground };
+  const brand = {
+    name: site.brand.name, host: site.brand.host, logoBackground: site.brand.logoBackground,
+    // Every scene carries the logo small in a corner; the opening and the closing show it large.
+    logo: site.brand.logo ? { img: site.brand.logo.file, w: site.brand.logo.width, h: site.brand.logo.height } : undefined,
+  };
 
   const jobs: Array<{ ratio: Ratio; scene: TimedScene; html: string; mp4: string }> = [];
   for (const ratio of ratios) {

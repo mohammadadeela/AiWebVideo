@@ -16,7 +16,7 @@ const FFPROBE = process.env.FFPROBE_PATH ?? 'ffprobe';
 export interface SceneDocument {
   scene: TimedScene;
   world: World;
-  brand: Pick<Brand, 'name' | 'host' | 'logoBackground'>;
+  brand: Pick<Brand, 'name' | 'host' | 'logoBackground'> & { logo?: { img: string; w: number; h: number } };
   ratio: Ratio;
   subtitles: boolean;
   /** The base color of the next scene, so the intro can wash into it. */

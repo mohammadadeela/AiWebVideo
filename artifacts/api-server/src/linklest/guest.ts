@@ -75,6 +75,24 @@ export async function countUsage(keys: string[], kind: 'messages' | 'link_reads'
   }
 }
 
+/**
+ * A visitor's first messages of the day run on the main chat model (the first impression is the product); the rest
+ * of the day's allowance runs on the lite model, which costs a fraction and is already the main model's backup.
+ */
+export const GUEST_FULL_MESSAGES = 4;
+
+let spend: { at: number; usd: number } | null = null;
+
+/** What all visitors together have cost in AI today, in US dollars (read at most once a minute). */
+export async function guestSpendToday(): Promise<number> {
+  if (spend && Date.now() - spend.at < 60_000) return spend.usd;
+  const { rows } = await query<{ usd: string }>(
+    'SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM ai_usage WHERE user_id IS NULL AND guest_id IS NOT NULL AND created_at >= CURRENT_DATE',
+  ).catch(() => ({ rows: [{ usd: '0' }] }));
+  spend = { at: Date.now(), usd: Number(rows[0]?.usd ?? 0) };
+  return spend.usd;
+}
+
 /** Signed-in accounts reuse the same counter table for the daily free messages. */
 export function accountKey(userId: string): string {
   return `u:${userId}`;

@@ -268,6 +268,31 @@ function CreditsBar() {
   );
 }
 
+/**
+ * For a visitor: how many free messages are left today, shown only when few are left, with the way to keep going.
+ * Nothing is lost by signing up: the visitor's chats move to the new account (server: claimGuestChats).
+ */
+function GuestBar() {
+  useT();
+  const me = useStore((s) => s.me);
+  const talking = useStore((s) => s.messages.length > 0);
+  if (!me || me.user || !me.guest) return null;
+  const left = me.guest.messagesLeft;
+  if (left > 3 || (left > 0 && !talking)) return null;
+  return (
+    <div className={`creditsbar ${left === 0 ? 'creditsbar--out' : ''}`} role="status" data-guest-left={left}>
+      <span className="creditsbar__text">
+        {left === 0 ? t('guestOut') : left === 1 ? t('guestLeftOne') : t('guestLeft', { n: left })}
+        <span className="creditsbar__more"> {t('guestKeep')}</span>
+      </span>
+      <span className="creditsbar__actions">
+        <button className="creditsbar__btn creditsbar__btn--main" onClick={() => openModal({ type: 'auth', reason: left === 0 ? 'limit' : 'signup' })}>{t('signup')}</button>
+        <button className="creditsbar__btn" onClick={() => openModal({ type: 'auth', reason: 'login' })}>{t('login')}</button>
+      </span>
+    </div>
+  );
+}
+
 export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   useT();
   const streaming = useStore((s) => s.streaming);
@@ -380,6 +405,9 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
       return;
     }
     if (!text.trim() && !files.length) return;
+    // A visitor with no free messages left today is asked to sign up before anything is sent: what they typed
+    // stays in the box, and their chat is waiting for them after they are in.
+    if (me && !me.user && me.guest && me.guest.messagesLeft <= 0) { openModal({ type: 'auth', reason: 'limit' }); return; }
     recognition.current?.stop();
     void send(text, files);
     setText('');
@@ -465,6 +493,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   return (
     <div className="composer-wrap">
       <CreditsBar />
+      <GuestBar />
       <div className={`composer ${drag ? 'composer--drag' : ''} ${tool ? 'composer--tool' : ''}`} data-tool={tool?.id}
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}

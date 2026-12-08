@@ -269,8 +269,8 @@ function NoticeView({ card }: { card: NoticeCard }) {
     return (
       <div className="card notice">
         <div className="notice__text">
-          <div className="notice__title">{t('signupTitle')}</div>
-          {starter > 0 && <div className="notice__body">{t('signupBody', { n: starter })}</div>}
+          <div className="notice__title">{card.code === 'guest_messages' ? t('signupLimitTitle') : t('signupTitle')}</div>
+          <div className="notice__body">{t('signupKept')}{starter > 0 ? ` ${t('signupBody', { n: starter })}` : ''}</div>
         </div>
         <div className="notice__actions">
           <button className="btn btn--primary" onClick={() => openModal({ type: 'auth', reason: 'limit' })}>{t('signup')}</button>

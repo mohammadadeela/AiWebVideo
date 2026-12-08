@@ -227,7 +227,23 @@ export const SCENE_PAGE = String.raw`<!doctype html>
     softGlows(world.glows);
   }
 
+  /* ---------- the site's logo, small and sharp in the corner of every scene between the opening and the closing ---------- */
+  function addMark() {
+    var logo = S.brand.logo;
+    if (!logo) return;
+    var h = V ? 50 : 40, w = Math.min(V ? 250 : 210, logo.w * (h / logo.h));
+    h = w * (logo.h / logo.w);
+    var padX = 14, padY = 9, plate = el("div", "plate");
+    plate.style.borderRadius = "12px"; plate.style.width = (w + padX * 2) + "px"; plate.style.height = (h + padY * 2) + "px";
+    place(plate, W - (V ? 50 : 64) - w - padX * 2, V ? 78 : 20);
+    plate.style.background = S.brand.logoBackground || "#ffffff";
+    plate.style.boxShadow = "0 10px 30px -12px rgba(0,0,0,.45), 0 0 0 1px " + rgba(world.ink, 0.12);
+    var img = el("img", "", plate); img.src = logo.img; img.style.width = w + "px"; img.style.height = h + "px";
+    hook(function (t) { var p = ramp(t, 0.35, 0.6); plate.style.opacity = p; plate.style.transform = "translate3d(0," + ((1 - p) * -10).toFixed(2) + "px,0)"; });
+  }
+
   function addTag() {
+    addMark();
     if (!sc.tag) return;
     var tag = el("div", "tag");
     el("b", "", tag, sc.tag[0]); el("i", "", tag); el("span", "", tag, sc.tag[1]);
@@ -397,6 +413,8 @@ export const SCENE_PAGE = String.raw`<!doctype html>
 
   function buildOutro() {
     var mid = H * (V ? 0.42 : 0.44), plate = logoPlate(V ? 560 : 600, V ? 150 : 140, mid - (V ? 120 : 100), 0.1), y = mid + 10;
+    // The line under the logo starts clear of the plate, however tall the logo is.
+    if (plate) y = Math.max(y, mid - (V ? 120 : 100) + plate.h / 2 + 8);
     if (!plate) {
       var name = el("div", "center name"); name.style.top = (mid - 150) + "px"; fit(name, W - (V ? 120 : 400), V ? 110 : 128, 56);
       rise(split(name, sc.title || S.brand.name, false), 0.15, 0.05, 50);

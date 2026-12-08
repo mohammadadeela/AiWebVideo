@@ -202,22 +202,32 @@ function brandName(facts: PageFacts, host: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-async function captureLogo(page: Page, file: string, scale: number): Promise<{ shot: Shot; background: string } | null> {
-  const handle = await page.evaluateHandle(() => {
-    const candidates = Array.from(document.querySelectorAll('header [class*="logo" i], header [id*="logo" i], [class*="logo" i], header a[href="/"], header a[href="./"], header img, header svg, nav img'));
+/** The site's logo as it stands at the top of the page: the element a visitor would call "the logo". */
+function findLogo(page: Page) {
+  return page.evaluateHandle(() => {
+    const candidates = Array.from(document.querySelectorAll('header [class*="logo" i], header [id*="logo" i], [class*="logo" i], [class*="brand" i], a[href="/"], a[href="./"], header img, header svg, nav img, aside img'));
     let best: Element | null = null;
     let bestScore = 0;
     for (const el of candidates) {
       const rect = el.getBoundingClientRect();
       if (rect.top + scrollY > 240 || rect.width < 24 || rect.width > 460 || rect.height < 14 || rect.height > 170) continue;
       const style = getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.2) continue;
+      // A logo is a picture or a short name, never a row of menu entries.
+      const picture = el.matches('img, svg') || Boolean(el.querySelector('img, svg'));
+      const words = ((el as HTMLElement).innerText ?? '').trim();
+      if (!picture && (words.length < 2 || words.length > 28)) continue;
+      if (words.length > 40) continue;
       const named = /logo|brand/i.test(`${el.getAttribute('class') ?? ''} ${el.id}`) ? 3 : 1;
-      const score = named * Math.min(rect.width * rect.height, 40000);
+      const score = named * (picture ? 2 : 1) * Math.min(rect.width * rect.height, 40000);
       if (score > bestScore) { best = el; bestScore = score; }
     }
     return best;
   });
+}
+
+async function captureLogo(page: Page, file: string, scale: number): Promise<{ shot: Shot; background: string; cssWidth: number } | null> {
+  const handle = await findLogo(page);
   const element = handle.asElement();
   if (!element) { await handle.dispose(); return null; }
   try {
@@ -237,8 +247,80 @@ async function captureLogo(page: Page, file: string, scale: number): Promise<{ s
     return {
       shot: { file: path.basename(file), width: Math.round(box.width * scale), height: Math.round(box.height * scale), scale },
       background: rgb ? toHex(rgb) : '#ffffff',
+      cssWidth: box.width,
     };
   } catch { return null; } finally { await handle.dispose(); }
+}
+
+/** How many picture points wide the logo is taken: enough to fill the opening of a 1080p film without stretching. */
+const LOGO_PIXELS = 1200;
+
+/** How dense a screen the logo is taken on: enough for LOGO_PIXELS across, within what a browser draws well. */
+export function logoDensity(cssWidth: number): number {
+  return Math.max(2, Math.min(8, Math.ceil(LOGO_PIXELS / Math.max(24, cssWidth))));
+}
+
+/**
+ * The same logo, taken again razor sharp, at no cost: the page is opened once more in a browser whose screen is
+ * several times denser, so the browser itself redraws the logo (letters, vector shapes, and the largest picture
+ * the site offers for dense screens) at that size. A 120-point logo comes back 1,200 points wide instead of 180,
+ * so it is never stretched in the film. If anything goes wrong the first, smaller capture is kept.
+ */
+async function sharpLogo(browser: Browser, url: string, file: string, cssWidth: number, options: CaptureOptions, timeout: number): Promise<Shot | null> {
+  const density = logoDensity(cssWidth);
+  const context = await browser.newContext({ viewport: { width: DESKTOP.width, height: DESKTOP.height }, deviceScaleFactor: density, reducedMotion: 'reduce' });
+  try {
+    await guardRoutes(context, options.guard);
+    const page = await context.newPage();
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout }).catch(() => null);
+    if (!response || response.status() >= 400) return null;
+    await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined)).catch(() => undefined);
+    await clearBanners(page);
+    const handle = await findLogo(page);
+    const element = handle.asElement();
+    if (!element) { await handle.dispose(); return null; }
+    try {
+      const box = await element.boundingBox();
+      if (!box || box.width < 24) return null;
+      await element.screenshot({ path: file, type: 'png', animations: 'disabled' });
+      return { file: path.basename(file), width: Math.round(box.width * density), height: Math.round(box.height * density), scale: density };
+    } finally { await handle.dispose(); }
+  } catch { return null; } finally { await context.close().catch(() => undefined); }
+}
+
+/**
+ * When the page shows no logo at its top, the site's own icon stands in: the vector icon first, then the largest
+ * one it offers for phone home screens. It is drawn by the browser at 1,024 points, so a vector stays sharp.
+ */
+async function brandIcon(browser: Browser, page: Page, file: string, options: CaptureOptions): Promise<Shot | null> {
+  const href = await page.evaluate(() => {
+    const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel="apple-touch-icon"], link[rel="apple-touch-icon-precomposed"], link[rel="mask-icon"]'));
+    const scored = links.map((link) => {
+      const size = Math.max(0, ...(link.getAttribute('sizes') ?? '').split(/\s+/).map((part) => parseInt(part, 10) || 0));
+      const vector = /svg/i.test(link.type) || /\.svg(\?|$)/i.test(link.href);
+      const apple = /apple-touch-icon/i.test(link.rel);
+      return { href: link.href, score: vector && !/mask-icon/i.test(link.rel) ? 5000 : apple ? Math.max(size, 180) : size };
+    }).filter((item) => /^https?:/i.test(item.href) && item.score >= 96);
+    return scored.sort((a, b) => b.score - a.score)[0]?.href ?? '';
+  }).catch(() => '');
+  if (!href) return null;
+  const context = await browser.newContext({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 4 });
+  try {
+    await guardRoutes(context, options.guard);
+    const sheet = await context.newPage();
+    await sheet.setContent('<body style="margin:0;background:transparent"><img id="icon" style="display:block;width:256px;height:256px;object-fit:contain"></body>');
+    const loaded = await sheet.evaluate((src) => new Promise<boolean>((resolve) => {
+      const img = document.getElementById('icon') as HTMLImageElement;
+      img.onload = () => resolve(img.naturalWidth >= 96 || /\.svg(\?|$)/i.test(src));
+      img.onerror = () => resolve(false);
+      img.src = src;
+      setTimeout(() => resolve(false), 8000);
+    }), href).catch(() => false);
+    if (!loaded) return null;
+    await sheet.locator('#icon').screenshot({ path: file, type: 'png', omitBackground: true });
+    return { file: path.basename(file), width: 1024, height: 1024, scale: 4 };
+  } catch { return null; } finally { await context.close().catch(() => undefined); }
 }
 
 /**
@@ -424,9 +506,17 @@ export async function captureSite(browser: Browser, startUrl: string, outDir: st
     }
     const colors = Array.from(votes).sort((a, b) => b[1] - a[1]).map(([value]) => value).slice(0, 16);
     const logo = await captureLogo(page, path.join(outDir, 'logo.png'), DESKTOP.scale);
-    if (!logo) warnings.push('No logo found in the header: the brand name is shown as text.');
     const brand: Brand = { name: brandName(first.facts, host), host: host.replace(/^www\./, ''), colors, fonts: first.facts.fonts };
-    if (logo) { brand.logo = logo.shot; brand.logoBackground = logo.background; }
+    if (logo) {
+      // Taken once more on a much denser screen, so it is sharp at any size in the film (see sharpLogo).
+      const sharp = await sharpLogo(browser, first.capture.url, path.join(outDir, 'logo_sharp.png'), logo.cssWidth, options, timeout);
+      brand.logo = sharp ?? logo.shot;
+      brand.logoBackground = logo.background;
+    } else {
+      const icon = await brandIcon(browser, page, path.join(outDir, 'logo_icon.png'), options);
+      if (icon) { brand.logo = icon; brand.logoBackground = '#ffffff'; }
+      else warnings.push('No logo or icon was found on the site: the brand name is shown as text.');
+    }
 
     // A tour is only worth watching when each stop shows something new. The explorer gathers more screens than
     // there is room for (what a press on a tab, a menu entry or a dialog button brings up, then the linked pages),

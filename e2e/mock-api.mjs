@@ -2,8 +2,8 @@
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false, logos = false }) {
-const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '', LOGOS: logos ? '1' : '' };
+export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false, logos = false, guestLeft = 10 }) {
+const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '', LOGOS: logos ? '1' : '', GUEST_LEFT: String(guestLeft) };
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, siteBuild: 800, siteEdit: 500, linkVideo: 250, linkVideoBy: { 8: 250, 15: 250, 30: 250, 60: 500, 90: 750 }, video: { 8: 1100, 15: 1800, 30: 3300 } };
 const now = Date.now();
@@ -85,7 +85,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   if (p.startsWith('/api/admin/') && !admin) return json(res, 403, { error: 'Admins only' });
-  if (p === '/api/me') return json(res, 200, signedIn ? { user: { id: 'u1', email: 'mohammad@example.com', plan: env.PRO ? 'lk_plus' : 'free', isAdmin: false }, credits: Number(env.CREDITS || 2450), freeMessagesLeft: 7, subscription: env.PRO ? { id: 'lk_plus', name: 'Plus', credits: 2500, autoRenew: true, periodEnd: '2026-12-30T00:00:00Z' } : null, prices } : { user: null, credits: 0, guest: { messagesLeft: 6, linkReadsLeft: 2 }, starterCredits: 250, prices });
+  if (p === '/api/me') return json(res, 200, signedIn ? { user: { id: 'u1', email: 'mohammad@example.com', plan: env.PRO ? 'lk_plus' : 'free', isAdmin: false }, credits: Number(env.CREDITS || 2450), freeMessagesLeft: 7, subscription: env.PRO ? { id: 'lk_plus', name: 'Plus', credits: 2500, autoRenew: true, periodEnd: '2026-12-30T00:00:00Z' } : null, prices } : { user: null, credits: 0, guest: { messagesLeft: Number(env.GUEST_LEFT ?? 10), linkReadsLeft: 3 }, starterCredits: 250, prices });
   if (p === '/api/auth/code/request') return json(res, 200, { sent: true, expiresInSeconds: 600 });
   if (p === '/api/auth/code/verify') { signedIn = true; return json(res, 200, { ok: true, created: false }); }
   if (p === '/api/projects' && req.method === 'POST') return json(res, 201, { project: { id: '99999999-9999-4999-8999-999999999999', name: 'New brand', instructions: '', updatedAt: new Date().toISOString(), chats: 0 } });

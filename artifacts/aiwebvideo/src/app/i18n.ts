@@ -78,7 +78,13 @@ const en = {
   linkPhotos: '{n} photos',
   // money moments
   signupTitle: 'Create a free account to keep going',
+  signupLimitTitle: 'You have used today’s free messages',
   signupBody: 'You get {n} free credits. No card.',
+  signupKept: 'This chat is saved. It will be right here when you are in.',
+  guestLeft: '{n} free messages left today.',
+  guestLeftOne: '1 free message left today.',
+  guestOut: 'You have used today’s free messages.',
+  guestKeep: 'Sign up free to keep going. This chat stays with you.',
   outTitle: 'You are out of credits',
   outBody: 'Your work is saved.',
   getPro: 'Get Pro',

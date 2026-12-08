@@ -20,7 +20,7 @@ import { BRAND, publicSiteUrl } from '../lib/brand.js';
 import { UNITS_PER_INTERNAL, chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
 import { PLAN_IDS, PRODUCTS, currentPlanOf } from './paypal.js';
 import { getPricing, messagePrice, turnBudgetUsd, type ChatMode, SITE_VIDEO_SECONDS, siteVideoPrice } from '../linklest/pricing.js';
-import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday } from '../linklest/guest.js';
+import { accountKey, addressKey, countUsage, ensureGuest, GUEST_FULL_MESSAGES, guestSpendToday, readGuest, usageToday } from '../linklest/guest.js';
 import { linkVisitor, noteVisitorCards, noteVisitorMessage } from '../lib/acquisition.js';
 import { nameChat, runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
 import {
@@ -123,7 +123,8 @@ router.get('/me', tryAuth, async (req, res) => {
       user: null,
       credits: 0,
       guest: {
-        messagesLeft: Math.max(0, pricing.guestMessages - usage.messages),
+        // When all visitors together have used the day's budget, the next message asks for a free account.
+        messagesLeft: (await guestSpendToday()) >= pricing.guestBudgetCents / 100 ? 0 : Math.max(0, pricing.guestMessages - usage.messages),
         linkReadsLeft: Math.max(0, pricing.guestLinkReads - usage.linkReads),
       },
       starterCredits: STARTER_CREDITS_DISPLAY,
@@ -336,9 +337,13 @@ router.post('/chat', tryAuth, async (req, res) => {
     let charged = 0;
     let free = false;
     let blockedNotice: ChatCard | null = null;
+    let lite = false;
     if (!owner.userId) {
       const usage = await usageToday(guestKeys);
       if (usage.messages >= pricing.guestMessages) blockedNotice = { id: randomUUID(), type: 'notice', kind: 'signup', code: 'guest_messages' };
+      // All visitors together have a daily budget: past it nobody new costs anything until tomorrow.
+      else if ((await guestSpendToday()) >= pricing.guestBudgetCents / 100) blockedNotice = { id: randomUUID(), type: 'notice', kind: 'signup', code: 'guest_budget' };
+      lite = usage.messages >= GUEST_FULL_MESSAGES;
     } else if (mode === 'fast') {
       const usage = await usageToday([accountKey(owner.userId)]);
       free = usage.messages < pricing.freeDailyMessages;
@@ -403,6 +408,7 @@ router.post('/chat', tryAuth, async (req, res) => {
         history,
         user: { role: 'user', parts: userParts },
         mode,
+        lite,
         signal: controller.signal,
         budgetUsd: () => turnBudgetUsd(charged + linkCharged),
         tools: {

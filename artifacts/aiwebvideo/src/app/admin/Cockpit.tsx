@@ -36,7 +36,7 @@ const L = {
     appsFor: 'Switches on', appsUploadErr: 'That picture could not be uploaded. Use PNG, JPG or WebP.',
     aiBilling: 'The AI is not answering: the Gemini balance is empty.', aiBillingDo: 'Add credit in Google AI Studio (Billing), then send one message on the site to check. Visitors see “could not answer” until then.',
     aiFailing: 'The AI is failing to answer.', aiFailingDo: 'The newest answers all ended in an error. Check the server log and the AI models in Settings.', aiFailed24: 'failed answers in the last 24 hours', aiLastError: 'What the AI provider said', aiLastOk: 'Last good answer',
-    k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_image: 'Image', k_voice: 'Voiceover', k_siteVideo: 'Video of a link (filmed from the real page)', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
+    k_chatFast: 'Fast message', k_chatPro: 'Pro message', k_linkRead: 'Reading a link (per message)', k_freeDailyMessages: 'Free Fast messages a day (accounts)', k_guestMessages: 'Free messages a day (visitors)', k_guestLinkReads: 'Free link reads a day (visitors)', k_guestBudgetCents: 'Visitors: most AI spend a day, all together (US cents)', k_image: 'Image', k_voice: 'Voiceover', k_siteVideo: 'Video of a link (filmed from the real page)', k_firstPurchaseBonus: 'First purchase bonus (%)', k_referralReward: 'Invite reward (credits each)',
     a_chat_fast: 'Fast messages', a_chat_pro: 'Pro messages', a_chat_extras: 'Titles & suggestions', a_video: 'Videos',
   },
 } as const;

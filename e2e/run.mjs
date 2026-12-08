@@ -571,6 +571,27 @@ test('memory: the person sees what is kept about them, forgets one note or all, 
   await visitor.page.waitForSelector('.page--pricing');
 });
 
+test('a visitor can talk without an account: few messages left are announced, and at none the box asks to sign up and keeps the words', async () => {
+  // Two left: nothing is said before the visitor starts talking; after a message the bar counts down and says the chat is kept.
+  let visit = await open(await site({ guestLeft: 2 }));
+  assert.equal(await visit.page.locator('[data-guest-left]').count(), 0);
+  await visit.page.locator('.composer textarea').fill('hi there');
+  await visit.page.locator('.composer textarea').press('Enter');
+  await visit.page.waitForSelector('[data-guest-left]');
+  assert.match(await visit.page.locator('[data-guest-left]').innerText(), /free messages? left today\.[\s\S]*This chat stays with you/);
+  assert.equal(lastServer.lastChat.text, 'hi there', 'the message went out: a visitor needs no account to talk');
+  // None left: the bar says so, and sending opens the sign-up window without losing what was typed or calling the AI.
+  visit = await open(await site({ guestLeft: 0 }));
+  await visit.page.waitForSelector('[data-guest-left="0"]');
+  assert.match(await visit.page.locator('[data-guest-left]').innerText(), /used today’s free messages/);
+  await visit.page.locator('.composer textarea').fill('one more question about my shop');
+  await visit.page.locator('.composer textarea').press('Enter');
+  await visit.page.waitForSelector('.modal');
+  assert.equal(await visit.page.locator('.composer textarea').inputValue(), 'one more question about my shop');
+  assert.equal(lastServer.lastChat, undefined, 'nothing was sent');
+  assert.deepEqual(visit.errors, []);
+});
+
 test('signing in closes the window at once and removes the sign-up card', async () => {
   const { page } = await open(await site());
   await page.getByRole('button', { name: 'Log in' }).click();

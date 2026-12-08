@@ -97,7 +97,7 @@ test('a full promo: 60 and 90 seconds only for a video of a link, priced by its 
 test('cookie and consent banners are cleared before the site is photographed, on desktop and on the phone', async () => {
   const { readFileSync } = await import('node:fs');
   const capture = readFileSync(new URL('../src/promo/capture.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
-  assert.equal((capture.match(/await clearBanners\(/g) ?? []).length, 3, 'a page, a page reached by a press, and the phone');
+  assert.equal((capture.match(/await clearBanners\(/g) ?? []).length, 4, 'a page, a page reached by a press, the phone, and the page the sharp logo is taken from');
   assert.match(capture, /#onetrust-banner-sdk[\s\S]*#CybotCookiebotDialog/);
   assert.ok(capture.indexOf('await clearBanners(page);') < capture.indexOf('const desktop = await shoot('), 'before the first photograph');
 });

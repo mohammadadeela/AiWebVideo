@@ -115,6 +115,8 @@ export async function runAgentTurn(input: {
   history: Content[];
   user: Content;
   mode: 'fast' | 'pro';
+  /** Run this turn on the lite model (a visitor past their first messages of the day); the main model is its backup. */
+  lite?: boolean;
   signal: AbortSignal;
   tools: ToolContext;
   on: AgentEvents;
@@ -123,12 +125,12 @@ export async function runAgentTurn(input: {
   /** Evals only: replace the tools (e.g. a page with an injection attempt) without touching the network. */
   toolRunner?: typeof runTool;
 }): Promise<AgentResult> {
-  const role: AiRole = input.mode === 'pro' ? 'pro' : 'chat';
+  const role: AiRole = input.lite ? 'fast' : input.mode === 'pro' ? 'pro' : 'chat';
   try {
     return await runWithModel(modelFor(role), input);
   } catch (error) {
     // A failure before anything was shown may use the fallback model once (e.g. Pro is busy → Flash).
-    const fallbackRole = AI_ROLE_FALLBACK[role];
+    const fallbackRole = input.lite ? 'chat' : AI_ROLE_FALLBACK[role];
     if (error instanceof FirstOutputError && fallbackRole && !input.signal.aborted) {
       input.on.notice('fallback');
       try {

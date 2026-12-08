@@ -19,6 +19,11 @@ export interface LinklestPricing {
   /** Before sign-up: messages per day per visitor, and how many of them may read a link. */
   guestMessages: number;
   guestLinkReads: number;
+  /**
+   * The most all visitors together may cost in AI in one day, in US cents. When it is reached, visitors are asked to
+   * sign up until the next day: a flood of visitors or robots can never cost more than this. 0 = no visitor chat.
+   */
+  guestBudgetCents: number;
   /** Generations (Phase 4 tools). */
   image: number;
   voice: number;
@@ -39,8 +44,13 @@ export const DEFAULT_PRICING: LinklestPricing = {
   chatPro: 40,
   linkRead: 10,
   freeDailyMessages: 10,
-  guestMessages: 6,
-  guestLinkReads: 2,
+  // Dec 2026, owner: a visitor should be able to have a real conversation before being asked to sign up, like the
+  // big chat apps, without it costing much. Ten messages a day is about 7 cents at most per visitor today (0.7 cent
+  // a message measured live; the first GUEST_FULL_MESSAGES run on the main model, the rest on the lite one), and
+  // guestBudgetCents caps all visitors together.
+  guestMessages: 10,
+  guestLinkReads: 3,
+  guestBudgetCents: 300,
   image: 80,
   voice: 20,
   // Equal to the starter credits of a new account (lib/offer-config.ts), so the first video is free after sign-up.
@@ -59,6 +69,7 @@ const LIMITS: Record<keyof LinklestPricing, [number, number]> = {
   freeDailyMessages: [0, 200],
   guestMessages: [0, 50],
   guestLinkReads: [0, 20],
+  guestBudgetCents: [0, 100000],
   image: [0, 5000],
   voice: [0, 5000],
   siteVideo: [0, 20000],
