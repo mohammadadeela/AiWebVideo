@@ -131,7 +131,12 @@ export async function runAgentTurn(input: {
     const fallbackRole = AI_ROLE_FALLBACK[role];
     if (error instanceof FirstOutputError && fallbackRole && !input.signal.aborted) {
       input.on.notice('fallback');
-      return runWithModel(modelFor(fallbackRole), { ...input, mode: 'fast' });
+      try {
+        return await runWithModel(modelFor(fallbackRole), { ...input, mode: 'fast' });
+      } catch (second) {
+        // The backup failed too: pass on what the provider said, not our own wrapper, so the owner sees the cause.
+        throw second instanceof FirstOutputError ? second.cause : second;
+      }
     }
     throw error instanceof FirstOutputError ? error.cause : error;
   }

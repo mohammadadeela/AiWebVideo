@@ -45,7 +45,8 @@ export function noteAiFailure(error: unknown, now: Date = new Date()): boolean {
   record.lastFailureAt = now;
   record.lastError = describeFailure(error);
   if (!record.failingSince) record.failingSince = now;
-  if (!isProviderBillingUnavailable(error)) return false;
+  const cause = (error as { cause?: unknown } | null)?.cause;
+  if (!isProviderBillingUnavailable(error) && !(cause && isProviderBillingUnavailable(cause))) return false;
   record.billing = true;
   if (now.getTime() - record.lastAlertAt < ALERT_EVERY_MS) return false;
   record.lastAlertAt = now.getTime();
@@ -62,6 +63,9 @@ export function noteAiSuccess(now: Date = new Date()): void {
 
 /** A failure in one line the owner can act on: the status and the provider's words, with anything key-like removed. */
 export function describeFailure(error: unknown): string {
+  // A wrapper error carries the provider's own error as its cause: that is the one worth reading.
+  const wrapped = error as { cause?: unknown; message?: unknown } | null;
+  if (wrapped && wrapped.cause && wrapped.message === 'failed before output') return describeFailure(wrapped.cause);
   const item = error as { status?: unknown; code?: unknown; message?: unknown } | null;
   const status = item && (typeof item.status === 'number' || typeof item.status === 'string') ? `${item.status} ` : '';
   const code = item && typeof item.code === 'string' ? `${item.code} ` : '';

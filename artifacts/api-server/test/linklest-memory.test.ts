@@ -58,4 +58,5 @@ test('the owner sees why answers fail, without any key in it', () => {
   assert.equal(describeFailure({ status: 429, message: 'RESOURCE_EXHAUSTED: quota exceeded for key=AIzaSyA1234567890abcdef please retry' }), '429 RESOURCE_EXHAUSTED: quota exceeded for key=[key] please retry');
   assert.equal(describeFailure(new Error('model gemini-x not found')), 'model gemini-x not found');
   assert.ok(describeFailure({ message: 'x'.repeat(2000) }).length <= 300);
+  assert.equal(describeFailure(Object.assign(new Error('failed before output'), { cause: { status: 402, message: 'Your prepayment credits are depleted' } })), '402 Your prepayment credits are depleted', 'our wrapper is opened');
 });
