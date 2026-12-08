@@ -57,7 +57,8 @@ app.use((req, res, next) => {
   const alternateHost = canonicalHost.startsWith('www.')
     ? canonicalHost.slice(4)
     : `www.${canonicalHost}`;
-  if (req.hostname.toLowerCase() !== alternateHost.toLowerCase()) return next();
+  // (A request with no Host header, as scanners send, has no hostname: it simply goes on.)
+  if ((req.hostname ?? '').toLowerCase() !== alternateHost.toLowerCase()) return next();
   return res.redirect(308, `${publicUrl}${req.originalUrl}`);
 });
 

@@ -238,6 +238,8 @@ export function featurePrompt(read: CodeRead): string {
   ].join('\n');
 }
 
+const INTERNAL = /\b(admin(istrator)?s?|cockpit|back ?office|internal|moderation|debug(ging)?|migrations?|cron)\b/i;
+
 const line = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 export function parseFeatures(answer: string): FeatureMap {
@@ -251,6 +253,8 @@ export function parseFeatures(answer: string): FeatureMap {
     const name = line(entry?.name, 40);
     const what = line(entry?.what, 140);
     if (name.length < 2 || !what || seen.has(name.toLowerCase())) continue;
+    // What only the owner or the staff use is not something to show a customer, whatever the model made of it.
+    if (INTERNAL.test(name) || INTERNAL.test(what)) continue;
     seen.add(name.toLowerCase());
     const path = line(entry?.path, 60).toLowerCase();
     features.push(/^\/[a-z0-9/_-]*$/.test(path) && !/\/(admin|api|login|logout|account|checkout)(\/|$)/.test(path) ? { name, what, path } : { name, what });

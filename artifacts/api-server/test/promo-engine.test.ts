@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeWav, encodeWav, makeMusic, RATE } from '../src/promo/audio.js';
 import { estimateBeats, parseSilences, pickBeats, resolveTime, splitClauses, toNarration } from '../src/promo/beats.js';
-import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt } from '../src/promo/director.js';
+import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, wordBudget, wordsIn } from '../src/promo/director.js';
 import { buildWorlds, contrast, pickBrandColors } from '../src/promo/palette.js';
 import { FONT_CSS } from '../src/promo/fonts.js';
 import { FONTS_PLACEHOLDER, SCENE_PAGE, SPEC_PLACEHOLDER } from '../src/promo/scene-page.js';
@@ -170,6 +170,12 @@ test('a short video is one page with a brief opening and closing, and the writer
   assert.match(prompt, /1 or 2 sentences/);
   assert.match(prompt, /Title: Store tour/);
   assert.match(planPrompt(site), /45-second promo video/);
+  // The writer gets the whole word budget and a range per scene, so the video comes out at the length asked for.
+  assert.equal(wordBudget(60, 9), Math.round((60 - 9 * 0.7 - 1.6) * 3));
+  const minute = planPrompt(site, { seconds: 60 });
+  assert.match(minute, new RegExp(`about ${wordBudget(60, 5)} spoken words`));
+  assert.match(minute, /3 or 4 sentences, between \d+ and \d+ spoken words/);
+  assert.equal(wordsIn({ tagline: 'x', intro: 'Paper Harbor. Prints for calm rooms.', scenes: [{ page: 0, title: 'Home', sentences: [[{ say: 'New prints every week.' }, { say: 'Framed in oak.' }]] }], mobile: { title: 'Phone', say: 'One thumb away.', bullets: [] }, outro: 'Paper Harbor.' }), 18);
   assert.match(planPrompt(site), /- English\./);
 });
 

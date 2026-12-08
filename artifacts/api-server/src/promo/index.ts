@@ -4,7 +4,7 @@ import type { Browser } from 'playwright';
 import { assemble, detectSilences, encodeWav, makeMusic, mixDown, placeVoices, prepareVoice } from './audio.js';
 import { pickBeats } from './beats.js';
 import { captureSite, type CaptureOptions } from './capture.js';
-import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, type VoiceTiming } from './director.js';
+import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, wordBudget, wordsIn, type VoiceTiming } from './director.js';
 import { buildWorlds, pickBrandColors } from './palette.js';
 import { renderScene, renderStills, writeScenePage } from './render.js';
 import { FPS, type Feature, type Plan, type Project, type Ratio, type SiteCapture, type TimedScene } from './types.js';
@@ -89,8 +89,21 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   progress('write', 0, 1);
   let plan = options.plan;
   if (!plan && options.write) {
-    try { plan = parsePlan(await options.write(planPrompt(site, { seconds: target, language: options.language, brief: options.brief, features, summary: options.knowledge?.summary })), site, target, features); }
-    catch { warnings.push('The writer did not answer: the script was made from the page headings.'); }
+    try {
+      const prompt = planPrompt(site, { seconds: target, language: options.language, brief: options.brief, features, summary: options.knowledge?.summary });
+      plan = parsePlan(await options.write(prompt), site, target, features);
+      // The video lasts as long as its narration. A script well under the length that was asked for is written
+      // once more with the count in hand; the longer of the two is kept.
+      if (target !== undefined && target > 15) {
+        const want = wordBudget(target, plan.scenes.length + 2 + (plan.mobile ? 1 : 0) + (plan.more ? 1 : 0));
+        const have = wordsIn(plan);
+        if (have < want * 0.86) {
+          const again = `${prompt}\n\nYour last script had ${have} spoken words. It must have about ${want}. Write it again in full for the same pages, with one more sentence in each scene about something else that is visible on that page.`;
+          const second = await options.write(again).then((answer) => parsePlan(answer, site, target, features)).catch(() => null);
+          if (second && wordsIn(second) > have && wordsIn(second) <= want * 1.15) plan = second;
+        }
+      }
+    } catch { warnings.push('The writer did not answer: the script was made from the page headings.'); }
   }
   plan ??= defaultPlan(site, target, features);
   const brandColors = pickBrandColors(site.brand.colors);

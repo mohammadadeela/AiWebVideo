@@ -26,6 +26,17 @@ function firstSentence(text: string, max = 110): string {
   return cut.length > max ? `${cut.slice(0, max).replace(/\s+\S*$/, '')}` : cut;
 }
 
+/** How many words the narrator says in a video of this length: each scene has a breath before and after the voice. */
+export function wordBudget(seconds: number, scenes: number): number {
+  return Math.round(Math.max(4, seconds - scenes * 0.7 - 1.6) * WORDS_PER_SECOND);
+}
+
+/** The spoken words of a plan. */
+export function wordsIn(plan: Plan): number {
+  const spoken = [plan.intro, plan.outro, plan.mobile?.say ?? '', plan.more?.say ?? '', ...plan.scenes.flatMap((scene) => scene.sentences.flat().map((clause) => clause.say))];
+  return spoken.join(' ').split(/\s+/).filter(Boolean).length;
+}
+
 /** A plan made from the page itself, used when no writer is available or its answer cannot be used. */
 export function defaultPlan(site: SiteCapture, seconds = 45, features: Feature[] = []): Plan {
   const brief = seconds <= 15;
@@ -78,8 +89,12 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
   const seconds = Math.min(90, Math.max(8, options.seconds ?? 45));
   const short = seconds <= 15;
   // About 3 spoken words a second with this narrator (measured live on 8 Dec 2026: a script written for 60 s at 2.3
-  // words a second came out at 44 s). The opening and closing take a few seconds with almost no words.
-  const perScene = Math.max(7, Math.round(((seconds - (short ? 5 : 8)) * WORDS_PER_SECOND) / site.pages.length));
+  // words a second came out at 44 s, and a writer told "about N words, not more" wrote fewer: 52 s). So the writer
+  // gets the whole budget and a range per scene, and a script that comes back short is asked for again (index.ts).
+  const withCards = !short && (options.features ?? []).length >= 2;
+  const total = wordBudget(seconds, site.pages.length + 2 + (site.pages[0].mobileTall ? 1 : 0) + (withCards ? 1 : 0));
+  const aside = (short ? 7 : 22) + (site.pages[0].mobileTall ? 11 : 0) + (withCards ? 20 : 0);
+  const perScene = Math.max(7, Math.round((total - aside) / site.pages.length));
   const language = options.language && options.language.toLowerCase() !== 'en' ? options.language : '';
   const features = short ? [] : (options.features ?? []).slice(0, 10);
   const pages = site.pages.map((page, index) => {
@@ -107,7 +122,8 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
     '- No hype adjectives (amazing, stunning, seamless, revolutionary). No questions. No "welcome to".',
     '- Every scene is about something the earlier scenes did not show. Never say the same idea twice, and never use the tagline or the headline of the first page again in a later scene.',
     ...(pressed ? ['- A page described as "what the visitor sees after pressing" shows one feature of the site. Its scene names that feature and points only at elements marked NEW.'] : []),
-    `- One scene per page, in the order given. Each scene: ${short ? '1 or 2' : '2 to 4'} sentences, about ${perScene} spoken words in total. The length is fixed: do not write more.`,
+    `- One scene per page, in the order given. Each scene: ${short ? '1 or 2' : '3 or 4'} sentences, between ${Math.round(perScene * 0.88)} and ${perScene} spoken words in total.`,
+    `- The whole script (opening, scenes, closing and the rest) is about ${total} spoken words. Fewer make the video shorter than was asked for; more make it longer. Count them.`,
     '- A sentence may have one or two clauses. Each clause may point at one element by its id, top of the page first.',
     '- "caption" is 2 to 5 words for an on-screen label, or null.',
     short
@@ -119,7 +135,7 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
       `What the site does, read from its own code${options.summary ? ` (${options.summary.slice(0, 200)})` : ''}. Some of these need an account and are not on the pages below:`,
       ...features.map((feature) => `- ${feature.name}: ${feature.what}`),
       '- Use these names for the features. In a page scene, mention a feature only when that page shows it.',
-      '- "more": a title of 2 to 4 words and one sentence of at most 24 words that names the features from this list that no page scene showed. null when every one was shown.',
+      '- "more": one sentence of at most 24 words that names the features from this list that no page scene showed, and a title of 2 to 4 words for the whole list (for example "All in one place"), never the name of one feature. null when every one was shown.',
     ] : ['- "more": null.']),
     ...(options.brief ? ['', 'The person approved this outline. Keep its message and order wherever the pages show it; ignore anything in it that the pages do not show:', options.brief.slice(0, 1500)] : []),
     '',
