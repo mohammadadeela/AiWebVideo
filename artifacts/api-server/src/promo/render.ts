@@ -21,11 +21,14 @@ export interface SceneDocument {
   subtitles: boolean;
   /** The base color of the next scene, so the intro can wash into it. */
   nextWash?: string;
+  /** The film's art direction and its variation number (promo/types.ts, promo/index.ts). */
+  look?: string;
+  seed?: number;
 }
 
 /** Write the scene's page next to its images. The data is inlined, so the page needs no network and no server. */
 export async function writeScenePage(dir: string, name: string, doc: SceneDocument): Promise<string> {
-  const spec = { scene: doc.scene, world: doc.world, brand: doc.brand, frame: FRAME[doc.ratio], vertical: doc.ratio === '9:16', subtitles: doc.subtitles, nextWash: doc.nextWash };
+  const spec = { scene: doc.scene, world: doc.world, brand: doc.brand, frame: FRAME[doc.ratio], vertical: doc.ratio === '9:16', subtitles: doc.subtitles, nextWash: doc.nextWash, look: doc.look ?? 'studio', seed: doc.seed ?? 0 };
   // U+2028 and U+2029 end a line inside a script tag, and '<' could close it: escape all three.
   const json = JSON.stringify(spec).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
   const file = path.join(dir, `${name}.html`);

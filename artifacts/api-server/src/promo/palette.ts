@@ -1,4 +1,4 @@
-import type { World } from './types.js';
+import type { Look, World } from './types.js';
 
 /**
  * Four backgrounds from one brand palette. A video whose scenes each use an unrelated color looks assembled, not
@@ -108,7 +108,7 @@ export function accentOf(primary: string): string {
   return toHex(fromHsl({ h: hsl.h, s: Math.max(0.55, hsl.s), l: Math.min(0.58, Math.max(0.46, hsl.l)) }));
 }
 
-export function buildWorlds(primary: string, secondary: string): World[] {
+function studioWorlds(primary: string, secondary: string): World[] {
   const p = toHsl(parseColor(primary) ?? { r: 200, g: 80, b: 60 });
   const accent = accentOf(primary);
   const tint = toHex(fromHsl({ h: p.h, s: Math.min(0.9, p.s + 0.1), l: 0.78 }));
@@ -149,4 +149,63 @@ export function buildWorlds(primary: string, secondary: string): World[] {
       ],
     },
   ];
+}
+
+/**
+ * The color worlds of a film, by look. All still come from the site's own two strongest colors, so every look is
+ * on brand; what changes is how the colors are used: soft washes (studio), paper and ink (editorial), flat
+ * saturated blocks (pop), near-black with a glowing accent (night), quiet charcoal and ivory (luxe), a drafting
+ * sheet in the brand's own dark (blueprint).
+ */
+export function buildWorlds(primary: string, secondary: string, look: Look = 'studio'): World[] {
+  const base = studioWorlds(primary, secondary);
+  if (look === 'studio') return base;
+  const p = toHsl(parseColor(primary) ?? { r: 200, g: 80, b: 60 });
+  const accent = accentOf(primary);
+  const hsl = (h: number, sat: number, l: number) => toHex(fromHsl({ h, s: Math.max(0, Math.min(1, sat)), l }));
+  const glow = (color: string, opacity: number, x: number, y: number, size: number) => ({ color, opacity, x, y, size });
+  if (look === 'editorial') {
+    const ink = hsl(p.h, 0.25, 0.1);
+    return [
+      { id: 'paper', mode: 'light', from: '#f6f1e7', to: '#f1eadc', ink, accent, glows: [glow(primary, 0.1, 0.9, 0.1, 0.4)] },
+      { id: 'bone', mode: 'light', from: mix('#f4efe6', primary, 0.06), to: mix('#efe8da', primary, 0.1), ink, accent, glows: [glow(secondary, 0.1, 0.1, 0.9, 0.4)] },
+      { id: 'ink', mode: 'dark', from: hsl(p.h, 0.2, 0.09), to: hsl(p.h, 0.22, 0.06), ink: '#f6f1e7', accent, glows: [glow(primary, 0.18, 0.85, 0.15, 0.45)] },
+      { id: 'press', mode: 'dark', from: hsl(p.h + 20, 0.18, 0.11), to: hsl(p.h + 20, 0.2, 0.07), ink: '#f6f1e7', accent, glows: [glow(secondary, 0.16, 0.15, 0.85, 0.45)] },
+    ];
+  }
+  if (look === 'pop') {
+    const ink = hsl(p.h, 0.5, 0.08);
+    const loud = hsl(p.h, Math.max(0.7, p.s), 0.56);
+    const second = toHex(parseColor(secondary) ?? { r: 255, g: 200, b: 60 });
+    return [
+      { id: 'candy', mode: 'light', from: hsl(p.h, 0.85, 0.9), to: hsl(p.h, 0.85, 0.86), ink, accent, glows: [glow(loud, 1, 0.86, 0.2, 0.34), glow(second, 1, 0.1, 0.88, 0.3), glow('#ffffff', 1, 0.3, 0.12, 0.16)] },
+      { id: 'sherbet', mode: 'light', from: hsl(p.h + 40, 0.85, 0.9), to: hsl(p.h + 40, 0.85, 0.86), ink, accent, glows: [glow(second, 1, 0.14, 0.2, 0.32), glow(loud, 1, 0.9, 0.86, 0.34), glow('#ffffff', 1, 0.7, 0.1, 0.14)] },
+      { id: 'punch', mode: 'dark', from: hsl(p.h, 0.75, 0.24), to: hsl(p.h, 0.75, 0.2), ink: '#ffffff', accent: hsl(p.h + 40, 0.95, 0.7), glows: [glow(loud, 1, 0.88, 0.18, 0.36), glow(second, 0.95, 0.08, 0.9, 0.3), glow(ink, 0.6, 0.62, 0.94, 0.2)] },
+      { id: 'grape', mode: 'dark', from: hsl(p.h - 40, 0.6, 0.2), to: hsl(p.h - 40, 0.6, 0.16), ink: '#ffffff', accent: hsl(p.h + 40, 0.95, 0.7), glows: [glow(second, 0.95, 0.9, 0.84, 0.34), glow(loud, 1, 0.1, 0.16, 0.3), glow('#ffffff', 0.9, 0.52, 0.06, 0.12)] },
+    ];
+  }
+  if (look === 'night') {
+    const neon = hsl(p.h, Math.max(0.85, p.s), 0.62);
+    const dark = (shift: number): World => ({
+      id: `night${shift}`, mode: 'dark', from: hsl(p.h + shift, 0.5, 0.06), to: hsl(p.h + shift, 0.6, 0.025), ink: '#f2f4ff', accent: neon,
+      glows: [glow(neon, 0.34, 0.5, 0.62, 0.6), glow(hsl(p.h + shift + 60, 0.9, 0.55), 0.2, 0.86, 0.12, 0.4)],
+    });
+    return [dark(0), dark(40), dark(-40), dark(180)];
+  }
+  if (look === 'luxe') {
+    const gold = hsl(p.h, Math.min(0.5, Math.max(0.28, p.s * 0.6)), 0.62);
+    return [
+      { id: 'ivory', mode: 'light', from: '#f4f1ea', to: '#ebe6db', ink: '#16140f', accent: hsl(p.h, Math.min(0.5, p.s), 0.38), glows: [glow('#ffffff', 0.8, 0.5, 0.3, 0.6)] },
+      { id: 'linen', mode: 'light', from: '#efece5', to: '#e4dfd3', ink: '#16140f', accent: hsl(p.h, Math.min(0.5, p.s), 0.38), glows: [glow('#ffffff', 0.7, 0.3, 0.6, 0.6)] },
+      { id: 'onyx', mode: 'dark', from: '#131210', to: '#090908', ink: '#f1ece2', accent: gold, glows: [glow(gold, 0.16, 0.5, 0.28, 0.7)] },
+      { id: 'smoke', mode: 'dark', from: '#191817', to: '#0c0c0b', ink: '#f1ece2', accent: gold, glows: [glow(gold, 0.13, 0.62, 0.7, 0.7)] },
+    ];
+  }
+  // blueprint
+  const line = hsl(p.h, 0.9, 0.78);
+  const sheet = (shift: number, l: number): World => ({
+    id: `sheet${shift}${Math.round(l * 100)}`, mode: 'dark', from: hsl(p.h + shift, 0.62, l), to: hsl(p.h + shift, 0.66, l * 0.72), ink: '#f4f8ff', accent: line,
+    glows: [glow(hsl(p.h + shift, 0.8, 0.5), 0.3, 0.8, 0.2, 0.55)],
+  });
+  return [sheet(0, 0.2), sheet(12, 0.17), sheet(0, 0.13), sheet(-14, 0.15)];
 }

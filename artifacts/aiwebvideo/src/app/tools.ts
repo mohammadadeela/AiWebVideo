@@ -83,6 +83,20 @@ const VIDEO_GOALS: Array<Choice & { shape: Shape; words: string }> = [
   { id: 'wide', label: 'Website or YouTube', hint: '16:9', shape: '16:9', words: 'wide video' },
 ];
 
+/**
+ * The art direction of a video. "Auto" lets the film choose what fits the site and the person's words, and is not
+ * always the same choice for the same site. The ids are the looks of the film engine (api-server promo/types.ts).
+ */
+const VIDEO_LOOKS: Array<Choice & { words: string }> = [
+  { id: 'auto', label: 'Auto style', hint: 'fits the site', words: '' },
+  { id: 'studio', label: 'Clean studio', words: 'soft, clean studio look' },
+  { id: 'editorial', label: 'Editorial', hint: 'magazine', words: 'editorial look: paper and serif type, like a magazine' },
+  { id: 'pop', label: 'Bold pop', hint: 'color blocks', words: 'pop look: flat, loud color blocks' },
+  { id: 'night', label: 'Night neon', words: 'night look: dark with a glowing grid' },
+  { id: 'luxe', label: 'Luxe', hint: 'quiet, dark', words: 'luxe look: dark, quiet, thin serif type' },
+  { id: 'blueprint', label: 'Blueprint', hint: 'technical', words: 'blueprint look: a technical drafting sheet' },
+];
+
 const ROOM_STYLES: Array<Choice & { words: string }> = [
   { id: 'warm', label: 'Warm minimal', words: 'warm minimal' },
   { id: 'japandi', label: 'Japandi', words: 'Japandi' },
@@ -152,16 +166,19 @@ export const TOOLS: Tool[] = [
       { key: 'goal', kind: 'choice', label: 'For', options: VIDEO_GOALS },
       { key: 'seconds', kind: 'choice', label: 'Length', options: LINK_SECONDS },
       { key: 'voice', kind: 'choice', label: 'Sound', options: [{ id: 'on', label: 'Voiceover' }, { id: 'off', label: 'No voice' }] },
+      { key: 'look', kind: 'choice', label: 'Style', options: VIDEO_LOOKS },
       { key: 'details', kind: 'text', max: 500 },
       { key: 'files', kind: 'files', max: 4 },
     ],
-    defaults: { link: '', goal: 'tiktok', seconds: '15', voice: 'on', details: '' },
+    defaults: { link: '', goal: 'tiktok', seconds: '15', voice: 'on', look: 'auto', details: '' },
     missing: (values, photos) => (has(values.link) || photos > 0 || has(values.details) ? null : 'needSource'),
     action: () => 'Plan my video',
     run: (values, photos) => {
       const goal = pick(VIDEO_GOALS, values.goal);
       const full = has(values.link) && Number(values.seconds) > 30;
-      const what = `Make a ${capped(values)}-second ${full ? 'full promo video of the site, touring its main pages and features' : goal.words} (${goal.shape}, ${values.voice === 'off' ? 'no voiceover' : 'with voiceover'})`;
+      const look = pick(VIDEO_LOOKS, values.look);
+      const styled = look.words ? `, in the ${look.words} (look: ${look.id})` : '';
+      const what = `Make a ${capped(values)}-second ${full ? 'full promo video of the site, touring its main pages and features' : goal.words} (${goal.shape}, ${values.voice === 'off' ? 'no voiceover' : 'with voiceover'}${styled})`;
       if (has(values.link)) return { via: 'chat', text: `${what} from this link: ${values.link.trim()}${tail(values.details)}` };
       if (photos > 0) return { via: 'chat', text: `${what} from the attached photos${tail(values.details)}` };
       return { via: 'chat', text: `${what} about: ${(values.details ?? '').trim()}` };

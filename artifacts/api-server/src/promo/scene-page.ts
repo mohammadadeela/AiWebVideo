@@ -56,6 +56,28 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   .dark .fcard b { filter: none; }
   .fcard h4 { margin: 16px 0 12px; font-size: 46px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; }
   .fcard p { margin: 0; font-size: 28px; line-height: 1.32; opacity: .72; font-weight: 500; }
+  /* What each look changes besides its background: the corners, the type and the labels. */
+  .look-editorial .win, .look-editorial .chip, .look-editorial .fcard, .look-editorial .pill { border-radius: 3px; }
+  .look-editorial .title, .look-editorial .name { font-family: "Promo Serif", "Crimson Text", "Lora", "Noto Naskh Arabic", Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -0.012em; }
+  .look-editorial .tag { letter-spacing: 0.32em; }
+  .look-pop .win { border-radius: 30px; }
+  .look-pop .title, .look-pop .name { font-weight: 700; letter-spacing: -0.045em; }
+  .look-pop .chip { border-radius: 14px; box-shadow: 5px 6px 0 var(--ink) !important; background: #fff !important; color: #111 !important; }
+  .look-pop .fcard { border-radius: 30px; background: #fff !important; color: #111; box-shadow: 9px 10px 0 var(--ink) !important; }
+  .look-pop.dark .fcard, .look-pop.dark .chip { box-shadow: 9px 10px 0 rgba(0,0,0,.55) !important; }
+  .look-night .win { border-radius: 12px; }
+  .look-night .title, .look-night .name { text-shadow: 0 0 46px var(--accent); }
+  .look-night .tag { letter-spacing: 0.3em; }
+  .look-night .chip { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--accent), 0 0 30px -6px var(--accent) !important; }
+  .look-night .fcard { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--accent), 0 0 50px -18px var(--accent) !important; }
+  .look-luxe .win, .look-luxe .fcard { border-radius: 5px; }
+  .look-luxe .title, .look-luxe .name { font-family: "Promo Serif", "Crimson Text", "Lora", "Noto Naskh Arabic", Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: 0; }
+  .look-luxe .tag { letter-spacing: 0.44em; font-size: 17px; }
+  .look-luxe .chip { border-radius: 2px; font-weight: 500; letter-spacing: 0.04em; }
+  .look-luxe .pill { border-radius: 2px; letter-spacing: 0.12em; }
+  .look-blueprint .win, .look-blueprint .chip, .look-blueprint .fcard, .look-blueprint .pill, .look-blueprint .ring { border-radius: 2px; }
+  .look-blueprint .tag { font-family: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", monospace; letter-spacing: 0.16em; }
+  .look-blueprint .fcard { box-shadow: inset 0 0 0 1.5px var(--accent) !important; background: rgba(255,255,255,.04) !important; }
   .subs { position: absolute; font-weight: 600; text-align: center; will-change: opacity; }
   .subs span { display: inline-block; white-space: pre; }
   .wash { position: absolute; inset: 0; opacity: 0; }
@@ -73,7 +95,8 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   var D = sc.duration, beats = sc.beats || [0], voiceAt = sc.voiceAt || 0;
   var stage = document.getElementById("stage");
   stage.style.width = W + "px"; stage.style.height = H + "px";
-  stage.className = world.mode;
+  var look = S.look || "studio", seed = S.seed || 0;
+  stage.className = world.mode + " look-" + look;
   stage.style.setProperty("--ink", world.ink);
   stage.style.setProperty("--accent", world.accent);
 
@@ -113,19 +136,90 @@ export const SCENE_PAGE = String.raw`<!doctype html>
   function hook(fn) { hooks.push(fn); }
   window.seek = function (t) { for (var i = 0; i < hooks.length; i++) hooks[i](t); };
 
-  /* ---------- background: one world, slow drifting glows ---------- */
+  /* ---------- background: one world, drawn the way the film's look asks ---------- */
   var bg = el("div", "bg");
   bg.style.background = "linear-gradient(135deg," + world.from + "," + world.to + ")";
-  world.glows.forEach(function (g, i) {
-    var size = g.size * Math.max(W, H) * 1.5, node = el("div", "glow", bg);
-    node.style.width = size + "px"; node.style.height = size + "px";
-    node.style.background = "radial-gradient(circle closest-side," + rgba(g.color, g.opacity) + " 0%," + rgba(g.color, g.opacity * 0.42) + " 46%," + rgba(g.color, 0) + " 100%)";
-    hook(function (t) {
-      var x = g.x * W + Math.sin(t * 0.4 + i * 2.1) * 120 - size / 2;
-      var y = g.y * H + Math.cos(t * 0.33 + i * 1.3) * 110 - size / 2;
-      node.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
+  // The same film never opens twice the same way: the seed mirrors the composition and shifts every drift.
+  var flip = seed % 2 === 1, phase = (seed % 7) * 0.9;
+  function gx(x) { return flip ? 1 - x : x; }
+  function softGlows(list) {
+    list.forEach(function (g, i) {
+      var size = g.size * Math.max(W, H) * 1.5, node = el("div", "glow", bg);
+      node.style.width = size + "px"; node.style.height = size + "px";
+      node.style.background = "radial-gradient(circle closest-side," + rgba(g.color, g.opacity) + " 0%," + rgba(g.color, g.opacity * 0.42) + " 46%," + rgba(g.color, 0) + " 100%)";
+      hook(function (t) {
+        var x = gx(g.x) * W + Math.sin(t * 0.4 + i * 2.1 + phase) * 120 - size / 2;
+        var y = g.y * H + Math.cos(t * 0.33 + i * 1.3 + phase) * 110 - size / 2;
+        node.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
+      });
     });
-  });
+  }
+  function line(x, y, w, h, color) { var n = el("div", "abs", bg); n.style.left = x + "px"; n.style.top = y + "px"; n.style.width = w + "px"; n.style.height = h + "px"; n.style.background = color; return n; }
+
+  if (look === "editorial") {
+    // A printed page: column rules, a hairline under the header, and the scene's number set huge and faint in serif.
+    softGlows(world.glows);
+    for (var c = 1; c < 6; c++) line(Math.round(W * c / 6), 0, 1, H, rgba(world.ink, 0.07));
+    line(V ? 50 : 64, V ? 150 : 86, W - (V ? 100 : 128), 1.5, rgba(world.ink, 0.45));
+    line(V ? 50 : 64, H - (V ? 120 : 62), W - (V ? 100 : 128), 1.5, rgba(world.ink, 0.2));
+    var numeral = el("div", "abs serif", bg, (sc.tag && sc.tag[0]) || "");
+    numeral.style.fontSize = Math.round(H * (V ? 0.42 : 0.78)) + "px"; numeral.style.lineHeight = "1"; numeral.style.color = rgba(world.ink, 0.055);
+    numeral.style.left = (flip ? W * 0.04 : W * (V ? 0.5 : 0.68)) + "px"; numeral.style.top = (H * (V ? 0.6 : 0.2)) + "px";
+    hook(function (t) { numeral.style.transform = "translate3d(" + (Math.sin(t * 0.25 + phase) * 26).toFixed(1) + "px," + (Math.cos(t * 0.2) * 14).toFixed(1) + "px,0)"; });
+  } else if (look === "pop") {
+    // Flat, loud shapes cut from the brand colors, turning slowly over a dotted ground.
+    var dots = el("div", "bg", bg);
+    dots.style.backgroundImage = "radial-gradient(" + rgba(world.ink, 0.13) + " 2.4px, transparent 3px)"; dots.style.backgroundSize = "38px 38px";
+    hook(function (t) { dots.style.backgroundPosition = (t * 9 + phase * 10).toFixed(1) + "px " + (t * 6).toFixed(1) + "px"; });
+    world.glows.forEach(function (g, i) {
+      var size = g.size * Math.min(W, H) * 1.25, node = el("div", "abs", bg), kind = (i + seed) % 3;
+      node.style.width = size + "px"; node.style.height = (kind === 2 ? size * 0.36 : size) + "px"; node.style.background = g.color; node.style.opacity = g.opacity;
+      node.style.borderRadius = kind === 0 ? "50%" : kind === 1 ? "100% 0 0 0" : (size * 0.18) + "px";
+      node.style.willChange = "transform";
+      hook(function (t) {
+        var x = gx(g.x) * W - size / 2 + Math.sin(t * 0.35 + i * 1.7 + phase) * 46, y = g.y * H - size / 2 + Math.cos(t * 0.3 + i) * 40;
+        node.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0) rotate(" + ((kind === 0 ? 0 : (i % 2 ? -1 : 1) * (12 + t * 5)) + i * 20).toFixed(2) + "deg) scale(" + (1 + Math.sin(t * 0.8 + i * 2) * 0.04).toFixed(4) + ")";
+      });
+    });
+  } else if (look === "night") {
+    // A dark room with a lit floor: a glowing grid runs toward the viewer under a horizon of light.
+    softGlows(world.glows);
+    var floor = el("div", "abs", bg), cell = V ? 150 : 130, horizon = H * (V ? 0.66 : 0.6);
+    floor.style.left = (-W) + "px"; floor.style.top = horizon + "px"; floor.style.width = (W * 3) + "px"; floor.style.height = (H * 1.4) + "px";
+    floor.style.backgroundImage = "linear-gradient(" + rgba(world.accent, 0.5) + " 2px, transparent 2px), linear-gradient(90deg," + rgba(world.accent, 0.5) + " 2px, transparent 2px)";
+    floor.style.backgroundSize = cell + "px " + cell + "px";
+    floor.style.transformOrigin = "50% 0"; floor.style.transform = "perspective(" + Math.round(H * 0.55) + "px) rotateX(66deg)";
+    floor.style.webkitMaskImage = "linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,.9) 26%, rgba(0,0,0,.9) 100%)"; floor.style.maskImage = floor.style.webkitMaskImage;
+    hook(function (t) { floor.style.backgroundPosition = "0px " + ((t * 70 + phase * 30) % cell).toFixed(2) + "px"; });
+    var glowLine = line(0, horizon - 2, W, 3, rgba(world.accent, 0.9));
+    glowLine.style.boxShadow = "0 0 90px 26px " + rgba(world.accent, 0.4);
+    hook(function (t) { glowLine.style.opacity = (0.78 + Math.sin(t * 1.3 + phase) * 0.14).toFixed(3); });
+  } else if (look === "luxe") {
+    // One slow light and a fine double frame: nothing else moves.
+    softGlows(world.glows);
+    [V ? 34 : 30, V ? 46 : 42].forEach(function (inset, i) {
+      var frame = el("div", "abs", bg);
+      frame.style.left = inset + "px"; frame.style.top = inset + "px"; frame.style.width = (W - inset * 2) + "px"; frame.style.height = (H - inset * 2) + "px";
+      frame.style.border = "1px solid " + rgba(world.ink, i === 0 ? 0.3 : 0.1);
+    });
+  } else if (look === "blueprint") {
+    // A drafting sheet: fine and coarse grid, crop marks in the corners and a live coordinate readout.
+    softGlows(world.glows);
+    var grid = el("div", "bg", bg);
+    grid.style.backgroundImage = "linear-gradient(" + rgba(world.accent, 0.26) + " 1.5px, transparent 1.5px), linear-gradient(90deg," + rgba(world.accent, 0.26) + " 1.5px, transparent 1.5px), linear-gradient(" + rgba(world.accent, 0.1) + " 1px, transparent 1px), linear-gradient(90deg," + rgba(world.accent, 0.1) + " 1px, transparent 1px)";
+    grid.style.backgroundSize = "120px 120px, 120px 120px, 24px 24px, 24px 24px";
+    hook(function (t) { var d = (t * 7 + phase * 9).toFixed(2); grid.style.backgroundPosition = d + "px " + d + "px"; });
+    var m = V ? 40 : 34, arm = 46, mark = rgba(world.accent, 0.85);
+    [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]].forEach(function (c) {
+      line(c[2] > 0 ? c[0] : c[0] - arm, c[1] - 1, arm, 2, mark); line(c[0] - 1, c[3] > 0 ? c[1] : c[1] - arm, 2, arm, mark);
+    });
+    var readout = el("div", "abs", bg);
+    readout.style.right = (m + 14) + "px"; readout.style.bottom = (m + 12) + "px"; readout.style.left = "auto"; readout.style.top = "auto";
+    readout.style.font = "500 17px ui-monospace, 'DejaVu Sans Mono', 'Liberation Mono', monospace"; readout.style.letterSpacing = "0.12em"; readout.style.color = rgba(world.accent, 0.8);
+    hook(function (t) { var n = function (v) { return ("0000" + Math.floor(v)).slice(-4); }; readout.textContent = "X " + n(1200 + t * 37 + seed * 11) + "   Y " + n(640 + t * 23) + "   Z " + n(100 + t * 5); });
+  } else {
+    softGlows(world.glows);
+  }
 
   function addTag() {
     if (!sc.tag) return;
@@ -181,7 +275,15 @@ export const SCENE_PAGE = String.raw`<!doctype html>
       rise(split(title, sc.title, true), 0.15, 0.09, 46);
     }
     var win = el("div", "win"); place(win, R.x, R.y); win.style.width = R.w + "px"; win.style.height = R.h + "px";
-    win.style.boxShadow = world.mode === "dark" ? "0 40px 80px -20px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.16)" : "0 40px 80px -24px rgba(40,20,20,.34), 0 0 0 1px rgba(0,0,0,.06)";
+    // The frame around the site belongs to the look: soft glass, a printed plate, a sticker, a lit panel, a drawing.
+    var frames = {
+      editorial: "16px 16px 0 " + rgba(world.accent, 0.92) + ", 0 0 0 1.5px " + rgba(world.ink, 0.85),
+      pop: "0 0 0 5px " + world.ink + ", 16px 18px 0 5px " + world.ink,
+      night: "0 0 0 1.5px " + rgba(world.accent, 0.95) + ", 0 0 90px " + rgba(world.accent, 0.42) + ", 0 40px 80px -20px rgba(0,0,0,.8)",
+      luxe: "0 60px 110px -36px rgba(0,0,0,.62), 0 0 0 1px " + rgba(world.ink, 0.24),
+      blueprint: "0 0 0 1.5px " + rgba(world.accent, 0.95) + ", 0 30px 70px -24px rgba(0,0,0,.55)"
+    };
+    win.style.boxShadow = frames[look] || (world.mode === "dark" ? "0 40px 80px -20px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.16)" : "0 40px 80px -24px rgba(40,20,20,.34), 0 0 0 1px rgba(0,0,0,.06)");
     var bar = el("div", "bar", win); el("u", "", bar); el("u", "", bar); el("u", "", bar); el("span", "", bar, sc.url || "");
     var view = el("div", "view", win);
     var layers = (sc.layers || []).map(function (layer) {

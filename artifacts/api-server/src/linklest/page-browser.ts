@@ -3,8 +3,9 @@ import { validateUrl } from '../lib/ssrf.js';
 import { guardRoutes } from '../promo/capture.js';
 
 /**
- * Reading a page the way a person's browser does, for the sites that turn a plain request away (many shops do).
- * Used only after the plain read has failed. It costs no AI: the page is opened in the server's own headless
+ * Reading a page that needs a browser to show what it holds (pages built by scripts, or that a plain request could
+ * not get). Used only after the plain read has failed. It does not disguise itself: a site that refuses automatic
+ * readers stays unread. It costs no AI: the page is opened in the server's own headless
  * browser, left to run its scripts, and its finished HTML goes through the same parser as any other page.
  *
  * Every request the page makes passes the same address check as the plain reader (lib/ssrf.ts), pictures, video
@@ -40,7 +41,8 @@ export async function renderedPage(rawUrl: string): Promise<RenderedPage | null>
     const context = await browser.newContext({
       viewport: { width: 1366, height: 900 },
       locale: 'en-US',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      // The browser says what it is. A site that does not want automatic readers is not argued with: the person is
+      // asked for the product's photos instead (linklest/tools.ts).
       serviceWorkers: 'block',
     });
     await guardRoutes(context, validateUrl);

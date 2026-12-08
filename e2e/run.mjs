@@ -527,6 +527,8 @@ test('video of a link: the site\'s own code can be added (GitHub link or zip) an
   await page.locator('.composer textarea').fill('allbirds.com/products/mens-tree-runners');
   await page.waitForSelector('[data-option=code]');
   assert.match(await page.locator('[data-option=code]').innerText(), /Add code/);
+  // The style of the film is the person's to choose; Auto fits the site.
+  assert.match(await page.locator('[data-option=look]').innerText(), /Auto style/);
   await page.locator('[data-option=code]').click();
   assert.match(await page.locator('.codemenu__panel').innerText(), /never run, never shared/);
   // A private repository: the reason is shown where the person is, and nothing is attached.
@@ -542,6 +544,7 @@ test('video of a link: the site\'s own code can be added (GitHub link or zip) an
   await page.waitForSelector('.think');
   assert.equal(lastServer.lastChat.code, '11111111-1111-4111-8111-111111111111', 'the read goes with this request');
   assert.match(lastServer.lastChat.text, /from this link: https:\/\/allbirds\.com/);
+  assert.doesNotMatch(lastServer.lastChat.text, /look:/, 'on Auto the film chooses its own style');
   // The chat list is names only: no picture that can fail to load.
   assert.equal(await page.locator('.chat-item img').count(), 0);
   assert.deepEqual(errors, []);

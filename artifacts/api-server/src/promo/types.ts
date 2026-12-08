@@ -108,7 +108,17 @@ export interface SceneSpec {
 /** A scene with every Time turned into seconds, ready for the page. */
 export interface TimedScene extends SceneSpec { duration: number; beats: number[]; voiceAt: number }
 
-export interface Project { brand: Brand; worlds: World[]; scenes: SceneSpec[] }
+/**
+ * The art direction of a film: its backgrounds, the frame around the site, the type and the color worlds. Chosen to
+ * fit the site and what the person asked for, so two films do not look like one template in two colors.
+ */
+export const LOOKS = ['studio', 'editorial', 'pop', 'night', 'luxe', 'blueprint'] as const;
+export type Look = (typeof LOOKS)[number];
+/** How the narrator speaks and the script is worded. */
+export const TONES = ['calm', 'lively', 'friendly', 'premium', 'bold'] as const;
+export type Tone = (typeof TONES)[number];
+
+export interface Project { brand: Brand; worlds: World[]; scenes: SceneSpec[]; look: Look }
 
 /** What the writer (an LLM, or the built-in fallback) decides. It never writes coordinates: it points at boxes. */
 export interface PlanClause { say: string; focus?: string | null; caption?: string | null }
@@ -118,6 +128,10 @@ export interface Plan {
   intro: string;
   scenes: PlanScene[];
   mobile?: { title: string; say: string; bullets: string[] } | null;
+  /** The writer's choice of art direction and voice (first and second choice of look), when it made one. */
+  look?: Look;
+  look2?: Look;
+  tone?: Tone;
   /** One scene that names the features the pages could not show (only when the site's code was read). */
   more?: { title: string; say: string } | null;
   outro: string;

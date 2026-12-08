@@ -61,6 +61,8 @@ export interface StoryboardCard {
   error?: string;
   /** Videos filmed from the real site: how many times the render was started (a restart can lose one). */
   attempts?: number;
+  /** A filmed video's art direction, when the person chose one (promo/types.ts LOOKS). Without it the film chooses. */
+  look?: string;
   /** The site's own code, when the person gave it, read to find every feature: a saved read (linklest/code-store.ts) or a public GitHub link. */
   codeId?: string;
   codeUrl?: string;

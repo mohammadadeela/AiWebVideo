@@ -4,10 +4,10 @@ import type { Browser } from 'playwright';
 import { assemble, detectSilences, encodeWav, makeMusic, mixDown, placeVoices, prepareVoice } from './audio.js';
 import { pickBeats } from './beats.js';
 import { captureSite, type CaptureOptions } from './capture.js';
-import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, wordBudget, wordsIn, type VoiceTiming } from './director.js';
+import { chooseLook, defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, wordBudget, wordsIn, type VoiceTiming } from './director.js';
 import { buildWorlds, pickBrandColors } from './palette.js';
 import { renderScene, renderStills, writeScenePage } from './render.js';
-import { FPS, type Feature, type Plan, type Project, type Ratio, type SiteCapture, type TimedScene } from './types.js';
+import { FPS, type Feature, type Look, type Plan, type Project, type Ratio, type SiteCapture, type TimedScene, type Tone } from './types.js';
 
 export interface PromoOptions {
   url: string;
@@ -20,7 +20,11 @@ export interface PromoOptions {
   /** The writer: a text model call. Without it, or when its answer cannot be used, the built-in plan is used. */
   write?: (prompt: string) => Promise<string>;
   /** The narrator: text in, the path of an audio file out. Without it the video is a silent preview with subtitles. */
-  speak?: (text: string, sceneId: string) => Promise<string>;
+  speak?: (text: string, sceneId: string, tone?: Tone) => Promise<string>;
+  /** The look the person chose. Without one the film chooses what fits the site (promo/director.ts chooseLook). */
+  look?: Look;
+  /** This film's variation number: the same site filmed twice does not come out identical. Default: from the work folder's name. */
+  seed?: number;
   /** Stop the job when the narrator fails (before any rendering), instead of delivering a silent version. */
   voiceRequired?: boolean;
   /** A ready plan (for example one a person edited). Skips the writer. */
@@ -90,7 +94,7 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   let plan = options.plan;
   if (!plan && options.write) {
     try {
-      const prompt = planPrompt(site, { seconds: target, language: options.language, brief: options.brief, features, summary: options.knowledge?.summary });
+      const prompt = planPrompt(site, { seconds: target, language: options.language, brief: options.brief, features, summary: options.knowledge?.summary, look: options.look });
       plan = parsePlan(await options.write(prompt), site, target, features);
       // The video lasts as long as its narration. A script well under the length that was asked for is written
       // once more with the count in hand; the longer of the two is kept.
@@ -107,7 +111,9 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   }
   plan ??= defaultPlan(site, target, features);
   const brandColors = pickBrandColors(site.brand.colors);
-  const project = direct(site, plan, buildWorlds(brandColors.primary, brandColors.secondary), features);
+  const seed = options.seed ?? [...path.basename(workDir)].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973, 7);
+  const look = chooseLook(plan, site, seed, options.look);
+  const project = direct(site, plan, buildWorlds(brandColors.primary, brandColors.secondary, look), features, look);
   await fs.writeFile(path.join(workDir, 'project.json'), JSON.stringify({ plan, project }, null, 2));
   progress('write', 1, 1);
 
@@ -122,7 +128,7 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
         progress('voice', index, project.scenes.length);
         const script = scene.narration.map((clauses) => clauses.join(' ')).join(' ');
         const file = path.join(workDir, `voice_${scene.id}.wav`);
-        const seconds = await prepareVoice(await options.speak(script, scene.id), file);
+        const seconds = await prepareVoice(await options.speak(script, scene.id, plan.tone), file);
         voices[scene.id] = { seconds, beats: pickBeats(scene.narration, seconds, await detectSilences(file)) };
         voiceFiles[scene.id] = file;
       }
@@ -145,6 +151,7 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
         scene, world: worldOf(scene.world), brand, ratio,
         subtitles: ratio === '9:16' || !voiced,
         nextWash: scenes[index + 1] ? worldOf(scenes[index + 1].world).from : undefined,
+        look, seed,
       });
       jobs.push({ ratio, scene, html, mp4: path.join(workDir, `${name}.mp4`) });
     }

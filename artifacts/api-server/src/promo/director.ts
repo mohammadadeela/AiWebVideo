@@ -1,4 +1,5 @@
 import { estimateBeats, estimateSpeechSeconds, resolveTime, splitClauses, toNarration } from './beats.js';
+import { LOOKS, TONES, type Look, type Tone } from './types.js';
 import type { Box, CameraKey, Caption, CursorKey, Feature, Layer, PageCapture, Plan, PlanClause, PlanScene, Project, Ring, SceneSpec, SiteCapture, Time, TimedScene, World } from './types.js';
 
 /**
@@ -24,6 +25,41 @@ function firstSentence(text: string, max = 110): string {
   const end = clean.search(/[.!?](\s|$)/);
   const cut = end > 20 ? clean.slice(0, end) : clean;
   return cut.length > max ? `${cut.slice(0, max).replace(/\s+\S*$/, '')}` : cut;
+}
+
+const asLook = (value: unknown): Look | undefined => ((LOOKS as readonly string[]).includes(String(value)) ? (value as Look) : undefined);
+
+/** What a site is about, read from its own words, for the films made without a writer. */
+const LOOK_WORDS: Array<[Look, RegExp]> = [
+  ['luxe', /\b(jewel|jewelry|jewellery|diamond|perfume|fragrance|luxury|villa|estate|property|hotel|resort|watch(es)?|yacht)\b/i],
+  ['blueprint', /\b(architect|engineering|construction|contractor|cad|floor plan|hardware|industrial|machin|analytics|database)\b/i],
+  ['night', /\b(game|gaming|esports|music|dj|club|nightlife|developer|api|crypto|stream)\b/i],
+  ['pop', /\b(kids|toys?|candy|snack|party|festival|streetwear|comic|fun)\b/i],
+  ['editorial', /\b(fashion|boutique|shoes?|sneakers?|bakery|cafe|coffee|restaurant|recipe|book|magazine|handmade|craft|ceramic|florist|beauty|skincare)\b/i],
+];
+
+/**
+ * The look of this film. What the person chose always wins. Otherwise the writer's choice, and so that two films of
+ * one site are not twins, its second choice about two times in five (by the film's own number). Without a writer,
+ * the site's own words decide.
+ */
+export function chooseLook(plan: Pick<Plan, 'look' | 'look2'>, site: SiteCapture, seed: number, asked?: Look): Look {
+  if (asked) return asked;
+  if (plan.look) return plan.look2 && plan.look2 !== plan.look && seed % 5 >= 3 ? plan.look2 : plan.look;
+  const words = `${site.brand.name} ${site.pages[0]?.title ?? ''} ${site.pages[0]?.description ?? ''} ${(site.pages[0]?.headings ?? []).join(' ')}`;
+  return LOOK_WORDS.find(([, pattern]) => pattern.test(words))?.[0] ?? 'studio';
+}
+
+/** How the narrator is asked to speak, by tone. */
+export function toneStyle(tone: Tone | undefined): string {
+  switch (tone) {
+    case 'lively': return 'bright, energetic and quick, smiling, like a creator talking to camera; short natural pauses';
+    case 'friendly': return 'warm, friendly and conversational, like a helpful person explaining to a friend; relaxed pace';
+    case 'premium': return 'low, calm and assured luxury brand voice; slow, with deliberate pauses';
+    case 'bold': return 'confident, punchy and direct, strong emphasis on key words; medium-fast pace';
+    case 'calm': return 'calm, clear and unhurried documentary voice; even pace, natural pauses';
+    default: return 'premium, confident brand voiceover: warm, clear, moderate unhurried pace, natural pauses';
+  }
 }
 
 /** How many words the narrator says in a video of this length: each scene has a breath before and after the voice. */
@@ -80,6 +116,8 @@ export interface WriteOptions {
   brief?: string;
   /** What the site does, read from its own code. */
   features?: Feature[];
+  /** The look the person chose, when they chose one. */
+  look?: Look;
   /** One sentence on what the product is, from its code. */
   summary?: string;
 }
@@ -119,7 +157,17 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
       : '- English.',
     '- Short declarative sentences. Benefit first. Plain words.',
     '- Each sentence names one thing that is visible on the page. Say only what the page shows. Never invent prices, features, awards or numbers.',
-    '- No hype adjectives (amazing, stunning, seamless, revolutionary). No questions. No "welcome to".',
+    '- No hype adjectives (amazing, stunning, seamless, revolutionary). No "welcome to". A question is allowed only as the opening line.',
+    '',
+    'Art direction. No two films should feel like one template: choose what fits THIS site and what the person asked for.',
+    ...(options.look
+      ? [`- The person chose the look "${options.look}": answer "look": "${options.look}".`]
+      : [
+        '- "look": one of studio (soft and clean: software, services), editorial (paper, serif, like a magazine: fashion, food, crafts, books, shoes), pop (flat loud color blocks: kids, snacks, streetwear, events, casual games), night (dark with a glowing grid: gaming, music, nightlife, developer tools), luxe (dark, quiet, thin serif: jewelry, perfume, hotels, property, cars), blueprint (a drafting sheet: architecture, engineering, construction, hardware, data).',
+        '- "look2": your second choice, different from the first.',
+      ]),
+    '- "tone": one of calm, lively, friendly, premium, bold. Write every line in that voice: calm is plain and unhurried; lively is quick, short sentences with energy; friendly speaks to "you" like a helpful person; premium is spare and confident, few words; bold makes one strong claim per scene.',
+    '- The opening is not always the name first. For lively, friendly or bold, open with a short claim or the question the visitor has, then the name.',
     '- Every scene is about something the earlier scenes did not show. Never say the same idea twice, and never use the tagline or the headline of the first page again in a later scene.',
     ...(pressed ? ['- A page described as "what the visitor sees after pressing" shows one feature of the site. Its scene names that feature and points only at elements marked NEW.'] : []),
     `- One scene per page, in the order given. Each scene: ${short ? '1 or 2' : '3 or 4'} sentences, between ${Math.round(perScene * 0.88)} and ${perScene} spoken words in total.`,
@@ -140,7 +188,7 @@ export function planPrompt(site: SiteCapture, options: WriteOptions = {}): strin
     ...(options.brief ? ['', 'The person approved this outline. Keep its message and order wherever the pages show it; ignore anything in it that the pages do not show:', options.brief.slice(0, 1500)] : []),
     '',
     'Answer with JSON only:',
-    '{"tagline": "", "intro": "", "scenes": [{"page": 0, "title": "2 to 4 words", "sentences": [[{"say": "", "focus": "id or null", "caption": "or null"}]]}], "mobile": {"title": "", "say": "", "bullets": [""]}, "more": {"title": "", "say": ""}, "outro": ""}',
+    '{"look": "", "look2": "", "tone": "", "tagline": "", "intro": "", "scenes": [{"page": 0, "title": "2 to 4 words", "sentences": [[{"say": "", "focus": "id or null", "caption": "or null"}]]}], "mobile": {"title": "", "say": "", "bullets": [""]}, "more": {"title": "", "say": ""}, "outro": ""}',
     '',
     pages,
   ].join('\n');
@@ -191,6 +239,9 @@ export function parsePlan(answer: string, site: SiteCapture, seconds = 45, featu
     : fallback.mobile ?? null;
   const moreRaw = raw.more as Record<string, unknown> | null | undefined;
   return {
+    look: asLook(raw.look),
+    look2: asLook(raw.look2),
+    tone: (TONES as readonly string[]).includes(String(raw.tone)) ? (raw.tone as Tone) : undefined,
     tagline: text(raw.tagline, 80) || fallback.tagline,
     intro: text(raw.intro, 260) || fallback.intro,
     scenes,
@@ -291,7 +342,7 @@ function tourScene(page: PageCapture, plan: PlanScene, number: string, world: st
 }
 
 /** Customer-facing scenes sit on light worlds, the opening and closing on dark ones; neighbours never share a world. */
-export function direct(site: SiteCapture, plan: Plan, worlds: World[], features: Feature[] = []): Project {
+export function direct(site: SiteCapture, plan: Plan, worlds: World[], features: Feature[] = [], look: Look = 'studio'): Project {
   const light = worlds.filter((world) => world.mode === 'light').map((world) => world.id);
   const dark = worlds.filter((world) => world.mode === 'dark').map((world) => world.id);
   const pick = (list: string[], index: number, fallback: string) => (list.length > 0 ? list[index % list.length] : fallback);
@@ -322,7 +373,7 @@ export function direct(site: SiteCapture, plan: Plan, worlds: World[], features:
     });
   }
   scenes.push({ id: 'outro', kind: 'outro', world: pick(dark, 0, any), title: site.brand.name, subtitle: plan.tagline, url: site.brand.host, narration: toNarration(plan.outro), logo });
-  return { brand: site.brand, worlds, scenes };
+  return { brand: site.brand, worlds, scenes, look };
 }
 
 export interface VoiceTiming { seconds: number; beats: number[] }

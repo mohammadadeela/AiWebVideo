@@ -91,6 +91,7 @@ export const TOOL_DECLARATIONS = [
         voice: { type: 'BOOLEAN', description: 'Add a voiceover' },
         language: S('Language of on-screen text and voiceover, e.g. en, ar'),
         sourceUrl: S('The page the video is about, if any. With it, the video is filmed from the real page.'),
+        look: S('Only with sourceUrl and only when the user asked for a visual style: the look of the film. Otherwise leave it out and the film chooses what fits the site.', { enum: ['studio', 'editorial', 'pop', 'night', 'luxe', 'blueprint'] }),
         codeUrl: S('A public GitHub repository holding the code of that site (github.com/name/project), only when the user gave one. It is read to find every feature of the site.'),
         scenes: {
           type: 'ARRAY',
@@ -251,7 +252,9 @@ export function normalizeStoryboard(args: Record<string, unknown>, id: string = 
   // The site's code is only ever used for a video filmed from the site.
   const codeId = sourceUrl && /^[0-9a-f-]{36}$/i.test(str(args.codeId, 40)) ? str(args.codeId, 40) : '';
   const repo = sourceUrl && !codeId ? parseRepo(str(args.codeUrl, 300)) : null;
+  const look = sourceUrl && ['studio', 'editorial', 'pop', 'night', 'luxe', 'blueprint'].includes(str(args.look, 12)) ? str(args.look, 12) : '';
   return {
+    ...(look ? { look } : {}),
     ...(codeId ? { codeId } : {}),
     ...(repo ? { codeUrl: `https://github.com/${repo.owner}/${repo.repo}` } : {}),
     id,

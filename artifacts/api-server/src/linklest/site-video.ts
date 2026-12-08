@@ -17,6 +17,8 @@ import { makePromo, type PromoOptions } from '../promo/index.js';
 import type { Ratio } from '../promo/types.js';
 import type { StoryboardCard, VideoCard, VideoFormat } from './cards.js';
 import { featurePrompt, parseFeatures, readGithubRepo } from './code-reader.js';
+import { toneStyle } from '../promo/director.js';
+import { LOOKS, type Look, type Tone } from '../promo/types.js';
 import { loadCodeRead } from './code-store.js';
 import { notifyAutomations } from './connectors.js';
 import { refundCredits } from './credits.js';
@@ -167,9 +169,13 @@ async function run(job: SiteVideoJob): Promise<void> {
     return response.text ?? '';
   };
 
-  const speak = async (text: string, sceneId: string): Promise<string> => {
+  const speak = async (text: string, sceneId: string, tone?: Tone): Promise<string> => {
     // One retry: a single dropped voice request should not cost the person their video.
-    const take = async () => interactionOutput(await runInteraction(buildTtsRequest(text, undefined, voiceModel), { timeoutMs: 120_000, pollMs: 1_500 }), 'audio');
+    // The narrator speaks in the tone the script was written in (calm, lively, friendly, premium, bold).
+    const request = buildTtsRequest(text, undefined, voiceModel);
+    const spoken = ((request.input as Array<{ content: Array<{ annotations: Array<{ style: string }> }> }>)[0]).content[0];
+    spoken.annotations = [{ ...spoken.annotations[0], style: toneStyle(tone) }];
+    const take = async () => interactionOutput(await runInteraction(request, { timeoutMs: 120_000, pollMs: 1_500 }), 'audio');
     const audio = await take().catch(() => null) ?? await take();
     if (!audio?.data) throw new Error('The voice model returned no audio.');
     const bytes = Buffer.from(audio.data, 'base64');
@@ -206,6 +212,8 @@ async function run(job: SiteVideoJob): Promise<void> {
       language: card.language,
       brief: outlineOf(card),
       knowledge,
+      look: (LOOKS as readonly string[]).includes(card.look ?? '') ? (card.look as Look) : undefined,
+      seed: [...`${card.id}${card.attempts ?? 0}`].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973, 7),
       guard: validateUrl,
       write,
       speak: card.voice ? speak : undefined,

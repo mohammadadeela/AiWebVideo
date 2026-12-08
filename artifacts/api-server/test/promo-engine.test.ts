@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeWav, encodeWav, makeMusic, RATE } from '../src/promo/audio.js';
 import { estimateBeats, parseSilences, pickBeats, resolveTime, splitClauses, toNarration } from '../src/promo/beats.js';
-import { defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, wordBudget, wordsIn } from '../src/promo/director.js';
+import { chooseLook, defaultPlan, direct, parsePlan, planPrompt, subtitles, timeScenes, toSrt, toneStyle, wordBudget, wordsIn } from '../src/promo/director.js';
+import { LOOKS, TONES } from '../src/promo/types.js';
+import { contrast } from '../src/promo/palette.js';
+import { normalizeStoryboard } from '../src/linklest/tools.js';
 import { buildWorlds, contrast, pickBrandColors } from '../src/promo/palette.js';
 import { FONT_CSS } from '../src/promo/fonts.js';
 import { FONTS_PLACEHOLDER, SCENE_PAGE, SPEC_PLACEHOLDER } from '../src/promo/scene-page.js';
@@ -279,4 +282,57 @@ test('a screen that a press brought up is filmed as the press, then what it open
   assert.equal(fallback.scenes[1].title, 'Gift cards');
   assert.match(fallback.scenes[1].sentences[0][0].say, /A card for any amount/);
   assert.match(fallback.more?.say ?? '', /gift cards, framing, order tracking/);
+});
+
+test('a film has an art direction that fits the site and the person, and two films of one site are not twins', () => {
+  // Every look builds its own four color worlds from the brand, each readable.
+  const seen = new Set<string>();
+  for (const look of LOOKS) {
+    const worlds = buildWorlds('#d9532b', '#1f5c5a', look);
+    assert.equal(worlds.length, 4, look);
+    assert.equal(new Set(worlds.map((world) => world.id)).size, 4, look);
+    for (const world of worlds) {
+      assert.match(world.from, /^#[0-9a-f]{6}$/, `${look} ${world.id}`);
+      assert.ok(contrast(world.ink, world.from) >= 4.5, `${look} ${world.id}: text must be readable on its background`);
+      for (const glow of world.glows) assert.match(glow.color, /^#[0-9a-f]{6}$/);
+    }
+    seen.add(worlds.map((world) => world.from).join());
+    assert.match(SCENE_PAGE, new RegExp(look === 'studio' ? 'softGlows\\(world\\.glows\\)' : `look === "${look}"`), `${look} is drawn`);
+  }
+  assert.equal(seen.size, LOOKS.length, 'no two looks share their backgrounds');
+  assert.deepEqual(buildWorlds('#d9532b', '#1f5c5a'), buildWorlds('#d9532b', '#1f5c5a', 'studio'));
+
+  // The person's choice always wins; otherwise the writer's, with its second choice about two times in five.
+  const both = { look: 'editorial', look2: 'luxe' } as const;
+  assert.equal(chooseLook(both, site, 3, 'night'), 'night');
+  const picks = Array.from({ length: 10 }, (_, seed) => chooseLook(both, site, seed));
+  assert.equal(picks.filter((look) => look === 'editorial').length, 6);
+  assert.equal(picks.filter((look) => look === 'luxe').length, 4);
+  assert.equal(chooseLook({ look: 'pop' }, site, 4), 'pop');
+  // Without a writer the site's own words decide (an art print shop is not a software studio).
+  const shop: SiteCapture = { ...site, pages: [{ ...site.pages[0], title: 'Handmade ceramic cups and bakery goods', description: '' }] };
+  assert.equal(chooseLook({}, shop, 0), 'editorial');
+  assert.equal(chooseLook({}, { ...site, brand: { ...site.brand, name: 'Acme' }, pages: [{ ...site.pages[0], title: 'Acme', description: 'Software for teams', headings: [] }] }, 0), 'studio');
+
+  // The writer is asked to choose, in words it can act on, and is held to the person's choice when there is one.
+  const prompt = planPrompt(site, { seconds: 30 });
+  assert.match(prompt, /No two films should feel like one template/);
+  for (const look of LOOKS) assert.match(prompt, new RegExp(`\\b${look} \\(`), look);
+  for (const tone of TONES) assert.match(prompt, new RegExp(`\\b${tone}\\b`), tone);
+  assert.match(planPrompt(site, { seconds: 30, look: 'luxe' }), /The person chose the look "luxe"/);
+  assert.doesNotMatch(planPrompt(site, { seconds: 30, look: 'luxe' }), /"look2": your second choice/);
+  const plan = parsePlan('{"look":"night","look2":"studio","tone":"bold","scenes":[{"page":0,"sentences":[[{"say":"Hello."}]]}]}', site, 30);
+  assert.deepEqual([plan.look, plan.look2, plan.tone], ['night', 'studio', 'bold']);
+  const odd = parsePlan('{"look":"vaporwave","tone":"shouty","scenes":[{"page":0,"sentences":[[{"say":"Hello."}]]}]}', site, 30);
+  assert.deepEqual([odd.look, odd.tone], [undefined, undefined], 'an unknown look or tone is not used');
+  assert.equal(direct(site, plan, buildWorlds('#d9532b', '#1f5c5a', 'night'), [], 'night').look, 'night');
+  assert.equal(direct(site, plan, buildWorlds('#d9532b', '#1f5c5a')).look, 'studio');
+  // The narrator is directed by the tone the script was written in.
+  assert.equal(new Set(TONES.map((tone) => toneStyle(tone))).size, TONES.length);
+  assert.match(toneStyle('lively'), /energetic/);
+  assert.match(toneStyle(undefined), /brand voiceover/);
+  // A look travels on the card only for a filmed video, and only a known one.
+  assert.equal(normalizeStoryboard({ title: 'Promo', sourceUrl: 'a.com', look: 'editorial' }).look, 'editorial');
+  assert.equal(normalizeStoryboard({ title: 'Promo', sourceUrl: 'a.com', look: 'vaporwave' }).look, undefined);
+  assert.equal(normalizeStoryboard({ title: 'Ad', look: 'editorial' }).look, undefined);
 });
