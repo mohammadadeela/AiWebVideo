@@ -282,19 +282,25 @@ test('tools: Create image, Create video and Build a website set the chat box its
   assert.equal(await page.locator('.composer textarea').inputValue(), '');
   assert.equal(await page.locator('.composer--tool').count(), 0, 'afterwards the box is a plain message again');
 
-  // Create video: the format, the length (each with its price) and the sound are in the box; a link is all it needs.
+  // Create video: the format, the length and the sound are in the box. Described in words it is generated and each
+  // length shows its price; with a link it is filmed from the real site at one price, whatever the length.
   await page.locator('.nav-item:has-text("Create video")').click();
   await page.waitForSelector('.composer--tool[data-tool=video]');
   assert.equal(new URL(page.url()).pathname, '/', 'a fresh chat');
+  await page.locator('.composer textarea').fill('A calm morning in our new café');
+  await page.locator('[data-option=seconds]').click();
+  assert.match(await page.locator('.menu--up .menu__item:has-text("30 s")').innerText(), /3,300 credits/, 'each length shows its price');
+  await page.keyboard.press('Escape');
+  assert.match(await page.locator('.composer__hint').innerText(), /1,800 credits, only when you press Create/);
   await page.locator('.composer textarea').fill('allbirds.com/products/mens-tree-runners the summer offer');
   await page.waitForSelector('.link-chip__title:has-text("Tree Runners")');
   assert.equal(await page.locator('.ideas').count(), 0, 'the tool says what to make, so the link offers no other ideas');
   await pickOption(page, 'goal', 'Instagram Reel');
   await page.locator('[data-option=seconds]').click();
-  assert.match(await page.locator('.menu--up .menu__item:has-text("30 s")').innerText(), /3,300 credits/, 'each length shows its price');
+  assert.doesNotMatch(await page.locator('.menu--up .menu__item:has-text("30 s")').innerText(), /credits/, 'a filmed video has one price');
   await page.locator('.menu--up .menu__item:has-text("30 s")').click();
   assert.match(await page.locator('[data-option=seconds]').innerText(), /30 s/);
-  assert.match(await page.locator('.composer__hint').innerText(), /3,300 credits, only when you press Create/);
+  assert.match(await page.locator('.composer__hint').innerText(), /250 credits, only when you press Create/, 'the price of a video filmed from the link');
   await page.locator('.composer textarea').press('Enter');
   await page.waitForSelector('.think');
   assert.equal(lastServer.lastChat.text, 'Make a 30-second Instagram Reel (9:16, with voiceover) from this link: https://allbirds.com/products/mens-tree-runners\nFocus on: the summer offer');

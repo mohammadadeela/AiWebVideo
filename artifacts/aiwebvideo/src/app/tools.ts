@@ -63,6 +63,13 @@ const has = (value: string | undefined) => Boolean(value && value.trim());
 const isLink = (value: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(value.trim());
 const tail = (notes: string | undefined, lead = 'Focus on') => (has(notes) ? `\n${lead}: ${notes!.trim()}` : '');
 const videoPrice = (seconds: string, prices: Prices) => prices.video?.[seconds] ?? 0;
+/**
+ * What a video costs. One about a link is filmed from the real site at one price, whatever its length
+ * (api-server linklest/site-video.ts); one from photos or words alone is generated and priced by its length.
+ */
+const videoCost = (values: Values, seconds: string, prices: Prices) => (has(values.link) && prices.linkVideo ? prices.linkVideo : videoPrice(seconds, prices));
+/** True while the length decides the price: no link in the box. */
+export const pricedByLength = (values: Values) => !has(values.link);
 
 const VIDEO_GOALS: Array<Choice & { shape: Shape; words: string }> = [
   { id: 'tiktok', label: 'TikTok', hint: '9:16', shape: '9:16', words: 'TikTok video' },
@@ -154,7 +161,7 @@ export const TOOLS: Tool[] = [
       if (photos > 0) return { via: 'chat', text: `${what} from the attached photos${tail(values.details)}` };
       return { via: 'chat', text: `${what} about: ${(values.details ?? '').trim()}` };
     },
-    price: (values, prices) => videoPrice(values.seconds, prices),
+    price: (values, prices) => videoCost(values, values.seconds, prices),
   },
   {
     id: 'product',
@@ -182,7 +189,7 @@ export const TOOLS: Tool[] = [
             : `Make a ${values.seconds}-second product video ad (${values.shape}) ${from}`;
       return { via: 'chat', text: `${text}${tail(values.notes)}` };
     },
-    price: (values, prices) => (values.output === 'captions' ? 0 : values.output === 'photos' ? prices.image : videoPrice(values.seconds, prices)),
+    price: (values, prices) => (values.output === 'captions' ? 0 : values.output === 'photos' ? prices.image : videoCost(values, values.seconds, prices)),
   },
   {
     id: 'image',
@@ -259,7 +266,7 @@ export const TOOLS: Tool[] = [
           : `Make a 30-second listing video ${source ? `from this property page: ${source}` : 'from the attached listing photos'}`;
       return { via: 'chat', text: `${text}${tail(values.notes)}` };
     },
-    price: (values, prices) => (values.output === 'post' ? 0 : videoPrice(values.output === 'teaser' ? '8' : '30', prices)),
+    price: (values, prices) => (values.output === 'post' ? 0 : videoCost(values, values.output === 'teaser' ? '8' : '30', prices)),
   },
   {
     id: 'site',

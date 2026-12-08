@@ -4,7 +4,7 @@ import { t, useT, type Key } from '../i18n';
 import { Menu, MenuItem, useMenu } from './Menu';
 import { api } from '../api';
 import { openModal, openPage, runTool, send, setMode, setTool, setToolValue, stop, toast, useStore, type ActiveTool, type OutgoingFile } from '../store';
-import { TOOLS, choicesOf, fill, photoLimit, toolById, type Choice, type Field, type Missing } from '../tools';
+import { TOOLS, choicesOf, fill, photoLimit, pricedByLength, toolById, type Choice, type Field, type Missing } from '../tools';
 import { STARTER_ICONS } from './Starter';
 import { findLink, ideasFor, withoutLink, LINK_IDEAS, type LinkKind } from '../../../../api-server/src/linklest/links';
 
@@ -321,8 +321,9 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
     return price ? t('stThenCost', { n: numberText(price) }) : t('stPlanFree');
   })();
   const optionHint = (field: Extract<Field, { kind: 'choice' }>) => (option: Choice) => {
-    // A length shows what it costs, so the price is known before choosing.
-    const cost = field.key === 'seconds' && tool && tool.id !== 'voice' ? me?.prices.video?.[option.id] ?? 0 : 0;
+    // A length shows what it costs, so the price is known before choosing. With a link in the box the video is
+    // filmed from the real site at one price, so the lengths carry no price of their own.
+    const cost = field.key === 'seconds' && tool && tool.id !== 'voice' && values && pricedByLength(values) ? me?.prices.video?.[option.id] ?? 0 : 0;
     return cost ? t('credits', { n: numberText(cost) }) : option.hint ?? '';
   };
   const pickIdea = (idea: string) => {

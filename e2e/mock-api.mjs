@@ -5,7 +5,7 @@ import path from 'node:path';
 export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false, logos = false }) {
 const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '', LOGOS: logos ? '1' : '' };
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
-const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, siteBuild: 800, siteEdit: 500, video: { 8: 1100, 15: 1800, 30: 3300 } };
+const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, siteBuild: 800, siteEdit: 500, linkVideo: 250, video: { 8: 1100, 15: 1800, 30: 3300 } };
 const now = Date.now();
 const chats = signedIn ? [
   { id: '11111111-1111-4111-8111-111111111111', title: 'Sneaker TikTok ad', pinned: false, thumbnail_url: null, updated_at: new Date(now - 3600e3).toISOString() },
