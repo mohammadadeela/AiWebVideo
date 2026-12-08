@@ -115,3 +115,14 @@ export type ChatMode = 'fast' | 'pro';
 export function messagePrice(pricing: LinklestPricing, mode: ChatMode): number {
   return mode === 'pro' ? pricing.chatPro : pricing.chatFast;
 }
+
+/** Lengths a video filmed from a link can have. 60 and 90 are the full promo: more pages, a phone scene, more narration. */
+export const SITE_VIDEO_SECONDS = [8, 15, 30, 60, 90] as const;
+
+/**
+ * What a video filmed from a link costs. Up to 30 seconds is the base price; a full promo takes twice or three times
+ * the narration and the rendering, and is priced the same way (60 s: 2x, 90 s: 3x), so the margin stays the same.
+ */
+export function siteVideoPrice(pricing: Pick<LinklestPricing, 'siteVideo'>, seconds: number): number {
+  return pricing.siteVideo * (seconds > 60 ? 3 : seconds > 30 ? 2 : 1);
+}

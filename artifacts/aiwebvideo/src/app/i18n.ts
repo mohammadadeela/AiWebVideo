@@ -126,6 +126,7 @@ const en = {
   stPlanFree: 'Written in the chat, like any message.',
   stThenCost: 'You see the plan first. The result is {n} credits, only when you press Create.',
   stStarting: 'Starting…',
+  stLinkOnly: 'with a link',
   moreFrom: 'More from Linklest',
   // settings
   account: 'Account',

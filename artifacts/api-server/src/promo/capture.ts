@@ -239,10 +239,32 @@ async function captureLogo(page: Page, file: string, scale: number): Promise<{ s
   } catch { return null; } finally { await handle.dispose(); }
 }
 
+/**
+ * A cookie or consent banner over the page would be in every frame of the film. Press its accept or close button
+ * when there is one (the way a visitor would), then hide what is left of the known banner boxes. Nothing else on
+ * the page is touched, and a failure here never stops the capture.
+ */
+export const BANNER_BOXES = '#onetrust-banner-sdk, #onetrust-consent-sdk, #CybotCookiebotDialog, #cookie-law-info-bar, #cookiescript_injected, .cc-window, .cky-consent-container, .cookie-banner, .cookie-consent, .cookie-notice, [id*="cookie-banner" i], [id*="cookie-consent" i], [id*="cookieconsent" i], [class*="cookie-banner" i], [class*="cookie-consent" i], [class*="cookieconsent" i], [aria-label*="cookie" i][role="dialog"], [class*="gdpr" i][class*="banner" i]';
+const BANNER_ACCEPT = /^(accept( all( cookies)?)?|allow( all)?|agree|i agree|got it|ok(ay)?|continue|close|dismiss|موافق|أوافق|قبول|قبول الكل|حسنا|إغلاق)$/i;
+
+async function clearBanners(page: Page): Promise<void> {
+  await page.evaluate(({ boxes, accept }) => {
+    const pattern = new RegExp(accept.source, accept.flags);
+    for (const box of Array.from(document.querySelectorAll<HTMLElement>(boxes))) {
+      const button = Array.from(box.querySelectorAll<HTMLElement>('button, a, [role="button"], input[type="button"], input[type="submit"]'))
+        .find((item) => pattern.test((item.innerText || (item as HTMLInputElement).value || item.getAttribute('aria-label') || '').trim()));
+      try { button?.click(); } catch { /* the banner is hidden below either way */ }
+    }
+  }, { boxes: BANNER_BOXES, accept: { source: BANNER_ACCEPT.source, flags: BANNER_ACCEPT.flags } }).catch(() => undefined);
+  await page.waitForTimeout(350).catch(() => undefined);
+  await page.addStyleTag({ content: `${BANNER_BOXES} { display: none !important; visibility: hidden !important; }` }).catch(() => undefined);
+}
+
 async function capturePage(page: Page, url: string, outDir: string, index: number, timeout: number): Promise<{ capture: PageCapture; facts: PageFacts } | null> {
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout }).catch(() => null);
   if (!response || response.status() >= 400) return null;
   await settle(page, DESKTOP.height, MAX_TALL_CSS);
+  await clearBanners(page);
   const facts = await readFacts(page);
   if (facts.textLength < 40 && facts.boxes.length < 3) return null; // blank shell or error screen
   // A bot check is not the site: a video of it would be worthless, so the job stops and the person is not charged.
@@ -303,6 +325,7 @@ export async function captureSite(browser: Browser, startUrl: string, outDir: st
         const response = await mobilePage.goto(first.capture.url, { waitUntil: 'domcontentloaded', timeout }).catch(() => null);
         if (response && response.status() < 400) {
           await settle(mobilePage, PHONE.height, MAX_PHONE_TALL_CSS);
+          await clearBanners(mobilePage);
           const height = await mobilePage.evaluate(() => document.documentElement.scrollHeight);
           pages[0].mobileTall = await shoot(mobilePage, path.join(outDir, 'p0_phone.jpg'), PHONE.scale, Math.max(PHONE.height, Math.min(MAX_PHONE_TALL_CSS, height)));
         } else warnings.push('The phone version did not load: the phone scene is left out.');

@@ -3,7 +3,7 @@ import { videoCreditQuote } from '../lib/credits.js';
 import { UNITS_PER_INTERNAL, getVisibleCredits } from './credits.js';
 import { pageDataBlock, readPage, PageReadError } from './page-reader.js';
 import type { ChatCard, HooksCard, LinkCard, MediaCard, MediaKind, ScriptCard, SiteCard, StoryboardCard, StoryboardScene, VideoFormat } from './cards.js';
-import type { LinklestPricing } from './pricing.js';
+import { SITE_VIDEO_SECONDS, siteVideoPrice, type LinklestPricing } from './pricing.js';
 import { accountView, addMemory, forgetAbout, memoryEnabled, saidByUser } from './memory.js';
 
 /**
@@ -81,7 +81,7 @@ export const TOOL_DECLARATIONS = [
       properties: {
         title: S('Short title of the video'),
         format: S('Aspect ratio', { enum: ['9:16', '1:1', '16:9'] }),
-        seconds: N('Total length', { enum: [8, 15, 30] }),
+        seconds: N('Total length. 60 and 90 only with sourceUrl: a full promo of the site across several pages. Without a link the longest is 30.', { enum: [8, 15, 30, 60, 90] }),
         voice: { type: 'BOOLEAN', description: 'Add a voiceover' },
         language: S('Language of on-screen text and voiceover, e.g. en, ar'),
         sourceUrl: S('The page the video is about, if any. With it, the video is filmed from the real page.'),
@@ -177,8 +177,8 @@ export const TOOL_DECLARATIONS = [
     parameters: {
       type: 'OBJECT',
       properties: {
-        kind: S('What to price. link_video is a video about a link (filmed from the real page, one price for any length); video is a video with no link.', { enum: ['link_video', 'video', 'image', 'room', 'voice', 'site', 'site_change'] }),
-        seconds: N('Video length', { enum: [8, 15, 30] }),
+        kind: S('What to price. link_video is a video about a link (filmed from the real page: one price up to 30 seconds, more for a 60 or 90 second full promo); video is a video with no link.', { enum: ['link_video', 'video', 'image', 'room', 'voice', 'site', 'site_change'] }),
+        seconds: N('Video length', { enum: [8, 15, 30, 60, 90] }),
         voice: { type: 'BOOLEAN', description: 'Video with voiceover' },
       },
       required: ['kind'],
@@ -221,10 +221,13 @@ export function videoPrice(seconds: number, voice: boolean): number {
 }
 
 export function normalizeStoryboard(args: Record<string, unknown>, id: string = randomUUID()): StoryboardCard {
-  const seconds = [8, 15, 30].includes(Number(args.seconds)) ? Number(args.seconds) : 15;
+  // A video of a link is filmed from the real site and may be a full promo (60 or 90 s); a generated one stops at 30.
+  const asked = Number(args.seconds);
+  const filmed = Boolean(str(args.sourceUrl, 600));
+  const seconds = filmed && (SITE_VIDEO_SECONDS as readonly number[]).includes(asked) ? asked : [8, 15, 30].includes(asked) ? asked : asked > 30 ? 30 : 15;
   const format: VideoFormat = (['9:16', '1:1', '16:9'] as const).includes(args.format as VideoFormat) ? (args.format as VideoFormat) : '9:16';
   const voice = args.voice !== false;
-  const rawScenes = Array.isArray(args.scenes) ? args.scenes.slice(0, 8) : [];
+  const rawScenes = Array.isArray(args.scenes) ? args.scenes.slice(0, seconds > 30 ? 12 : 8) : [];
   const scenes: StoryboardScene[] = rawScenes
     .map((scene) => {
       const item = (scene ?? {}) as Record<string, unknown>;
@@ -366,7 +369,7 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
     case 'build_storyboard': {
       const card = normalizeStoryboard(args);
       // A video about a link is filmed from the real site at one fixed price (linklest/site-video.ts).
-      if (card.sourceUrl) card.credits = ctx.pricing.siteVideo;
+      if (card.sourceUrl) card.credits = siteVideoPrice(ctx.pricing, card.seconds);
       return {
         response: {
           ok: true,
@@ -411,7 +414,7 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
       if (kind === 'site_change') return { response: { credits: ctx.pricing.siteEdit } };
       if (kind === 'image' || kind === 'room') return { response: { credits: ctx.pricing.image } };
       if (kind === 'voice') return { response: { credits: ctx.pricing.voice } };
-      if (kind === 'link_video') return { response: { credits: ctx.pricing.siteVideo } };
+      if (kind === 'link_video') return { response: { credits: siteVideoPrice(ctx.pricing, Number(args.seconds) || 15), note: 'Up to 30 seconds is one price; 60 seconds is twice and 90 seconds three times (a full promo across several pages).' } };
       const seconds = [8, 15, 30].includes(Number(args.seconds)) ? Number(args.seconds) : 15;
       return { response: { credits: videoPrice(seconds, args.voice !== false), seconds } };
     }

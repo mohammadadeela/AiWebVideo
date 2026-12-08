@@ -71,10 +71,11 @@ export async function makePromo(options: PromoOptions): Promise<PromoResult> {
   const progress = options.onProgress ?? (() => {});
   await fs.mkdir(workDir, { recursive: true });
 
-  // Short videos show fewer pages: one for fifteen seconds or less, two up to thirty, then three and the phone scene.
+  // Short videos show fewer pages: one for fifteen seconds or less, two up to thirty. A full promo tours the site:
+  // four pages for a minute, six for ninety seconds, with the phone scene.
   const target = options.seconds;
   const short = target !== undefined && target <= 15;
-  const maxPages = options.maxPages ?? (target === undefined ? 3 : target <= 15 ? 1 : target <= 30 ? 2 : 3);
+  const maxPages = options.maxPages ?? (target === undefined ? 3 : target <= 15 ? 1 : target <= 30 ? 2 : target <= 60 ? 4 : 6);
   progress('capture', 0, 1);
   const site = await captureSite(browser, options.url, workDir, { maxPages, guard: options.guard, mobile: target === undefined || target > 30 });
   const warnings = [...site.warnings];

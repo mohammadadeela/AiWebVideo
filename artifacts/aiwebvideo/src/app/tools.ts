@@ -56,6 +56,10 @@ export interface Tool {
 }
 
 const SECONDS: Choice[] = [{ id: '8', label: '8 s' }, { id: '15', label: '15 s' }, { id: '30', label: '30 s' }];
+/** A video of a link is filmed from the real site, so it can also be a full promo that tours several pages. */
+const LINK_SECONDS: Choice[] = [...SECONDS, { id: '60', label: '60 s', hint: 'full promo' }, { id: '90', label: '90 s', hint: 'full promo' }];
+/** Without a link the video is generated, and 30 seconds is the longest. */
+const capped = (values: Values) => (has(values.link) || Number(values.seconds) <= 30 ? values.seconds : '30');
 const SHAPES: Choice[] = [{ id: '9:16', label: 'Vertical', hint: '9:16' }, { id: '1:1', label: 'Square', hint: '1:1' }, { id: '16:9', label: 'Wide', hint: '16:9' }];
 const NOTES: Field = { key: 'notes', kind: 'text', max: 400 };
 
@@ -67,7 +71,7 @@ const videoPrice = (seconds: string, prices: Prices) => prices.video?.[seconds] 
  * What a video costs. One about a link is filmed from the real site at one price, whatever its length
  * (api-server linklest/site-video.ts); one from photos or words alone is generated and priced by its length.
  */
-const videoCost = (values: Values, seconds: string, prices: Prices) => (has(values.link) && prices.linkVideo ? prices.linkVideo : videoPrice(seconds, prices));
+const videoCost = (values: Values, seconds: string, prices: Prices) => (has(values.link) && prices.linkVideo ? prices.linkVideoBy?.[seconds] ?? prices.linkVideo : videoPrice(Number(seconds) > 30 ? '30' : seconds, prices));
 /** True while the length decides the price: no link in the box. */
 export const pricedByLength = (values: Values) => !has(values.link);
 
@@ -146,7 +150,7 @@ export const TOOLS: Tool[] = [
     fields: [
       { key: 'link', kind: 'link' },
       { key: 'goal', kind: 'choice', label: 'For', options: VIDEO_GOALS },
-      { key: 'seconds', kind: 'choice', label: 'Length', options: SECONDS },
+      { key: 'seconds', kind: 'choice', label: 'Length', options: LINK_SECONDS },
       { key: 'voice', kind: 'choice', label: 'Sound', options: [{ id: 'on', label: 'Voiceover' }, { id: 'off', label: 'No voice' }] },
       { key: 'details', kind: 'text', max: 500 },
       { key: 'files', kind: 'files', max: 4 },
@@ -156,7 +160,8 @@ export const TOOLS: Tool[] = [
     action: () => 'Plan my video',
     run: (values, photos) => {
       const goal = pick(VIDEO_GOALS, values.goal);
-      const what = `Make a ${values.seconds}-second ${goal.words} (${goal.shape}, ${values.voice === 'off' ? 'no voiceover' : 'with voiceover'})`;
+      const full = has(values.link) && Number(values.seconds) > 30;
+      const what = `Make a ${capped(values)}-second ${full ? 'full promo video of the site, touring its main pages and features' : goal.words} (${goal.shape}, ${values.voice === 'off' ? 'no voiceover' : 'with voiceover'})`;
       if (has(values.link)) return { via: 'chat', text: `${what} from this link: ${values.link.trim()}${tail(values.details)}` };
       if (photos > 0) return { via: 'chat', text: `${what} from the attached photos${tail(values.details)}` };
       return { via: 'chat', text: `${what} about: ${(values.details ?? '').trim()}` };

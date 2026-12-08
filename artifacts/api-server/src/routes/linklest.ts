@@ -17,7 +17,7 @@ import { settleGrowthCredits } from './growth.js';
 import { BRAND, publicSiteUrl } from '../lib/brand.js';
 import { UNITS_PER_INTERNAL, chargeCredits, getVisibleCredits, refundCredits } from '../linklest/credits.js';
 import { PLAN_IDS, PRODUCTS, currentPlanOf } from './paypal.js';
-import { getPricing, messagePrice, turnBudgetUsd, type ChatMode } from '../linklest/pricing.js';
+import { getPricing, messagePrice, turnBudgetUsd, type ChatMode, SITE_VIDEO_SECONDS, siteVideoPrice } from '../linklest/pricing.js';
 import { accountKey, addressKey, countUsage, ensureGuest, readGuest, usageToday } from '../linklest/guest.js';
 import { linkVisitor, noteVisitorCards, noteVisitorMessage } from '../lib/acquisition.js';
 import { runAgentTurn, titleAndSuggestions, AgentError, type Content, type Part } from '../linklest/agent.js';
@@ -81,8 +81,9 @@ router.get('/me', tryAuth, async (req, res) => {
       siteBuild: pricing.siteBuild,
       siteEdit: pricing.siteEdit,
       video: { 8: videoPrice(8, true), 15: videoPrice(15, true), 30: videoPrice(30, true) },
-      // A video of a link is filmed from the real page at one price, whatever its length.
+      // A video of a link is filmed from the real page: one price up to 30 seconds, more for a full promo.
       linkVideo: pricing.siteVideo,
+      linkVideoBy: Object.fromEntries(SITE_VIDEO_SECONDS.map((seconds) => [seconds, siteVideoPrice(pricing, seconds)])),
     };
     if (req.user) {
       setSessionCookie(res, req.user.id, req.user.sessionVersion);

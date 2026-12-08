@@ -15,7 +15,7 @@ import { readPublicUrl } from '../lib/external-reference.js';
 import { PLAN_IDS, PRODUCTS, TOPUP_IDS, checkoutTotalUsd, currentPlanOf, isUpgrade, type PlanId, type TopupId } from './paypal.js';
 import type { MediaCard, StoryboardCard, VideoCard } from '../linklest/cards.js';
 import { makeImage, makeVoice, type Reference } from '../linklest/media.js';
-import { getPricing } from '../linklest/pricing.js';
+import { getPricing, siteVideoPrice } from '../linklest/pricing.js';
 import { STARTER_CREDITS_DISPLAY } from '../lib/growth-offers.js';
 import { signAssetTree, signPrivateAssetUrl } from '../lib/asset-access.js';
 import { notifyAutomations } from '../linklest/connectors.js';
@@ -242,7 +242,7 @@ router.post('/chat/render', requireAuth, async (req, res) => {
     const card: StoryboardCard = { ...normalizeStoryboard({ ...stored, scenes: edited }, stored.id), state: 'rendering', progress: 3, stage: 'read' };
     // A video about a link is filmed from the real site at one fixed price; a video with no link is generated.
     const filmed = isSiteVideo(card);
-    card.credits = filmed ? (await getPricing()).siteVideo : videoPrice(card.seconds, card.voice);
+    card.credits = filmed ? siteVideoPrice(await getPricing(), card.seconds) : videoPrice(card.seconds, card.voice);
     const credits = await getVisibleCredits(req.user!.id);
     if (!req.user!.isAdmin && credits < card.credits) throw new AppError('Not enough credits.', 402, 'INSUFFICIENT_CREDITS');
     if (!(await claimDraftCard(message.id, card.id, card))) {

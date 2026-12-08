@@ -353,6 +353,12 @@ test('tools: picking Image, Video or Website sets the chat box itself; no window
   await page.locator('.menu--up .menu__item:has-text("30 s")').click();
   assert.match(await page.locator('[data-option=seconds]').innerText(), /30 s/);
   assert.match(await page.locator('.composer__hint').innerText(), /250 credits, only when you press Create/, 'the price of a video filmed from the link');
+  // A full promo: longer, touring the site, at its own price.
+  await page.locator('[data-option=seconds]').click();
+  assert.match(await page.locator('.menu--up .menu__item:has-text("90 s")').innerText(), /full promo · 750 credits/);
+  await page.locator('.menu--up .menu__item:has-text("60 s")').click();
+  assert.match(await page.locator('.composer__hint').innerText(), /500 credits, only when you press Create/);
+  await pickOption(page, 'seconds', '30 s');
   await page.locator('.composer textarea').press('Enter');
   await page.waitForSelector('.think');
   assert.equal(lastServer.lastChat.text, 'Make a 30-second Instagram Reel (9:16, with voiceover) from this link: https://allbirds.com/products/mens-tree-runners\nFocus on: the summer offer');

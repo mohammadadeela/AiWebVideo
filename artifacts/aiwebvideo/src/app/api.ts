@@ -14,6 +14,8 @@ export interface Prices {
   siteEdit?: number;
   video: Record<string, number>;
   linkVideo?: number;
+  /** The price of a video filmed from a link, by length (60 and 90 are the full promo). */
+  linkVideoBy?: Record<string, number>;
 }
 
 export interface Me {

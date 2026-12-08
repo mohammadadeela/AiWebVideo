@@ -79,3 +79,25 @@ test('raw voice samples become a WAV file the mixer can read', () => {
   assert.equal(wav.readUInt32LE(24), 24_000);
   assert.equal(wav.readUInt32LE(40), 48_000);
 });
+
+test('a full promo: 60 and 90 seconds only for a video of a link, priced by its length, never for a generated one', async () => {
+  const { normalizeStoryboard } = await import('../src/linklest/tools.js');
+  const { siteVideoPrice, DEFAULT_PRICING: pricing, SITE_VIDEO_SECONDS } = await import('../src/linklest/pricing.js');
+  assert.deepEqual([...SITE_VIDEO_SECONDS], [8, 15, 30, 60, 90]);
+  assert.deepEqual([15, 30, 60, 90].map((seconds) => siteVideoPrice(pricing, seconds)), [pricing.siteVideo, pricing.siteVideo, pricing.siteVideo * 2, pricing.siteVideo * 3]);
+  const scenes = Array.from({ length: 14 }, () => ({ seconds: 6, visual: 'A page of the site' }));
+  const filmed = normalizeStoryboard({ title: 'Lucerne promo', format: '16:9', seconds: 90, sourceUrl: 'lucerne.example', scenes });
+  assert.equal(filmed.seconds, 90);
+  assert.equal(filmed.scenes.length, 12, 'a full promo may have more scenes');
+  const generated = normalizeStoryboard({ title: 'A calm café', format: '9:16', seconds: 90, scenes });
+  assert.equal(generated.seconds, 30, 'without a link the longest is 30 seconds');
+  assert.equal(generated.scenes.length, 8);
+});
+
+test('cookie and consent banners are cleared before the site is photographed, on desktop and on the phone', async () => {
+  const { readFileSync } = await import('node:fs');
+  const capture = readFileSync(new URL('../src/promo/capture.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
+  assert.equal((capture.match(/await clearBanners\(/g) ?? []).length, 2);
+  assert.match(capture, /#onetrust-banner-sdk[\s\S]*#CybotCookiebotDialog/);
+  assert.ok(capture.indexOf('await clearBanners(page);') < capture.indexOf('const desktop = await shoot('), 'before the first photograph');
+});

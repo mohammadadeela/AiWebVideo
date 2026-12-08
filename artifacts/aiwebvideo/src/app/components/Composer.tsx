@@ -363,8 +363,12 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   const optionHint = (field: Extract<Field, { kind: 'choice' }>) => (option: Choice) => {
     // A length shows what it costs, so the price is known before choosing. With a link in the box the video is
     // filmed from the real site at one price, so the lengths carry no price of their own.
-    const cost = field.key === 'seconds' && tool && tool.id !== 'voice' && values && pricedByLength(values) ? me?.prices.video?.[option.id] ?? 0 : 0;
-    return cost ? t('credits', { n: numberText(cost) }) : option.hint ?? '';
+    if (field.key !== 'seconds' || !tool || tool.id === 'voice' || !values) return option.hint ?? '';
+    // Described in words the video is generated: each length has its price and 30 s is the longest. With a link it
+    // is filmed from the site: one price up to 30 s, more for the full promo.
+    if (pricedByLength(values)) return Number(option.id) > 30 ? t('stLinkOnly') : t('credits', { n: numberText(me?.prices.video?.[option.id] ?? 0) });
+    const filmed = me?.prices.linkVideoBy?.[option.id];
+    return Number(option.id) > 30 && filmed ? `${option.hint} · ${t('credits', { n: numberText(filmed) })}` : option.hint ?? '';
   };
   const pickIdea = (idea: string) => {
     if (!preview || streaming) return;

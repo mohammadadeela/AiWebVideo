@@ -31,6 +31,8 @@ import { appendCard, touchChat, updateCard } from './store.js';
 export const CHARGE_KIND = 'site_video';
 export const REFUND_KIND = 'site_video_refund';
 const JOB_TIMEOUT_MS = 14 * 60_000;
+/** A full promo (60 or 90 s) photographs more pages and renders two to three times the frames. */
+const LONG_JOB_TIMEOUT_MS = 32 * 60_000;
 /** A render that was lost to a restart is started again this many times before the card fails and is refunded. */
 export const MAX_ATTEMPTS = 2;
 
@@ -197,7 +199,7 @@ async function run(job: SiteVideoJob): Promise<void> {
       // One scene at a time: the same machine is serving the website while this runs.
       parallel: 1,
       onProgress,
-    }), JOB_TIMEOUT_MS, 'SITE_VIDEO');
+    }), card.seconds > 30 ? LONG_JOB_TIMEOUT_MS : JOB_TIMEOUT_MS, 'SITE_VIDEO');
     const file = result.videos[ratio];
     if (!file) throw new Error('No video file was made.');
     const url = await saveImageFile(chatId, `site-video-${card.id.slice(0, 12)}-${Date.now()}.mp4`, await fs.readFile(file));
