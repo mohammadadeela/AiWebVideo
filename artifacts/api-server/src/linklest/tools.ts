@@ -39,6 +39,8 @@ export interface ToolResult {
 
 type Schema = Record<string, unknown>;
 const S = (description: string, extra: Schema = {}): Schema => ({ type: 'STRING', description, ...extra });
+// Gemini accepts `enum` on STRING fields only: a number with an enum is refused with 400 and every chat turn fails.
+// Allowed numbers go in the description and are enforced by the normalizers below (test/linklest-tool-schema.test.ts).
 const N = (description: string, extra: Schema = {}): Schema => ({ type: 'INTEGER', description, ...extra });
 
 export const TOOL_DECLARATIONS = [
@@ -81,7 +83,7 @@ export const TOOL_DECLARATIONS = [
       properties: {
         title: S('Short title of the video'),
         format: S('Aspect ratio', { enum: ['9:16', '1:1', '16:9'] }),
-        seconds: N('Total length. 60 and 90 only with sourceUrl: a full promo of the site across several pages. Without a link the longest is 30.', { enum: [8, 15, 30, 60, 90] }),
+        seconds: N('Total length in seconds: one of 8, 15, 30, 60, 90. 60 and 90 only with sourceUrl: a full promo of the site across several pages. Without a link the longest is 30.'),
         voice: { type: 'BOOLEAN', description: 'Add a voiceover' },
         language: S('Language of on-screen text and voiceover, e.g. en, ar'),
         sourceUrl: S('The page the video is about, if any. With it, the video is filmed from the real page.'),
@@ -178,7 +180,7 @@ export const TOOL_DECLARATIONS = [
       type: 'OBJECT',
       properties: {
         kind: S('What to price. link_video is a video about a link (filmed from the real page: one price up to 30 seconds, more for a 60 or 90 second full promo); video is a video with no link.', { enum: ['link_video', 'video', 'image', 'room', 'voice', 'site', 'site_change'] }),
-        seconds: N('Video length', { enum: [8, 15, 30, 60, 90] }),
+        seconds: N('Video length in seconds: one of 8, 15, 30, 60, 90'),
         voice: { type: 'BOOLEAN', description: 'Video with voiceover' },
       },
       required: ['kind'],
