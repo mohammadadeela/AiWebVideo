@@ -24,11 +24,40 @@ export interface PageRead {
 
 const cache = new TtlCache<PageRead>(3 * 60 * 60 * 1000, 2_000);
 
+const charOf = (code: number): string => (code >= 32 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : ' ');
+
+/** The words of a page that is a guard at the door, not the page that was asked for. */
+export const WALL = /just a moment|checking your browser|attention required|access denied|verify you are (a )?human|are you a robot|pardon our interruption|request blocked|enable javascript and cookies/i;
+const CHECK = /enter the characters you see|not a robot|unusual traffic|captcha|we just need to make sure/i;
+/** A site's bare front-door title: what comes back when a specific page was asked for and refused without saying so. */
+const SHELL = /^(tiktok\s*-\s*make your day|instagram|facebook|amazon\.[a-z.]{2,6}|log ?in|sign ?in|sign ?up)$/i;
+
+/**
+ * A read that came back "fine" but holds nothing of the page that was asked for: a robot check, an empty shell that
+ * only fills in with scripts, or the site's front door in place of the product. Reading on from it would mean writing
+ * about a product nobody saw, so it counts as a page that could not be read.
+ */
+export function hollow(read: Pick<PageRead, 'title' | 'description' | 'text' | 'price'>, asked: string): boolean {
+  const title = read.title.trim();
+  if (WALL.test(title)) return true;
+  if (read.text.length < 700 && (WALL.test(read.text) || CHECK.test(read.text))) return true;
+  if (!title && !read.description && read.text.length < 1500) return true;
+  let deep = false;
+  try { deep = new URL(asked).pathname.replace(/\/+$/, '').length > 0; } catch { /* not an address */ }
+  return deep && SHELL.test(title) && !read.price;
+}
+
+/** A link to one video on a site that describes its videos for embedding. */
+export const isVideoLink = (url: string): boolean => /^https?:\/\/(www\.|m\.|vm\.)?(youtube\.com\/(watch|shorts)|youtu\.be\/|tiktok\.com\/|vimeo\.com\/\d)/i.test(url);
+
 /** One line of untrusted text: no markup, no delimiter look-alikes, bounded. */
 export function cleanText(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
   return value
     .replace(/<[^>]*>/g, ' ')
+    // Numbered characters ("&#x27;" is an apostrophe); anything unsafe they spell is removed with the rest below.
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, hex: string) => charOf(parseInt(hex, 16)))
+    .replace(/&#(\d{1,7});/g, (_, digits: string) => charOf(Number(digits)))
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&quot;/gi, '"')
@@ -181,6 +210,11 @@ export async function readPage(rawUrl: string, options: { browser?: BrowserRead;
   try { key = normalizeProductUrl(url); } catch { throw new PageReadError('That does not look like a web address.', 'INVALID'); }
   const hit = cache.get(key);
   if (hit) return hit;
+  // A video is best described by the site's own description of it: its page is often an empty shell.
+  if (isVideoLink(url)) {
+    const video = await readOpenData(url, options.plain ?? readPublicUrl).catch(() => null);
+    if (video) { cache.set(key, video); return video; }
+  }
   try {
     const fetched = await (options.plain ?? readPublicUrl)(url, 3 * 1024 * 1024, /^text\/html|^application\/xhtml\+xml/, { kind: 'document', stopAtImage: true });
     if (fetched.mime.startsWith('image/')) {
@@ -190,13 +224,15 @@ export async function readPage(rawUrl: string, options: { browser?: BrowserRead;
       return read;
     }
     const read = parsePage(fetched.buffer.toString('utf8'), fetched.url);
+    // A guard page or an empty shell is not the page: go on to the other ways in, as if the site had refused.
+    if (hollow(read, url)) throw Object.assign(new Error('The page came back empty or guarded.'), { code: 'PRODUCT_BLOCKED' });
     cache.set(key, read);
     return read;
   } catch (error) {
     const code = (error as { code?: string }).code ?? '';
     const unsafe = /SSRF|private|public web address|not allowed/i.test((error as Error).message);
     // First the doors the site itself opens for data (a shop's own product feed, a video's embed description).
-    if (!unsafe) {
+    if (!unsafe && !isVideoLink(url)) {
       const open = await readOpenData(url, options.plain ?? readPublicUrl).catch(() => null);
       if (open) { cache.set(key, open); return open; }
     }
@@ -206,7 +242,7 @@ export async function readPage(rawUrl: string, options: { browser?: BrowserRead;
         const read = parsePage(rendered.html, rendered.url);
         // The page's own data names its pictures first; what the browser saw on screen fills in when it names none.
         const images = [...new Set([...read.images, ...rendered.images])].slice(0, 8);
-        if (read.title || read.text.length > 80) {
+        if ((read.title || read.text.length > 80) && !hollow(read, url)) {
           const full: PageRead = { ...read, images };
           cache.set(key, full);
           return full;

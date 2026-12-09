@@ -16,7 +16,8 @@ export interface RenderedPage { html: string; url: string; images: string[] }
 const READ_MS = 22_000;
 const MAX_HTML = 3 * 1024 * 1024;
 /** A page that is only a "checking your browser" or "access denied" screen says nothing about the product. */
-export const WALL = /just a moment|checking your browser|attention required|access denied|verify you are (a )?human|are you a robot|pardon our interruption|request blocked|enable javascript and cookies/i;
+export { WALL } from './page-reader.js';
+import { WALL } from './page-reader.js';
 
 let busy = false;
 let waiting = 0;

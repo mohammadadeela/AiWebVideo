@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PageReadError, readOpenData, readPage } from '../src/linklest/page-reader.js';
+import { cleanText, hollow, isVideoLink, PageReadError, readOpenData, readPage } from '../src/linklest/page-reader.js';
 import { WALL } from '../src/linklest/page-browser.js';
 import { VOICE_MASTER } from '../src/linklest/media.js';
 
@@ -77,4 +77,43 @@ test('a shop or a video that will not show its page is read through the door it 
   const read = await readPage('https://shop.example/products/tree-runner', { plain, browser: async () => { throw new Error('the browser was not needed'); } });
   assert.equal(read.title, "Men's Tree Runner");
   assert.ok(asked.every((url) => /^https:\/\/(shop\.example|wooshop\.example|www\.youtube\.com|closed\.example)\//.test(url)), 'only the site itself is asked');
+});
+
+test('a robot check, an empty shell or the front door in place of the product is not taken for the page', async () => {
+  const page = (over: object) => ({ title: '', description: '', text: '', price: '', ...over });
+  // What the live test met: Amazon's robot check, TikTok's and Zara's empty shells.
+  assert.equal(hollow(page({ title: 'Amazon.com', text: 'Enter the characters you see below. Sorry, we just need to make sure you are not a robot.' }), 'https://www.amazon.com/dp/B08N5WRWNW'), true);
+  assert.equal(hollow(page({ title: 'Amazon.com', text: 'x'.repeat(3000) }), 'https://www.amazon.com/dp/B08N5WRWNW'), true, 'the bare front-door title for a product address');
+  assert.equal(hollow(page({ title: 'TikTok - Make Your Day', text: 'x'.repeat(900) }), 'https://www.tiktok.com/@someone'), true);
+  assert.equal(hollow(page({ title: '', text: 'x'.repeat(600) }), 'https://www.zara.com/us/'), true);
+  assert.equal(hollow(page({ title: 'Just a moment...', text: 'x'.repeat(5000) }), 'https://shop.example/p/1'), true);
+  // Real pages stay real: the front door when it was asked for, a product with a name, a long article with the word in it.
+  assert.equal(hollow(page({ title: 'Amazon.com', text: 'x'.repeat(3000) }), 'https://www.amazon.com/'), false);
+  assert.equal(hollow(page({ title: 'Amazon.com: Apple MacBook Air', text: 'x'.repeat(3000) }), 'https://www.amazon.com/dp/B08N5WRWNW'), false);
+  assert.equal(hollow(page({ title: 'How captcha works', text: 'captcha '.repeat(400) }), 'https://blog.example/captcha'), false);
+  assert.equal(hollow(page({ title: '', description: 'A cafe in Ramallah', text: 'short' }), 'https://cafe.example/'), false);
+
+  assert.equal(cleanText('Nike Air Force 1 &#x27;07 Men&#39;s Shoes &#8211; White', 80), "Nike Air Force 1 '07 Men's Shoes – White");
+  assert.equal(cleanText('a &#60;b&#62; c &#x0; d', 40), 'a b c d', 'numbered characters cannot bring markup back');
+
+  for (const link of ['https://www.youtube.com/watch?v=abc123', 'https://youtu.be/abc123', 'https://www.tiktok.com/@a/video/1', 'https://vm.tiktok.com/ZM1/', 'https://vimeo.com/12345']) assert.equal(isVideoLink(link), true, link);
+  for (const link of ['https://www.youtube.com/', 'https://shop.example/products/x', 'https://vimeo.com/about']) assert.equal(isVideoLink(link), false, link);
+
+  // In the reader: the robot check is not accepted, the browser is tried, and when it meets the same guard the read fails honestly.
+  const guard = '<html><head><title>Amazon.com</title></head><body>Enter the characters you see below. Sorry, we just need to make sure you are not a robot.</body></html>';
+  const plain = (async (url: string) => ({ url, mime: 'text/html', buffer: Buffer.from(guard) })) as never;
+  let opened = 0;
+  await assert.rejects(readPage('https://www.amazon.example/dp/B000000001', { plain, browser: async (url) => { opened += 1; return { html: guard, url, images: [] }; } }), (error: unknown) => error instanceof PageReadError && error.code === 'BLOCKED');
+  assert.equal(opened, 1);
+
+  // A video: the site's own description of it is asked first, so its empty page never stands in for it.
+  const asked: string[] = [];
+  const tube = (async (url: string) => {
+    asked.push(url);
+    if (url.includes('/oembed')) return { url, mime: 'application/json', buffer: Buffer.from(JSON.stringify({ title: 'Our new collection', author_name: 'Shop', thumbnail_url: 'https://p16.tiktokcdn.example/cover.jpg' })) };
+    return { url, mime: 'text/html', buffer: Buffer.from('<html><head><title>TikTok - Make Your Day</title></head><body></body></html>') };
+  }) as never;
+  const video = await readPage('https://www.tiktok.com/@shop/video/7000000000000000001', { plain: tube });
+  assert.equal(video.title, 'Our new collection');
+  assert.equal(asked.length, 1, 'one request, to the description door');
 });
