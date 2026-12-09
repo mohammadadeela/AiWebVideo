@@ -12,37 +12,65 @@ function redactEmail(email: string): string {
   return `${local.slice(0, 2)}***@${domain}`;
 }
 
+/**
+ * Who the email is from. A product whose links point at one domain but whose mail comes from a personal mailbox at
+ * another is the shape of a phishing attempt, and filters treat it that way: MAIL_FROM is an address at our own
+ * domain (set once the domain's mail records are in place), and the mailbox that actually sends is the fallback.
+ */
 function getSenderEmail(): string {
-  return (process.env.EMAIL_USER || '').trim();
+  const chosen = (process.env.MAIL_FROM || '').trim();
+  const address = /<([^>]+)>/.exec(chosen)?.[1] ?? chosen;
+  return (address || process.env.EMAIL_USER || '').trim();
+}
+
+/** The "From" line, name included. */
+function fromLine(): string {
+  const chosen = (process.env.MAIL_FROM || '').trim();
+  if (chosen.includes('<')) return chosen;
+  return `"${BRAND_NAME}" <${getSenderEmail()}>`;
+}
+
+/** Where a person's reply goes. A real mailbox someone reads, never a black hole. */
+function replyTo(): string | undefined {
+  const address = (process.env.MAIL_REPLY_TO || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER || '').trim();
+  return address && address !== getSenderEmail() ? address : undefined;
+}
+
+/** Where the mail actually goes out: a mail service of our own when set (SMTP_HOST), otherwise the Gmail mailbox. */
+export function mailRoute(env: NodeJS.ProcessEnv = process.env): { host: string; port: number; user: string; pass: string } | null {
+  const pass = (env.SMTP_PASS || env.EMAIL_PASS || '').replace(/\s+/g, '');
+  const host = (env.SMTP_HOST || '').trim();
+  if (host) {
+    const user = (env.SMTP_USER || '').trim();
+    return user && pass ? { host, port: Number(env.SMTP_PORT) || 587, user, pass } : null;
+  }
+  const user = (env.EMAIL_USER || '').trim();
+  return user && (env.EMAIL_PASS || '').trim() ? { host: 'smtp.gmail.com', port: 587, user, pass: (env.EMAIL_PASS || '').replace(/\s+/g, '') } : null;
 }
 
 /**
- * Gmail-only transporter (same setup used across our other projects):
- * an EMAIL_USER Gmail address + an App Password in EMAIL_PASS. Cached as a
- * module-level singleton so we don't re-authenticate on every send.
+ * One transporter for the whole server, kept signed in between emails. It speaks to whatever mail service is
+ * configured — a transactional service of our own (SMTP_HOST, SMTP_USER, SMTP_PASS: Resend, Brevo, Hostinger…) or,
+ * until one is set up, the Gmail mailbox in EMAIL_USER / EMAIL_PASS (an App Password, with or without its spaces).
  */
 function getTransporter(): Transporter | null {
   if (transporter !== undefined) return transporter;
 
-  const user = (process.env.EMAIL_USER || '').trim();
-  // Google displays App Passwords grouped with spaces. Accept either the
-  // grouped form or the compact 16-character form from .env.local.
-  const pass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
-
-  if (!user || !pass) {
-    logger.warn('[email] EMAIL_USER or EMAIL_PASS not set — email delivery is unavailable.');
+  const route = mailRoute();
+  if (!route) {
+    logger.warn('[email] No mail service configured (SMTP_HOST/SMTP_USER/SMTP_PASS or EMAIL_USER/EMAIL_PASS) — email delivery is unavailable.');
     transporter = null;
     return null;
   }
 
-  logger.info(`[email] Transporter configured for: ${redactEmail(user)}`);
+  logger.info(`[email] Sending through ${route.host} as ${redactEmail(route.user)}, from ${redactEmail(getSenderEmail())}`);
 
   transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 587,
-    secure: false,
-    requireTLS: true,
-    auth: { user, pass },
+    host: route.host,
+    port: route.port,
+    secure: route.port === 465,
+    requireTLS: route.port !== 465,
+    auth: { user: route.user, pass: route.pass },
     tls: { rejectUnauthorized: true },
     // Keep the signed-in SMTP connection open between emails: a sign-in code then goes out in a fraction of a
     // second instead of paying the TLS + login handshake every time.
@@ -62,9 +90,7 @@ export const isMailerConfigured = () => getTransporter() !== null;
  * failing the first time someone tries to sign up. Call this from index.ts.
  */
 export async function verifyEmailConnection(): Promise<void> {
-  const user = (process.env.EMAIL_USER || '').trim();
-  const pass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
-  if (!user || !pass) {
+  if (!mailRoute()) {
     logger.info('[email] Skipping SMTP verify — credentials not set');
     return;
   }
@@ -84,14 +110,15 @@ const BRAND_NAME = BRAND.name;
 const BRAND_URL = (process.env.NEXT_PUBLIC_APP_URL || BRAND.siteUrl).replace(/\/$/, '');
 
 function emailShell(bodyHtml: string): string {
-  // Light, calm and on-brand: the mark, the name, one accent. Every value comes from the brand file.
+  // Calm, and with no picture in it. A remote image in an email is fetched from our server when it is opened, which
+  // is how a tracking pixel works and how filters read it; some mail apps even show it as an attachment. The name is
+  // written in text instead, so the email looks the same with pictures turned off, as they are by default.
   const accent = BRAND.colors.accentText;
   return `
     <div style="font-family:-apple-system,'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:0;background:#ffffff;border:1px solid #ececec;border-radius:14px;overflow:hidden;">
       <div style="padding:22px 30px;border-bottom:1px solid #ececec;text-align:left;background:#ffffff;">
-        <a href="${BRAND_URL}" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:${BRAND.colors.ink};" target="_blank">
-          <img src="${BRAND_URL}${BRAND.logo.icon192}" width="28" height="28" alt="" style="display:inline-block;vertical-align:middle;border-radius:8px;" />
-          <span style="font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.5px;vertical-align:middle;color:${BRAND.colors.ink};">${escapeHtml(BRAND_NAME)}</span>
+        <a href="${BRAND_URL}" style="text-decoration:none;color:${BRAND.colors.ink};" target="_blank">
+          <span style="font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.5px;color:${BRAND.colors.ink};">${escapeHtml(BRAND_NAME)}</span>
         </a>
       </div>
       <div style="padding:30px;background:#ffffff;">
@@ -101,6 +128,36 @@ function emailShell(bodyHtml: string): string {
         ${escapeHtml(BRAND_NAME)} · ${escapeHtml(BRAND.tagline)}
       </div>
     </div>`;
+}
+
+/**
+ * Every email leaves through here: the same From, a reply that reaches a real mailbox, a plain-text part beside the
+ * HTML, and never an attachment. `kind` says what it is. A code or a receipt is asked for and expected, so it carries
+ * the headers that keep it out of an auto-reply loop; anything the person did not ask for one by one (a welcome, a
+ * "your video is ready") carries the one-click unsubscribe that Gmail and Yahoo now require of such mail.
+ */
+async function deliver(message: { to: string; subject: string; html: string; text: string; kind: 'asked' | 'notice' }): Promise<boolean> {
+  const t = getTransporter();
+  if (!t) return false;
+  const from = getSenderEmail();
+  const headers: Record<string, string> = message.kind === 'asked'
+    ? { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' }
+    : {
+      'List-Unsubscribe': `<${BRAND_URL}/profile#notifications>, <mailto:${from}?subject=unsubscribe>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    };
+  await t.sendMail({
+    from: fromLine(),
+    sender: from,
+    replyTo: replyTo(),
+    envelope: { from, to: message.to },
+    to: message.to,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    headers,
+  });
+  return true;
 }
 
 /**
@@ -127,13 +184,12 @@ export async function sendVerificationCodeEmail(to: string, code: string): Promi
   }
 
   try {
-    await t.sendMail({
-      from: `"${BRAND_NAME}" <${getSenderEmail()}>`,
+    await deliver({
       to,
       subject: `Your ${BRAND_NAME} code: ${code}`,
       html,
       text: `Your ${BRAND_NAME} sign-in code: ${code}\n\nIt expires in 10 minutes. If you did not ask for it, ignore this email.`,
-      headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },
+      kind: 'asked',
     });
     logger.info(`[email] Verification email sent to ${redactEmail(to)}`);
     return true;
@@ -167,12 +223,12 @@ export async function sendPasswordResetCodeEmail(to: string, code: string): Prom
   }
 
   try {
-    await t.sendMail({
-      from: `"${BRAND_NAME}" <${getSenderEmail()}>`,
+    await deliver({
       to,
       subject: `${code} is your ${BRAND_NAME} password reset code`,
       html,
       text: `Your ${BRAND_NAME} password reset code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
+      kind: 'asked',
     });
     logger.info(`[email] Password reset email sent to ${redactEmail(to)}`);
     return true;
@@ -194,7 +250,7 @@ function escapeHtml(value: unknown): string {
     .replaceAll("'", '&#039;');
 }
 
-async function sendAccountEmail(input: { to: string; subject: string; title: string; intro: string; rows?: Array<[string, string]>; note?: string; ctaLabel?: string; ctaUrl?: string }) {
+async function sendAccountEmail(input: { to: string; subject: string; title: string; intro: string; rows?: Array<[string, string]>; note?: string; ctaLabel?: string; ctaUrl?: string; kind?: 'asked' | 'notice' }) {
   const t = getTransporter();
   if (!t) return false;
   const rows = (input.rows ?? []).map(([label, value]) => `
@@ -210,12 +266,13 @@ async function sendAccountEmail(input: { to: string; subject: string; title: str
     ${input.ctaLabel && input.ctaUrl ? `<p style="margin:22px 0 0;"><a href="${escapeHtml(input.ctaUrl)}" target="_blank" style="display:inline-block;border-radius:10px;padding:11px 16px;background:${BRAND.colors.ink};color:#fff;text-decoration:none;font-size:12px;font-weight:700;">${escapeHtml(input.ctaLabel)}</a></p>` : ''}
   `);
   try {
-    await t.sendMail({
-      from: `"${BRAND_NAME}" <${getSenderEmail()}>`,
+    await deliver({
       to: input.to,
       subject: input.subject,
       html,
       text: [input.title, input.intro, ...(input.rows ?? []).map(([a, b]) => `${a}: ${b}`), input.note ?? '', input.ctaUrl ?? ''].filter(Boolean).join('\n'),
+      // A receipt, an invoice or a security notice is part of the account; a welcome or a "it is ready" is not.
+      kind: input.kind ?? 'asked',
     });
     logger.info(`[email] Account email sent to ${redactEmail(input.to)}: ${input.subject}`);
     return true;
@@ -296,7 +353,7 @@ export async function sendSubscriptionCancelledEmail(input: { to: string; plan?:
 export async function sendSubscriptionPaymentFailedEmail(input: { to: string; plan?: string | null; reference?: string | null }) {
   return sendAccountEmail({
     to: input.to,
-    subject: `Action needed: ${BRAND_NAME} subscription payment failed`,
+    subject: `Your ${BRAND_NAME} subscription did not renew`,
     title: 'We could not renew your plan',
     intro: 'PayPal reported that the latest subscription payment did not complete. No new monthly credits were added for the failed payment.',
     rows: [
@@ -346,6 +403,7 @@ export async function sendAiBillingAlertEmail(input: { to: string; since: Date }
 
 export async function sendWelcomeEmail(input: { to: string }) {
   return sendAccountEmail({
+    kind: 'notice',
     to: input.to,
     subject: `Welcome to ${BRAND_NAME}`,
     title: `Your ${BRAND.name} account is ready`,
@@ -378,6 +436,7 @@ export async function sendPasswordChangedEmail(input: { to: string }) {
 export async function sendProductionReadyEmail(input: { to: string; jobId: string; title?: string | null; note?: string | null }) {
   const name = (input.title ?? '').trim().slice(0, 80);
   return sendAccountEmail({
+    kind: 'notice',
     to: input.to,
     subject: `Your ${BRAND_NAME} production is ready`,
     title: 'Your production is ready',

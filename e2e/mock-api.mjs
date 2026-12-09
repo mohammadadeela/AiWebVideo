@@ -5,7 +5,7 @@ import path from 'node:path';
 export function startMock({ root, port = 0, signedIn = false, credits = 2450, pro = false, admin = false, delay = 40, connected: apps = '', showcase = false, logos = false, guestLeft = 10, noPhotos = false }) {
 const env = { CREDITS: String(credits), PRO: pro ? '1' : '', DELAY: String(delay), CONNECTED: apps, SHOWCASE: showcase ? '1' : '', LOGOS: logos ? '1' : '', GUEST_LEFT: String(guestLeft), NO_PHOTOS: noPhotos ? '1' : '' };
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
-const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 10, siteBuild: 800, siteEdit: 500, linkVideo: 250, linkVideoBy: { 8: 250, 15: 250, 30: 250, 60: 500, 90: 750 }, video: { 8: 1100, 15: 1800, 30: 3300 } };
+const prices = { fast: 10, pro: 40, image: 80, voice: 20, linkRead: 10, freeDaily: 0, siteBuild: 800, siteEdit: 500, linkVideo: 250, linkVideoBy: { 8: 250, 15: 250, 30: 250, 60: 500, 90: 750 }, video: { 8: 1100, 15: 1800, 30: 3300 } };
 const now = Date.now();
 const chats = signedIn ? [
   { id: '11111111-1111-4111-8111-111111111111', title: 'Sneaker TikTok ad', pinned: false, thumbnail_url: null, updated_at: new Date(now - 3600e3).toISOString() },
@@ -120,11 +120,11 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/showcase') return json(res, 200, { images: env.SHOWCASE ? Object.fromEntries(['video-frame', 'product-photo', 'product-ad', 'product-lifestyle', 'room-before', 'room-after', 'floor-plan', 'plan-render', 'estate-front', 'estate-living', 'estate-bedroom'].map((id) => [id, '/og-image.png'])) : {} });
   if (p === '/api/connectors/requests') return json(res, 200, { requested: ['instagram'] });
   if (p === '/api/connectors/catalog') {
-    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
+    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva', 'github'];
     return json(res, 200, { providers: ids.map((id) => ({ id, state: ['instagram', 'facebook', 'tiktok', 'canva'].includes(id) ? 'needs_setup' : 'ready', logo: id === 'shopify' && env.LOGOS ? '/icon-192.png' : null })) });
   }
   if (p === '/api/connectors' && req.method === 'GET') {
-    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
+    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva', 'github'];
     return json(res, 200, { providers: ids.map((id) => ({ id, state: ['instagram', 'facebook', 'tiktok', 'canva'].includes(id) ? 'needs_setup' : 'ready', connected: connected.has(id), label: id === 'shopify' ? 'Lucerne Boutique' : connected.has(id) ? 'hooks.zapier.com' : '', error: null, logo: id === 'shopify' && env.LOGOS ? '/icon-192.png' : null })), requested: ['instagram'] });
   }
   if (p === '/api/connectors/products') return json(res, 200, connected.has('shopify') ? { connected: true, errors: [], products: [
@@ -174,7 +174,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/paypal/billing-history') return json(res, 200, { payments: [{ id: 'p1', kind: 'subscription_initial', amountUsd: 24.99, creditsGranted: 7000, status: 'paid', createdAt: '2026-11-29T10:00:00Z' }, { id: 'p2', kind: 'one_time', amountUsd: 4.99, creditsGranted: 900, status: 'paid', createdAt: '2026-11-20T10:00:00Z' }] });
   if (p === '/api/admin/cockpit/connectors') {
     if (req.method === 'PUT') { let body = ''; for await (const c of req) body += c; server.lastApps = JSON.parse(body); Object.assign(adminApps.logos, server.lastApps.logos || {}); for (const [id, value] of Object.entries(server.lastApps.keys || {})) adminApps.keys[id] = { id: value.id ?? adminApps.keys[id]?.id ?? '', secret: Boolean(value.secret) || (value.secret === undefined && Boolean(adminApps.keys[id]?.secret)) }; }
-    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
+    const ids = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva', 'github'];
     const groups = [['google', 'Google', 'Client ID', 'Client secret', ['google_drive', 'youtube'], 'https://console.cloud.google.com/apis/credentials', ['/api/connectors/google/callback']], ['meta', 'Meta', 'App ID', 'App secret', ['instagram', 'facebook'], 'https://developers.facebook.com/apps', ['/api/connectors/oauth/instagram/callback', '/api/connectors/oauth/facebook/callback']], ['tiktok', 'TikTok', 'Client key', 'Client secret', ['tiktok'], 'https://developers.tiktok.com/apps', ['/api/connectors/oauth/tiktok/callback']], ['canva', 'Canva', 'Client ID', 'Client secret', ['canva'], 'https://www.canva.com/developers/integrations', ['/api/connectors/oauth/canva/callback']]];
     const ready = (id) => Boolean(adminApps.keys[id]?.id && adminApps.keys[id]?.secret);
     return json(res, 200, {

@@ -109,7 +109,9 @@ export function PricingPage() {
       <header className="page-head">
         <span className="eyebrow">{t('pricing')}</span>
         <h1>{t('pricingTitle')}</h1>
-        <p>{t('pricingSub', { n: (me?.starterCredits ?? 0).toLocaleString('en-US'), daily: prices?.freeDaily ?? 0 })}</p>
+        <p>{(prices?.freeDaily ?? 0) > 0
+          ? t('pricingSub', { n: (me?.starterCredits ?? 0).toLocaleString('en-US'), daily: prices?.freeDaily ?? 0 })
+          : t('pricingSubPlain', { n: (me?.starterCredits ?? 0).toLocaleString('en-US') })}</p>
       </header>
       <CurrentPlanBanner catalog={catalog} />
       <PlanCards catalog={catalog} />

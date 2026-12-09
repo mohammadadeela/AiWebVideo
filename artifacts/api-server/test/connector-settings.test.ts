@@ -64,7 +64,9 @@ test('the cockpit learns what is set, never a secret; the catalog says what can 
   const catalog = connectorCatalog();
   assert.equal(catalog.find((item) => item.id === 'canva')?.logo, '/api/assets/marketing/canva.png');
   assert.equal(catalog.find((item) => item.id === 'shopify')?.state, 'ready', 'stores and webhooks need no owner setup');
-  assert.equal(KEY_GROUPS.flatMap((group) => group.providers).length, 6);
+  // Every app that needs keys of the owner's: Google (Drive, YouTube), Meta (Instagram, Facebook), TikTok, Canva, GitHub.
+  assert.equal(KEY_GROUPS.flatMap((group) => group.providers).length, 7);
+  assert.deepEqual(KEY_GROUPS.find((group) => group.id === 'github')?.callbacks, ['/api/connectors/github/callback']);
   applyConnectorSettings(empty, {}, {});
 });
 

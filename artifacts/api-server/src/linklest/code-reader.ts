@@ -188,14 +188,26 @@ export function parseRepo(link: string): { owner: string; repo: string; ref: str
 
 type Fetch = typeof fetch;
 
-export async function readGithubRepo(link: string, fetchImpl: Fetch = fetch): Promise<CodeRead> {
+/**
+ * `token` is the person's own GitHub permission, when they have connected their account: with it a private
+ * repository of theirs can be read, exactly like a public one, and nothing else about their account is touched.
+ */
+export async function readGithubRepo(link: string, fetchImpl: Fetch = fetch, token?: string | null): Promise<CodeRead> {
   const target = parseRepo(link);
   if (!target) throw new AppError('That is not a GitHub repository link. It looks like github.com/name/project.', 400, 'CODE_LINK');
   const headers: Record<string, string> = { 'User-Agent': 'Linklest', Accept: 'application/vnd.github+json' };
-  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const permission = (token ?? '').trim() || process.env.GITHUB_TOKEN;
+  if (permission) headers.Authorization = `Bearer ${permission}`;
   const list = await fetchImpl(`https://api.github.com/repos/${target.owner}/${target.repo}/git/trees/${encodeURIComponent(target.ref)}?recursive=1`, { headers, signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!list) throw new AppError('GitHub did not answer. Try again in a moment, or upload a .zip of the project.', 502, 'CODE_BUSY');
-  if (list.status === 404 || list.status === 409) throw new AppError('That repository was not found, or it is private. For a private project, upload a .zip of it instead.', 404, 'CODE_NOT_FOUND');
+  // Private, or not there at all. Without their GitHub connected there is nothing more we may look at, so name what
+  // would let us in; with it connected, that account simply cannot see this repository.
+  if (list.status === 404 || list.status === 409) {
+    throw (token ?? '').trim()
+      ? new AppError('Your GitHub account cannot see that repository. Check the address, or upload a .zip of the project.', 404, 'CODE_NOT_FOUND')
+      : new AppError('That repository was not found, or it is private. Connect GitHub to read your private repositories, or upload a .zip of the project.', 404, 'CODE_PRIVATE');
+  }
+  if (list.status === 401 || list.status === 403) throw new AppError('GitHub refused that read. Connect GitHub again, or upload a .zip of the project.', 403, 'CODE_PRIVATE');
   if (!list.ok) throw new AppError('GitHub is not answering right now. Try again in a moment, or upload a .zip of the project.', 502, 'CODE_BUSY');
   const body = await list.json() as { tree?: Array<{ path?: string; type?: string; size?: number }> };
   const blobs = (body.tree ?? []).filter((item) => item.type === 'blob' && typeof item.path === 'string').slice(0, MAX_ENTRIES);
@@ -205,8 +217,14 @@ export async function readGithubRepo(link: string, fetchImpl: Fetch = fetch): Pr
   const queue = [...chosen];
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let path = queue.shift(); path; path = queue.shift()) {
-      const where = `https://raw.githubusercontent.com/${target.owner}/${target.repo}/${encodeURIComponent(target.ref)}/${path.split('/').map(encodeURIComponent).join('/')}`;
-      const response = await fetchImpl(where, { headers: { 'User-Agent': 'Linklest' }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
+      // A private file is served by the API, never by raw.githubusercontent, so with a permission we read it there.
+      const where = permission
+        ? `https://api.github.com/repos/${target.owner}/${target.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(target.ref)}`
+        : `https://raw.githubusercontent.com/${target.owner}/${target.repo}/${encodeURIComponent(target.ref)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+      const response = await fetchImpl(where, {
+        headers: permission ? { ...headers, Accept: 'application/vnd.github.raw' } : { 'User-Agent': 'Linklest' },
+        signal: AbortSignal.timeout(12_000),
+      }).catch(() => null);
       if (!response?.ok) continue;
       const text = await response.text().catch(() => '');
       if (text && text.length <= MAX_FILE_BYTES && !text.includes('\u0000')) files.push({ path, text });

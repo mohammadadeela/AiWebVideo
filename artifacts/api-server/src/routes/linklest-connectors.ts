@@ -8,7 +8,7 @@ import { publicSiteUrl } from '../lib/brand.js';
 import { signPrivateAssetUrl } from '../lib/asset-access.js';
 import { readAssetBuffer } from '../linklest/assets.js';
 import {
-  PROVIDERS, driveSave, googleAuthUrl, googleConfigured, googleExchange, normalizeShop, normalizeStoreUrl,
+  PROVIDERS, driveSave, githubAuthUrl, githubConfigured, githubExchange, googleAuthUrl, googleConfigured, googleExchange, normalizeShop, normalizeStoreUrl,
   normalizeWebhook, providerState, readState, seal, sendWebhook, shopifyProducts, shopifyVerify, signState, unseal, wooProducts,
   wooVerify, youtubeUpload, type ProviderId, type StoreProduct,
 } from '../linklest/connectors.js';
@@ -31,7 +31,7 @@ router.use('/connectors', async (_req, _res, next) => {
 
 interface ConnectionRow { id: string; provider: ProviderId; label: string; settings: Record<string, unknown>; secret: string | null; status: string; last_error: string | null; updated_at: Date }
 
-async function connectionOf(userId: string, provider: ProviderId): Promise<ConnectionRow | null> {
+export async function connectionOf(userId: string, provider: ProviderId): Promise<ConnectionRow | null> {
   const { rows } = await query<ConnectionRow>('SELECT * FROM connections WHERE user_id = $1 AND provider = $2 LIMIT 1', [userId, provider]);
   return rows[0] ?? null;
 }
@@ -166,6 +166,31 @@ router.get('/connectors/google/callback', requireAuth, async (req, res) => {
     back(`connected=${state.provider}`);
   } catch (error) {
     logger.warn({ err: error }, 'google connect failed');
+    back('connect=failed');
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// GitHub sign-in, so a video can be made of a site whose code is private.
+
+router.get('/connectors/github/start', requireAuth, async (req, res) => {
+  try {
+    if (!githubConfigured()) { res.redirect(`${publicSiteUrl()}/connectors?connect=unavailable`); return; }
+    res.redirect(githubAuthUrl(signState({ userId: req.user!.id, provider: 'github' })));
+  } catch (error) { sendError(res, error); }
+});
+
+router.get('/connectors/github/callback', requireAuth, async (req, res) => {
+  const back = (result: string) => res.redirect(`${publicSiteUrl()}/connectors?${result}`);
+  try {
+    const state = readState(String(req.query.state ?? ''));
+    if (!state || state.userId !== req.user!.id || state.provider !== 'github') { back('connect=failed'); return; }
+    if (typeof req.query.error === 'string') { back('connect=cancelled'); return; }
+    const { token, login } = await githubExchange(String(req.query.code ?? ''));
+    await save(req.user!.id, 'github', login ?? 'GitHub', { login }, token);
+    back('connected=github');
+  } catch (error) {
+    logger.warn({ err: error }, 'github connect failed');
     back('connect=failed');
   }
 });

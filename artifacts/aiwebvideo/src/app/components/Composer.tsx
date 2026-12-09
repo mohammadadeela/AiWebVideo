@@ -151,6 +151,8 @@ function CodeMenu() {
   const [repo, setRepo] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /** The repository is private and their GitHub is not connected: one press connects it. */
+  const [locked, setPrivate] = useState(false);
   const zipInput = useRef<HTMLInputElement>(null);
 
   const read = async (body: { repo: string } | { zip: string; name: string }) => {
@@ -161,6 +163,8 @@ function CodeMenu() {
       setRepo('');
       menu.setOpen(false);
     } catch (failure) {
+      // A private repository: their own GitHub is what opens it, so offer that instead of only naming the problem.
+      setPrivate(failure instanceof ApiError && failure.code === 'CODE_PRIVATE');
       setError(failure instanceof ApiError && failure.message ? failure.message : t('codeFailed'));
     } finally { setBusy(false); }
   };
@@ -206,6 +210,7 @@ function CodeMenu() {
             </>
           )}
           {error && <p className="codemenu__error" role="alert">{error}</p>}
+          {locked && <a className="btn btn--line btn--sm codemenu__connect" href="/api/connectors/github/start"><IconCode size={15} />{t('codeConnectGithub')}</a>}
         </Menu>
       )}
     </div>

@@ -150,3 +150,38 @@ test('code goes only with a video filmed from a link, and a saved read is never 
   assert.equal(generated.codeUrl, undefined);
   assert.equal(normalizeStoryboard({ title: 'Promo', sourceUrl: 'a.com', codeId: 'not-an-id' }).codeId, undefined);
 });
+
+test('a private repository of their own is read with their GitHub permission, and nothing else is touched', async () => {
+  const asked: Array<{ url: string; auth: string }> = [];
+  const tree = { tree: [{ path: 'README.md', type: 'blob', size: 40 }, { path: 'src/app/pricing/page.tsx', type: 'blob', size: 60 }] };
+  const answer = async (url: string, init?: { headers?: Record<string, string> }) => {
+    asked.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.Authorization ?? '' });
+    if (url.includes('/git/trees/')) return { ok: true, status: 200, json: async () => tree } as never;
+    return { ok: true, status: 200, text: async () => `# Shop\n\nA shop for ${url.split('/').pop()}` } as never;
+  };
+  const read = await readGithubRepo('https://github.com/me/private-shop', answer as never, 'gho_theirtoken');
+  assert.equal(read.name, 'me/private-shop');
+  // Their permission is used, and the files come from the API, which is the only place a private file is served.
+  assert.ok(asked.every((call) => call.auth === 'Bearer gho_theirtoken'), JSON.stringify(asked.map((a) => a.auth)));
+  assert.ok(asked.some((call) => call.url.includes('api.github.com/repos/me/private-shop/contents/README.md?ref=HEAD')));
+  assert.ok(asked.every((call) => call.url.startsWith('https://api.github.com/repos/me/private-shop/')), 'only that one repository is read');
+
+  // Without a permission nothing changes: public files still come from the fast public address, unsigned.
+  asked.length = 0;
+  await readGithubRepo('https://github.com/acme/shop', answer as never);
+  assert.ok(asked.some((call) => call.url.startsWith('https://raw.githubusercontent.com/acme/shop/')));
+
+  // A repository they have not given us: the way in is named, not just the failure.
+  const refused = { ok: false, status: 404, json: async () => ({}) } as never;
+  await assert.rejects(readGithubRepo('https://github.com/me/secret', (async () => refused) as never), (error: unknown) => {
+    const failure = error as { code?: string; message?: string };
+    assert.equal(failure.code, 'CODE_PRIVATE');
+    assert.match(failure.message ?? '', /Connect GitHub to read your private repositories, or upload a \.zip/);
+    return true;
+  });
+  // With GitHub connected and still refused, connecting again is not the answer: that account simply cannot see it.
+  await assert.rejects(readGithubRepo('https://github.com/other/secret', (async () => refused) as never, 'gho_x'), (error: unknown) => {
+    assert.equal((error as { code?: string }).code, 'CODE_NOT_FOUND');
+    return true;
+  });
+});

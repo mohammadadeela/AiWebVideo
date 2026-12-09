@@ -11,7 +11,7 @@ import { publicSiteUrl } from '../lib/brand.js';
  * and is never overwritten. Secrets are never sent back to a browser: the cockpit only learns whether one is set.
  */
 
-export type KeyGroupId = 'google' | 'meta' | 'tiktok' | 'canva';
+export type KeyGroupId = 'google' | 'meta' | 'tiktok' | 'canva' | 'github';
 
 export interface KeyGroup {
   id: KeyGroupId;
@@ -33,6 +33,7 @@ export const KEY_GROUPS: KeyGroup[] = [
   { id: 'google', name: 'Google', idName: 'GOOGLE_OAUTH_CLIENT_ID', secretName: 'GOOGLE_OAUTH_CLIENT_SECRET', idLabel: 'Client ID', secretLabel: 'Client secret', providers: ['google_drive', 'youtube'], console: 'https://console.cloud.google.com/apis/credentials', callbacks: ['/api/connectors/google/callback'] },
   { id: 'meta', name: 'Meta', idName: 'META_APP_ID', secretName: 'META_APP_SECRET', idLabel: 'App ID', secretLabel: 'App secret', providers: ['instagram', 'facebook'], console: 'https://developers.facebook.com/apps', callbacks: ['/api/connectors/oauth/instagram/callback', '/api/connectors/oauth/facebook/callback'] },
   { id: 'tiktok', name: 'TikTok', idName: 'TIKTOK_CLIENT_KEY', secretName: 'TIKTOK_CLIENT_SECRET', idLabel: 'Client key', secretLabel: 'Client secret', providers: ['tiktok'], console: 'https://developers.tiktok.com/apps', callbacks: ['/api/connectors/oauth/tiktok/callback'] },
+  { id: 'github', name: 'GitHub', idName: 'GITHUB_OAUTH_CLIENT_ID', secretName: 'GITHUB_OAUTH_CLIENT_SECRET', idLabel: 'Client ID', secretLabel: 'Client secret', providers: ['github'], console: 'https://github.com/settings/developers', callbacks: ['/api/connectors/github/callback'] },
   { id: 'canva', name: 'Canva', idName: 'CANVA_CLIENT_ID', secretName: 'CANVA_CLIENT_SECRET', idLabel: 'Client ID', secretLabel: 'Client secret', providers: ['canva'], console: 'https://www.canva.com/developers/integrations', callbacks: ['/api/connectors/oauth/canva/callback'] },
 ];
 

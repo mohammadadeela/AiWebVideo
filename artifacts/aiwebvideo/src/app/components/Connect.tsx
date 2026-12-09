@@ -8,7 +8,7 @@ import { Menu, MenuItem, useMenu } from './Menu';
 
 /* Connected apps: what each one does and how it connects, its window, the product picker and "Send to" on results. */
 
-export type ProviderKind = 'store' | 'hook' | 'google' | 'oauth';
+export type ProviderKind = 'store' | 'hook' | 'google' | 'oauth' | 'github';
 export type ProviderGroup = 'store' | 'publish' | 'save';
 export interface ProviderInfo {
   id: string;
@@ -74,6 +74,13 @@ export const PROVIDER_INFO: ProviderInfo[] = [
     steps: ['Sign in with Canva and allow Linklest to add files.'],
   },
   {
+    id: 'github', name: 'GitHub', kind: 'github', group: 'store', color: '#1f2328', body: 'Make a video of your own site, private repositories included.',
+    can: ['Use a private repository of yours for a video of your site', 'Linklest reads the files that say what the site does, nothing else'],
+    sees: 'Reads the files of the repository you paste, when you ask for a video of it. Files that hold keys are never opened, and nothing is ever run or changed.',
+    steps: ['Sign in with GitHub and allow Linklest to read your repositories.', 'Then paste a repository link in the chat box under Add code.'],
+    docs: 'https://docs.github.com/en/apps/oauth-apps',
+  },
+  {
     id: 'google_drive', name: 'Google Drive', kind: 'google', group: 'save', color: '#1a73e8', body: 'Save videos, images and voiceovers to a Linklest folder.',
     can: ['Save any finished video, image or voiceover to Drive', 'Everything goes into one Linklest folder'],
     sees: 'Sees only the files it creates. It cannot open the rest of your Drive.',
@@ -131,6 +138,10 @@ export function startOauth(provider: string) {
   window.location.assign(`/api/connectors/oauth/${encodeURIComponent(provider)}/start`);
 }
 
+export function startGithub() {
+  window.location.assign('/api/connectors/github/start');
+}
+
 /** Every app opens its own window first: what it does, what it can see, then Connect. */
 export function connectProvider(id: string) {
   if (providerInfo(id)) openModal({ type: 'connect', provider: id });
@@ -149,7 +160,7 @@ export function ConnectModal({ provider }: { provider: string }) {
   const set = (key: string) => (event: { target: { value: string } }) => setValues((current) => ({ ...current, [key]: event.target.value }));
   const signedIn = Boolean(me?.user);
   const connected = Boolean(connection?.connected);
-  const signIn = info.kind === 'oauth' || info.kind === 'google';
+  const signIn = info.kind === 'oauth' || info.kind === 'google' || info.kind === 'github';
   // An app that signs in on its own page works once the owner has added that app's keys in the cockpit.
   const available = !signIn || connection?.state === 'ready';
 
@@ -224,7 +235,7 @@ export function ConnectModal({ provider }: { provider: string }) {
         </div>
       ) : signIn ? (
         <div className="cx-actions">
-          <button className="btn btn--primary btn--block" data-autofocus onClick={() => (info.kind === 'google' ? startGoogle(info.id) : startOauth(info.id))}>
+          <button className="btn btn--primary btn--block" data-autofocus onClick={() => (info.kind === 'google' ? startGoogle(info.id) : info.kind === 'github' ? startGithub() : startOauth(info.id))}>
             {info.kind === 'google' ? t('continueWithGoogle') : t('continueWith', { name: info.id === 'instagram' ? 'Facebook' : info.name })}
           </button>
           <p className="connect-safe"><IconCheck size={13} /> {t('cxApprove', { name: info.kind === 'google' ? 'Google' : info.id === 'instagram' ? 'Facebook' : info.name })}</p>

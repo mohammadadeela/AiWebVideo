@@ -224,8 +224,8 @@ test('connectors: connect a store and a Zap, pick a product from the chat box, s
   await page.locator('.cx-search input').fill('drive');
   assert.equal(await page.locator('.app--card').count(), 1);
   await page.locator('.cx-search input').fill('');
-  await page.locator('.files-tab:has-text("Your store")').click();
-  assert.equal(await page.locator('.app--card').count(), 2);
+  await page.locator('.files-tab:has-text("Your store and your code")').click();
+  assert.equal(await page.locator('.app--card').count(), 3, 'two stores and GitHub');
   await page.goto(page.url().replace('/connectors', '/'));
   await page.locator('.composer [aria-label="Attach"]').click();
   await page.locator('.menu__item:has-text("From my store")').click();
@@ -242,7 +242,7 @@ test('connectors: connect a store and a Zap, pick a product from the chat box, s
 test('connectors for a visitor: the real list without an account, the owner\'s pictures, and Connect asks to sign up', async () => {
   const { page, errors } = await open(await site({ logos: true }), '/connectors');
   await page.waitForSelector('.app--card');
-  assert.equal(await page.locator('.app--card').count(), 11);
+  assert.equal(await page.locator('.app--card').count(), 12);
   await page.waitForSelector('.app--card:has-text("Shopify") img.plogo--img');
   assert.equal(await page.locator('.app--card:has-text("Zapier") img.plogo--img').count(), 0, 'no picture uploaded: a neutral letter tile');
   assert.equal(await page.locator('.app--card:has-text("TikTok") .pill:has-text("Coming soon")').count(), 1, 'a visitor also sees what is not switched on');
@@ -694,7 +694,7 @@ test('owner cockpit: admins see money and settings; others are asked to sign in'
   // Connected apps: the owner adds each app's picture and switches the sign-in apps on, with no server change.
   await owner.page.getByRole('button', { name: 'Connected apps' }).click();
   await owner.page.waitForSelector('.apps-admin__row');
-  assert.equal(await owner.page.locator('.apps-admin__row').count(), 11);
+  assert.equal(await owner.page.locator('.apps-admin__row').count(), 12);
   await owner.page.locator('.apps-admin__row:has-text("Shopify") input[type=file]').setInputFiles(PHOTO);
   await owner.page.waitForSelector('.apps-admin__row:has-text("Shopify") img.apps-admin__logo');
   assert.deepEqual(lastServer.lastApps.logos, { shopify: '/icon-192.png' });

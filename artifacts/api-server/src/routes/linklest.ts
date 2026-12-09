@@ -1,5 +1,7 @@
 import { signAssetTree } from '../lib/asset-access.js';
 import { Router, type Request, type Response } from 'express';
+import { connectionOf } from './linklest-connectors.js';
+import { unseal } from '../linklest/connectors.js';
 import { readGithubRepo, readZip } from '../linklest/code-reader.js';
 import { saveCodeRead } from '../linklest/code-store.js';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -649,8 +651,10 @@ router.post('/code', requireAuth, async (req, res) => {
   try {
     if (!allowBurst(`code:${req.user!.id}`, 10, 10 * 60 * 1000)) throw new AppError('Please wait a minute before adding more code.', 429, 'RATE_LIMITED');
     const body = CodeBody.parse(req.body);
+    // Their own GitHub, when connected: a private repository of theirs can then be read, like a public one.
+    const permission = 'repo' in body ? unseal((await connectionOf(req.user!.id, 'github'))?.secret ?? null) : null;
     const read = 'repo' in body
-      ? await readGithubRepo(body.repo)
+      ? await readGithubRepo(body.repo, fetch, permission)
       : readZip(Buffer.from(body.zip.replace(/^data:[^;]+;base64,/, ''), 'base64'), body.name);
     const id = await saveCodeRead(req.user!.id, 'repo' in body ? 'github' : 'zip', read);
     res.json({ id, name: read.name, files: read.files, pages: read.paths.length });

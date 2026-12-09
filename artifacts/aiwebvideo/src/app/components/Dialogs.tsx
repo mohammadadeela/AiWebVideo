@@ -379,7 +379,8 @@ function UsagePanel() {
       <div className="usage__cards">
         <div className="usage__card"><span>{t('balance')}</span><strong>{(me?.credits ?? 0).toLocaleString('en-US')}</strong><small>{t('credits', { n: '' }).trim()}</small></div>
         <div className="usage__card"><span>{t('usedInDays', { n: days })}</span><strong>{usage ? usage.total.toLocaleString('en-US') : '…'}</strong><small>{t('credits', { n: '' }).trim()}</small></div>
-        <div className="usage__card"><span>{t('freeToday')}</span><strong>{Number(me?.freeMessagesLeft ?? '0')}</strong><small>{t('messagesLeft')}</small></div>
+        {/* Only where a day's free messages are actually given (the cockpit decides). */}
+        {(me?.prices?.freeDaily ?? 0) > 0 && <div className="usage__card"><span>{t('freeToday')}</span><strong>{Number(me?.freeMessagesLeft ?? '0')}</strong><small>{t('messagesLeft')}</small></div>}
       </div>
       <div className="usage__head">
         <div className="section-label">{t('dailyUse')}</div>

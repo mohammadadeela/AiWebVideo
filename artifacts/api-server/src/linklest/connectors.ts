@@ -18,8 +18,8 @@ import { publicSiteUrl } from '../lib/brand.js';
  * Every outgoing request goes only to public addresses (no internal network), with a short timeout.
  */
 
-export type ProviderId = 'shopify' | 'woocommerce' | 'zapier' | 'make' | 'webhook' | 'google_drive' | 'youtube' | 'instagram' | 'facebook' | 'tiktok' | 'canva';
-export const PROVIDERS: ProviderId[] = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva'];
+export type ProviderId = 'shopify' | 'woocommerce' | 'zapier' | 'make' | 'webhook' | 'google_drive' | 'youtube' | 'instagram' | 'facebook' | 'tiktok' | 'canva' | 'github';
+export const PROVIDERS: ProviderId[] = ['shopify', 'woocommerce', 'zapier', 'make', 'webhook', 'google_drive', 'youtube', 'instagram', 'facebook', 'tiktok', 'canva', 'github'];
 /** Instagram, Facebook, TikTok and Canva work once the owner adds each platform's app keys (social.ts). */
 export const SOCIAL_PROVIDERS: ProviderId[] = ['instagram', 'facebook', 'tiktok', 'canva'];
 
@@ -36,10 +36,16 @@ export function googleConfigured(env: Record<string, string | undefined> = proce
   return Boolean(env.GOOGLE_OAUTH_CLIENT_ID?.trim() && env.GOOGLE_OAUTH_CLIENT_SECRET?.trim());
 }
 
+/** GitHub works once the owner adds a GitHub OAuth app (GITHUB_OAUTH_CLIENT_ID / GITHUB_OAUTH_CLIENT_SECRET). */
+export function githubConfigured(env: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(env.GITHUB_OAUTH_CLIENT_ID?.trim() && env.GITHUB_OAUTH_CLIENT_SECRET?.trim());
+}
+
 /** Whether a provider can be connected on this server right now. */
 export function providerState(provider: ProviderId): 'ready' | 'needs_setup' {
   if (SOCIAL_PROVIDERS.includes(provider)) return socialConfigured(provider) ? 'ready' : 'needs_setup';
   if ((provider === 'google_drive' || provider === 'youtube') && !googleConfigured()) return 'needs_setup';
+  if (provider === 'github' && !githubConfigured()) return 'needs_setup';
   return 'ready';
 }
 
@@ -255,6 +261,43 @@ export function googleAuthUrl(provider: 'google_drive' | 'youtube', state: strin
     state,
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+/**
+ * Signing in with GitHub, so a person can make a video of a site whose code is private: Linklest reads the files it
+ * already reads from a public repository, with their own permission, and nothing else. The token is sealed like
+ * every other secret here, and the person can disconnect at any time.
+ */
+export function githubRedirectUri(): string {
+  return `${publicSiteUrl()}/api/connectors/github/callback`;
+}
+
+export function githubAuthUrl(state: string): string {
+  const params = new URLSearchParams({
+    client_id: process.env.GITHUB_OAUTH_CLIENT_ID ?? '',
+    redirect_uri: githubRedirectUri(),
+    // "repo" is what GitHub gives for reading a private repository; a public-only account can allow less.
+    scope: 'repo read:user',
+    state,
+    allow_signup: 'false',
+  });
+  return `https://github.com/login/oauth/authorize?${params.toString()}`;
+}
+
+export async function githubExchange(code: string): Promise<{ token: string; login: string | null }> {
+  const body = new URLSearchParams({
+    code, client_id: process.env.GITHUB_OAUTH_CLIENT_ID ?? '', client_secret: process.env.GITHUB_OAUTH_CLIENT_SECRET ?? '', redirect_uri: githubRedirectUri(),
+  }).toString();
+  const answer = await safeRequest('https://github.com/login/oauth/access_token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body,
+  });
+  const data = answer.json() as { access_token?: string } | null;
+  if (answer.status !== 200 || !data?.access_token) throw new Error('GitHub did not finish the connection.');
+  const who = await safeRequest('https://api.github.com/user', {
+    headers: { Authorization: `Bearer ${data.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'Linklest' },
+  }).catch(() => null);
+  const login = (who?.json() as { login?: string } | null)?.login ?? null;
+  return { token: data.access_token, login: typeof login === 'string' ? login.slice(0, 60) : null };
 }
 
 export async function googleExchange(code: string): Promise<{ refreshToken: string; email: string | null }> {

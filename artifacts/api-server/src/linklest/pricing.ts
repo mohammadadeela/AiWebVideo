@@ -43,7 +43,8 @@ export const DEFAULT_PRICING: LinklestPricing = {
   chatFast: 10,
   chatPro: 40,
   linkRead: 10,
-  freeDailyMessages: 10,
+  // Owner, Dec 2026: off. New accounts have their starter credits; a few free messages a day earned nothing.
+  freeDailyMessages: 0,
   // Dec 2026, owner: a visitor should be able to have a real conversation before being asked to sign up, like the
   // big chat apps, without it costing much. Ten messages a day is about 7 cents at most per visitor today (0.7 cent
   // a message measured live; the first GUEST_FULL_MESSAGES run on the main model, the rest on the lite one), and
