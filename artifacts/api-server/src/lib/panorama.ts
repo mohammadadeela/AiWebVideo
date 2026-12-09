@@ -35,13 +35,13 @@ export function yawTo(bearing: number, heading: number): number {
 }
 
 /**
- * The view size a 360° photo can really fill: a quarter of its width covers 90°, and nothing is gained by drawing more
- * pixels than it has. 4:3, between 800 and 1600 wide.
+ * The view size a 360° photo can really fill: the part of its width the view covers, and nothing is gained by drawing
+ * more pixels than it has. 16:9 (the shape a redesign is drawn in, so before and after line up), 800 to 1600 wide.
  */
-export function viewSize(panoramaWidth: number, hFov = 90): { width: number; height: number } {
+export function viewSize(panoramaWidth: number, hFov = 100): { width: number; height: number } {
   const real = Math.round((panoramaWidth * hFov) / 360 * 1.15);
   const width = Math.max(800, Math.min(1600, Math.round(real / 16) * 16));
-  return { width, height: Math.round((width * 3) / 4 / 2) * 2 };
+  return { width, height: (width * 9) / 16 };
 }
 
 export interface View { yaw: number; pitch?: number; hFov?: number }
@@ -50,7 +50,7 @@ export interface View { yaw: number; pitch?: number; hFov?: number }
 export function panoramaView(panorama: Buffer, view: View, limitMs = 25_000): Promise<Buffer | null> {
   const size = jpegSize(panorama);
   if (!size || size.width < 1000 || Math.abs(size.width / size.height - 2) > 0.08) return Promise.resolve(null);
-  const hFov = Math.max(50, Math.min(110, view.hFov ?? 90));
+  const hFov = Math.max(50, Math.min(110, view.hFov ?? 100));
   const { width, height } = viewSize(size.width, hFov);
   const vFov = (2 * Math.atan(Math.tan((hFov * Math.PI) / 360) * (height / width)) * 180) / Math.PI;
   const yaw = Math.max(-180, Math.min(180, view.yaw));

@@ -167,7 +167,7 @@ async function streetPhotos(point: { latitude: number; longitude: number }): Pro
     for (const item of await findNearbyPanoramas(point).catch(() => [])) {
       if (photos.length >= 3) break;
       const whole = await fetchPanorama(item.id).catch(() => null);
-      const view = whole ? await panoramaView(whole.buffer, { yaw: yawTo(item.bearing, item.heading), pitch: item.distanceM < 14 ? 10 : 6, hFov: item.distanceM < 14 ? 100 : 90 }) : null;
+      const view = whole ? await panoramaView(whole.buffer, { yaw: yawTo(item.bearing, item.heading), pitch: item.distanceM < 14 ? 9 : 6, hFov: item.distanceM < 14 ? 106 : 98 }) : null;
       if (whole && view) photos.push({ url: await saveImageFile(folder, `street-${photos.length + 1}.jpg`, view), source: 'Mapillary', credit: whole.credit, dateLabel: whole.dateLabel });
     }
   }

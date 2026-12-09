@@ -101,9 +101,9 @@ test('a street filmed only in 360° still gives a photo: the nearest cameras are
   assert.equal(yawTo(350, 10), -20);
   assert.equal(yawTo(180, 0), -180);
   // The view is never drawn larger than the 360° photo can fill.
-  assert.deepEqual(viewSize(5760), { width: 1600, height: 1200 });
-  assert.deepEqual(viewSize(2048), { width: 800, height: 600 });
-  assert.deepEqual(viewSize(4096), { width: 1184, height: 888 });
+  assert.deepEqual(viewSize(5760), { width: 1600, height: 900 });
+  assert.deepEqual(viewSize(2048), { width: 800, height: 450 });
+  assert.deepEqual(viewSize(4096), { width: 1312, height: 738 });
 });
 
 test('the view cut out of a 360° photo looks where it is told (checked on a painted test photo)', async (t) => {
@@ -115,7 +115,7 @@ test('the view cut out of a 360° photo looks where it is told (checked on a pai
   const right = await panoramaView(painted, { yaw: 90 });
   const left = await panoramaView(painted, { yaw: -90, pitch: 6 });
   assert.ok(right && left);
-  assert.deepEqual(jpegSize(right!), { width: 800, height: 600 });
+  assert.deepEqual(jpegSize(right!), { width: 800, height: 450 }, 'the shape a redesign is drawn in, so before and after line up');
   const [r, , b] = middle(right!);
   assert.ok(r > 200 && b < 60, `red is in the middle of the view to the right: ${middle(right!)}`);
   const [r2, , b2] = middle(left!);
