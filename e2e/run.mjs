@@ -630,6 +630,47 @@ test('a map link becomes a place with its street photos and what to make from th
   assert.deepEqual([...errors, ...bare.errors, ...shop.errors], []);
 });
 
+test('typing on a phone: every letter stays in its box, nothing jumps, and no box is small enough to zoom the page', async () => {
+  const phone = { width: 390, height: 780 };
+  const { page, errors } = await open(await site(), '/', phone);
+  await page.getByRole('button', { name: 'Log in' }).first().click();
+  await page.waitForSelector('.modal input[type=email]');
+  const box = page.locator('.modal input[type=email]');
+  await box.click();
+  // A window that sets up its focus again on every keystroke throws the cursor out of the box: on a phone the
+  // keyboard drops and the page jumps after each letter. Nothing may leave the box while a person types.
+  await page.evaluate(() => {
+    window.__lost = 0;
+    window.__moved = 0;
+    const el = document.querySelector('.modal input[type=email]');
+    const top = el.getBoundingClientRect().top;
+    el.addEventListener('blur', () => { window.__lost += 1; });
+    window.__check = () => { window.__moved = Math.max(window.__moved, Math.abs(el.getBoundingClientRect().top - top)); };
+  });
+  for (const letter of 'me@shop.co') { await page.keyboard.type(letter); await page.evaluate(() => window.__check()); }
+  assert.equal(await page.evaluate(() => window.__lost), 0, 'the cursor never left the box');
+  assert.ok(await page.evaluate(() => window.__moved) < 2, 'the box never moved under the finger');
+  assert.equal(await box.inputValue(), 'me@shop.co');
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.modal input[type=email]')), true);
+  // A phone capitalizes and "corrects" the first word unless told not to: an address must arrive as typed.
+  assert.equal(await box.getAttribute('autocapitalize'), 'none');
+  assert.equal(await box.getAttribute('autocorrect'), 'off');
+
+  // The code box too, and then every box the app shows on a phone: under 16px the browser zooms the page in and stays.
+  await page.locator('.modal button[type=submit]').click();
+  await page.waitForSelector('.field--code');
+  await page.locator('.field--code').click();
+  await page.evaluate(() => { window.__lost2 = 0; document.querySelector('.field--code').addEventListener('blur', () => { window.__lost2 += 1; }); });
+  for (const digit of '12345') await page.keyboard.type(digit);
+  assert.equal(await page.evaluate(() => window.__lost2), 0, 'the cursor stays in the code box');
+  assert.equal(await page.locator('.field--code').inputValue(), '12345');
+  const small = await page.evaluate(() => [...document.querySelectorAll('input:not([type=file]):not([type=checkbox]):not([type=radio]), textarea, select')]
+    .filter((el) => el.offsetParent !== null && parseFloat(getComputedStyle(el).fontSize) < 16)
+    .map((el) => (el.className || el.type) + ' ' + getComputedStyle(el).fontSize));
+  assert.deepEqual(small, [], 'no box on a phone is small enough to make the browser zoom');
+  assert.deepEqual(errors, []);
+});
+
 test('signing in closes the window at once and removes the sign-up card', async () => {
   const { page } = await open(await site());
   await page.getByRole('button', { name: 'Log in' }).click();

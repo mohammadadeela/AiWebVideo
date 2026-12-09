@@ -103,7 +103,9 @@ export function AuthModal() {
               </>
             )}
             <form className="stack" onSubmit={requestCode}>
+              {/* A phone must not capitalize or "correct" an address, and Go must send the form. */}
               <input className="field" type="email" inputMode="email" autoComplete="email" placeholder={t('email')} aria-label={t('email')}
+                autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" dir="ltr"
                 value={email} onChange={(e) => setEmail(e.target.value)} data-autofocus={googleAvailable ? undefined : true} required />
               <button className="btn btn--primary btn--block" type="submit" disabled={busy}>{t('emailCode')}</button>
             </form>
@@ -115,6 +117,7 @@ export function AuthModal() {
           <p className="modal__sub">{t('codeSent', { email: email.trim() })}</p>
           <div className="stack">
             <input className="field field--code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} aria-label={t('code')} data-autofocus
+              autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="done" dir="ltr" pattern="[0-9]*"
               value={code} disabled={busy}
               onChange={(e) => {
                 const value = e.target.value.replace(/\D/g, '').slice(0, 6);
