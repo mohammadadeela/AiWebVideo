@@ -126,7 +126,7 @@ export const TOOL_DECLARATIONS = [
   },
   {
     name: 'plan_room_redesign',
-    description: 'Propose a redesign of a room or space from a photo the user attached in this chat (interior, shop, cafe, office, garden). Shows an editable card with its fixed price and a Create button. If no photo is attached, ask for one instead of calling this.',
+    description: 'Propose a redesign of a room or space from a photo the user attached in this chat (interior, shop, cafe, office, garden), or of a shop front, facade or building from the street photos of a place read from a map link in this chat. The real photo is redrawn, keeping the structure. Shows an editable card with its fixed price and a Create button. If there is no photo in the chat, ask for one instead of calling this.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -355,7 +355,7 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
               streetPhotos: place.photos.length,
               photoSource: credit || undefined,
               note: place.photos.length
-                ? 'Real street photos of this place are now in this chat and shown in the card. They are the pictures to work from: a new front or facade is plan_image with kind "room" (it redraws the photo, keeping the building), a picture uses them as reference. Say in one or two short sentences what you found, mention how old the photo is when you know, and ask what they want made (for example a new shop front, a video, a post). The photo may be old or show the wrong side: offer that they attach their own photo for the best result.'
+                ? 'Real street photos of this place are now in this chat and shown in the card. They are the pictures to work from: a new shop front or facade is plan_room_redesign (it redraws the first, largest street photo itself and keeps the building and the street, and the card shows before and after); plan_image only uses them as loose references for a new picture. Say in one or two short sentences what you found, mention how old the photo is when you know, and ask what they want made (for example a new shop front, a video, a post). The photo may be old or show the wrong side: offer that they attach their own photo for the best result.'
                 : 'The place was found but there is no street photo of it. Do not draw or redesign it from its name: ask the person to attach a photo of the front (the + button). Words (hooks, a script, captions, a post) can be written now.',
             },
           };
@@ -435,7 +435,7 @@ export async function runTool(name: string, rawArgs: unknown, ctx: ToolContext):
     case 'plan_voiceover': {
       const kind: MediaKind = name === 'plan_image' ? 'image' : name === 'plan_room_redesign' ? 'room' : 'voice';
       if (kind === 'room' && !ctx.hasPhotos) {
-        return { response: { error: 'No photo of the room is attached in this chat. Ask the user to attach one (the + button), then try again.' } };
+        return { response: { error: 'No photo of the room or place is in this chat. Ask the user to attach one (the + button), then try again.' } };
       }
       const card = normalizeMedia(kind, args, ctx.pricing);
       if (!card.prompt) return { response: { error: kind === 'voice' ? 'Write the script first.' : 'Describe what to make.' } };

@@ -62,6 +62,8 @@ test('a shared Google Maps link becomes a named place with an exact point and it
 test('the chat is told the truth about a place: real photos to work from, or a request for one', () => {
   const tools = readFileSync(new URL('../src/linklest/tools.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
   assert.match(tools, /Real street photos of this place are now in this chat/);
+  assert.match(tools, /a new shop front or facade is plan_room_redesign/, 'the tool that redraws the real photo is named, by its real name');
+  assert.match(tools, /or of a shop front, facade or building from the street photos of a place read from a map link/);
   assert.match(tools, /Do not draw or redesign it from its name: ask the person to attach a photo/);
   assert.match(tools, /if \(place\.photos\.length\) ctx\.hasPhotos = true;/);
   const render = readFileSync(new URL('../src/routes/linklest-render.ts', import.meta.url).pathname.replace('/dist-test/../', '/'), 'utf8');
